@@ -8,6 +8,7 @@ import {
 } from "@/lib/quiz";
 import { SUBJECTS_1, WRONG_REASONS, type AppState, type Question, type Subject1, type WrongReason } from "@/lib/types";
 import { uid, type Updater } from "./shared";
+import Markdown from "./Markdown";
 
 type Mode = "all" | "wrong" | "bookmark" | Subject1;
 
@@ -221,7 +222,7 @@ export default function QuizTab({
                   <span className="badge danger">오답 — 오답 노트에 자동 수집됨</span>
                 )}
               </p>
-              {current.explanation && <p className="muted">해설: {current.explanation}</p>}
+              {current.explanation && <div className="muted">해설:<Markdown text={current.explanation} /></div>}
               {pickedForCurrent !== current.answerIndex && (
                 <div className="row" style={{ marginBottom: 8 }}>
                   <span className="muted">틀린 이유:</span>

@@ -37,3 +37,12 @@
 | @formkit/auto-animate | 0.11.0 | MIT | https://github.com/formkit/auto-animate | 오늘 큐·검색 결과 목록 애니메이션 |
 | vaul | 1.1.2 | MIT | https://github.com/emilkowalski/vaul | 모바일 하단 시트(검색 결과) |
 | canvas-confetti | 1.9.4 | ISC | https://github.com/catdad/canvas-confetti | 오늘 큐·모의고사 완료 축하 효과 |
+
+## 벤더링 배치 (2026-12-17, 남은 사항)
+| 패키지 | 버전 | 라이선스 | 저장소 | 용도 |
+|---|---|---|---|---|
+| marked | 18.4.2 | MIT | https://github.com/markedjs/marked | 해설·총평 마크다운 토큰 파싱(HTML 주입 없이 React 텍스트 렌더링) |
+| @dnd-kit/core | 6.3.1 | MIT | https://github.com/clauderic/dnd-kit | 오늘 큐 드래그 정렬 |
+| @dnd-kit/sortable | 10.0.0 | MIT | https://github.com/clauderic/dnd-kit | 오늘 큐 정렬 전략·키보드 좌표 |
+
+tesseract.js OCR은 한국어 자필 정확도와 번들 무게 때문에 보류했다. 채점 근거로 쓰지 않는다는 원칙상 자동 채점 연결도 하지 않는다.

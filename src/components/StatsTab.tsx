@@ -6,6 +6,7 @@ import { CALC_KIND_LABEL, type CalcKind } from "@/lib/calc";
 import { formatClock } from "@/lib/training";
 import { activityHeatmap, essayAverageRate, last7DaysActivity, pickMockQuestions, scoreMock, studyStreak, trendSeries, wrongReasonStats } from "@/lib/exam";
 import TrendChart from "./TrendChart";
+import { axisRates, weakRubrics } from "@/lib/analysis";
 import { celebrate } from "@/lib/celebrate";
 import { englishStatus, weeklyBalance } from "@/lib/planner";
 import { applyAttemptToWrongNotes, subjectStats } from "@/lib/quiz";
@@ -152,6 +153,14 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
         </div>
       </div>
 
+      <div className="card">
+        <h3>2차 약점 분석</h3>
+        {(() => { const weak = weakRubrics(state.answers); const ax = axisRates(state.answers);
+          return weak.length === 0 ? <p className="muted">채점 기록이 쌓이면 항목별 약점이 표시됩니다.</p> : (<>
+            <p className="muted">법령 근거 {ax.law ?? "-"}% · AI 판단 {ax.ai ?? "-"}% (누적 득점률)</p>
+            <ul>{weak.map((w) => <li key={w.axis+w.name}>{w.name} — {w.rate}% ({w.count}회 채점)</li>)}</ul>
+          </>); })()}
+      </div>
       <div className="card">
         <h3>최근 28일 추세</h3>
         <TrendChart points={trendSeries(state, todayKey(), 28)} />

@@ -240,6 +240,7 @@ export function parseImportedState(json: string): AppState {
           dailyMinutes: Math.max(0, Math.floor(num(data.studyGoals.dailyMinutes, 60))),
         }
       : undefined,
+    queueOrder: Array.isArray(data.queueOrder) ? [...new Set(data.queueOrder.filter((v): v is string => typeof v === "string"))].slice(0, 50) : undefined,
     englishScore: isRecord(data.englishScore)
       ? {
           test: str(data.englishScore.test) || undefined,

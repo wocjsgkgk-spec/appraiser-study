@@ -1,4 +1,5 @@
 import type { AppState } from "./types.ts";
+import { applyQueueOrder } from "./analysis.ts";
 
 export interface QueueTask {
   id: string;
@@ -70,7 +71,7 @@ export function buildTodayQueue(
     tab: "law",
     done: done.has("law-check"),
   });
-  return tasks;
+  return applyQueueOrder(tasks, state.queueOrder);
 }
 
 /** 시험일까지 남은 일수. 오늘=0, 지났으면 음수, 날짜가 잘못되면 null. */

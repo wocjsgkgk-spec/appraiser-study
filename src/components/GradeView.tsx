@@ -4,6 +4,7 @@ import { splitParagraphs } from "@/lib/grading";
 import { revisionParts, revisionStats } from "@/lib/revision";
 import type { Axis, GradeResult } from "@/lib/types";
 import { ANNOTATION_LABEL, AXIS_LABEL } from "./shared";
+import Markdown from "./Markdown";
 
 export default function GradeView({ text, grade, prevText }: { text: string; grade: GradeResult; prevText?: string }) {
   const paragraphs = splitParagraphs(text);
@@ -14,14 +15,15 @@ export default function GradeView({ text, grade, prevText }: { text: string; gra
   const revision = prevText && prevText !== text ? revisionStats(prevText, text) : null;
   const revisionList = revision && prevText ? revisionParts(prevText, text) : [];
   return (
-    <div className="card">
+    <div className="card print-area">
       <div className="score-hero">
         <span className="score-value">{grade.total}</span>
         <span className="score-max">/ {grade.maxTotal}점</span>
         <span className="badge">{grade.provider === "rule-based" ? "규칙 기반 자가 채점" : grade.provider}</span>
         {grade.referenceOnly && <span className="badge law">참고용 점수</span>}
       </div>
-      <p className="muted">{grade.summary}</p>
+      <Markdown text={grade.summary} />
+      <button className="ghost no-print" onClick={() => window.print()}>첨삭 인쇄·PDF 저장</button>
 
       <h3>답안지 위 첨삭</h3>
       {paragraphs.map((p, i) => (

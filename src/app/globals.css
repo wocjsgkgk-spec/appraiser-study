@@ -1188,3 +1188,7 @@ button.hw-memo-item { cursor: pointer; font-family: inherit; color: inherit; }
 .sheet-body { display: grid; gap: 8px; margin-bottom: 12px; }
 .katex { font-size: 1.02em; }
 @media (prefers-reduced-motion: reduce) { .sheet-content { transition: none !important; } }
+
+.markdown p{margin:.4em 0}.markdown ul{margin:.4em 0;padding-left:1.2em}.markdown blockquote{border-left:3px solid var(--border);margin:.4em 0;padding-left:.8em;color:var(--muted)}
+.drag-handle{cursor:grab;touch-action:none;padding:.2em .4em}
+@media print{ .tabs,.app-header,.app-footer,.no-print,button{display:none!important} body{background:#fff} .print-area{box-shadow:none;border:none} }

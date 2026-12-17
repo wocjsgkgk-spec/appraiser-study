@@ -18,6 +18,12 @@ import { loadStateFromIdb, pickInitialRaw, saveStateToIdb } from "@/lib/idbStore
 import { celebrate } from "@/lib/celebrate";
 import MobileSheet from "@/components/MobileSheet";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
+// @dnd-kit/core 6.3.1, @dnd-kit/sortable 10.0.0 (MIT, https://github.com/clauderic/dnd-kit) 버전 고정
+import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { reorderIds } from "@/lib/analysis";
+import type { QueueTask } from "@/lib/queue";
 import type { AppState } from "@/lib/types";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
@@ -101,6 +107,22 @@ function AppHeader({
   );
 }
 
+
+function SortableQueueItem({ task, onToggle, onGo }: { task: QueueTask; onToggle: (checked: boolean) => void; onGo: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
+  return (
+    <div ref={setNodeRef} className="card queue-item" style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1 }}>
+      <button type="button" className="ghost drag-handle" aria-label={`${task.title} 순서 끌어서 조정`} {...attributes} {...listeners}>⠿</button>
+      <input type="checkbox" aria-label={`${task.title} 완료`} checked={task.done} onChange={(e) => onToggle(e.target.checked)} />
+      <div className="queue-body">
+        <strong className={task.done ? "done-title" : ""}>{task.title}</strong>
+        <div className="muted">{task.detail}</div>
+      </div>
+      <button className="ghost" aria-label={`${task.title} 하러 가기`} onClick={onGo}>하러 가기</button>
+    </div>
+  );
+}
+
 export default function Home() {
   const [tab, setTab] = useState<Tab>("today");
   const [state, setState] = useState<AppState | null>(null);
@@ -118,6 +140,10 @@ export default function Home() {
   const [queueRef] = useAutoAnimate<HTMLDivElement>();
   const [searchRef] = useAutoAnimate<HTMLDivElement>();
   const prevQueueDone = useRef<number | null>(null);
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   useEffect(() => {
     fetch("/api/auth")
@@ -192,6 +218,13 @@ export default function Home() {
       dueCardCount: dueCards(state.cards, today).length,
     });
   }, [state, today]);
+
+  function onQueueDragEnd(e: DragEndEvent) {
+    if (!e.over || e.active.id === e.over.id) return;
+    const ids = queue.map((t) => t.id);
+    const next = reorderIds(ids, String(e.active.id), String(e.over.id));
+    update((s) => ({ ...s, queueOrder: next }));
+  }
 
   useEffect(() => {
     if (queue.length === 0) return;
@@ -386,39 +419,22 @@ export default function Home() {
               </label>
             </div>
           </div>
-          <div ref={queueRef}>
-          {queue.map((task) => (
-            <div key={task.id} className="card queue-item">
-              <input
-                type="checkbox"
-                aria-label={`${task.title} 완료`}
-                checked={task.done}
-                onChange={(e) =>
-                  update((s) => {
-                    const done = new Set(s.completions[today] ?? []);
-                    if (e.target.checked) done.add(task.id);
-                    else done.delete(task.id);
-                    return {
-                      ...s,
-                      completions: { ...s.completions, [today]: [...done] },
-                    };
-                  })
-                }
-              />
-              <div className="queue-body">
-                <strong className={task.done ? "done-title" : ""}>{task.title}</strong>
-                <div className="muted">{task.detail}</div>
+          <p className="muted">⠿ 손잡이를 끌거나 키보드로 오늘 큐 순서를 조정할 수 있습니다. 순서는 저장됩니다.</p>
+          <DndContext sensors={dndSensors} onDragEnd={onQueueDragEnd}>
+            <SortableContext items={queue.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+              <div ref={queueRef}>
+                {queue.map((task) => (
+                  <SortableQueueItem key={task.id} task={task}
+                    onGo={() => setTab(task.tab)}
+                    onToggle={(checked) => update((s) => {
+                      const done = new Set(s.completions[today] ?? []);
+                      if (checked) done.add(task.id); else done.delete(task.id);
+                      return { ...s, completions: { ...s.completions, [today]: [...done] } };
+                    })} />
+                ))}
               </div>
-              <button
-                className="ghost"
-                aria-label={`${task.title} 하러 가기`}
-                onClick={() => setTab(task.tab)}
-              >
-                하러 가기
-              </button>
-            </div>
-          ))}
-          </div>
+            </SortableContext>
+          </DndContext>
           <div className="card">
             <h3>통합 검색 (초성 가능, 예: ㄱㅈㅍㄱ)</h3>
             <input

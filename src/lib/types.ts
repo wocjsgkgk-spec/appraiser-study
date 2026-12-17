@@ -219,6 +219,7 @@ export interface AppState {
   /** 시험일 (yyyy-mm-dd). D-day 표시용, 미설정 가능 */
   examDates?: { first?: string; second?: string };
   studyGoals?: { weeklyFirst?: number; weeklySecond?: number; dailyMinutes?: number };
+  queueOrder?: string[];
   englishScore?: { test?: string; score?: number; target?: number; expiresAt?: string };
 }
 
