@@ -1,0 +1,96 @@
+import type { AppState, Attempt, MockExamRecord, Question, WrongNote } from "./types.ts";
+import { SUBJECTS_1, WRONG_REASONS } from "./types.ts";
+
+/** 결정적 셔플(seed 고정 가능) 후 모의고사 문항을 고른다. 과목 균형을 맞춘다. */
+export function pickMockQuestions(questions: Question[], count: number, seed = 1): Question[] {
+  let s = seed >>> 0 || 1;
+  const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const bySubject = SUBJECTS_1.map((subject) =>
+    questions.filter((q) => q.subject === subject).map((q) => ({ q, r: rand() })).sort((a,b)=>a.r-b.r).map((x)=>x.q));
+  const picked: Question[] = [];
+  let round = 0;
+  while (picked.length < Math.min(count, questions.length)) {
+    let added = false;
+    for (const list of bySubject) {
+      if (list[round] && picked.length < count) { picked.push(list[round]); added = true; }
+    }
+    if (!added) break;
+    round++;
+  }
+  return picked;
+}
+
+export function scoreMock(questions: Question[], answers: Record<string, number>, seconds: number, at: string, id: string): MockExamRecord {
+  const bySubject = SUBJECTS_1.map((subject) => {
+    const mine = questions.filter((q) => q.subject === subject);
+    return { subject, total: mine.length, correct: mine.filter((q) => answers[q.id] === q.answerIndex).length };
+  }).filter((x) => x.total > 0);
+  return { id, at, total: questions.length, correct: bySubject.reduce((a,b)=>a+b.correct,0), seconds, bySubject };
+}
+
+/** 최근 7일 풀이·복습 활동량 */
+export function last7DaysActivity(state: AppState, today: string): { date: string; attempts: number; correct: number }[] {
+  const days: { date: string; attempts: number; correct: number }[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(`${today}T00:00:00`); d.setDate(d.getDate() - i);
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    const mine = state.attempts.filter((a: Attempt) => a.at.slice(0,10) === key);
+    days.push({ date: key, attempts: mine.length, correct: mine.filter((a)=>a.correct).length });
+  }
+  return days;
+}
+
+export function wrongReasonStats(notes: WrongNote[]): { reason: string; count: number }[] {
+  return WRONG_REASONS.map((reason) => ({
+    reason,
+    count: notes.filter((n) => !n.graduated && n.reason === reason).length,
+  })).filter((x) => x.count > 0);
+}
+
+function dateKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** 날짜별 학습 활동 건수 (1차 풀이+논술 답안+계산+빈칸+큐 완료) */
+export function dailyActivityCounts(state: AppState): Map<string, number> {
+  const counts = new Map<string, number>();
+  const add = (at: string | undefined, n = 1) => {
+    if (!at) return;
+    const key = at.slice(0, 10);
+    counts.set(key, (counts.get(key) ?? 0) + n);
+  };
+  state.attempts.forEach((a) => add(a.at));
+  state.answers.forEach((a) => add(a.createdAt));
+  (state.calcAttempts ?? []).forEach((a) => add(a.at));
+  (state.clozeAttempts ?? []).forEach((a) => add(a.at));
+  Object.entries(state.completions).forEach(([date, ids]) => add(date, ids.length));
+  return counts;
+}
+
+/** 오늘(없으면 어제)부터 거꾸로 이어지는 연속 학습일 */
+export function studyStreak(state: AppState, today: string): number {
+  const counts = dailyActivityCounts(state);
+  const cursor = new Date(`${today}T00:00:00`);
+  if (!counts.get(dateKey(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  while (counts.get(dateKey(cursor))) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+/** 최근 weeks주 히트맵 셀 (오래된 날부터, 요일 열 정렬 없이 날짜 순) */
+export function activityHeatmap(state: AppState, today: string, weeks = 12): { date: string; count: number; level: number }[] {
+  const counts = dailyActivityCounts(state);
+  const cells: { date: string; count: number; level: number }[] = [];
+  for (let i = weeks * 7 - 1; i >= 0; i--) {
+    const d = new Date(`${today}T00:00:00`);
+    d.setDate(d.getDate() - i);
+    const key = dateKey(d);
+    const count = counts.get(key) ?? 0;
+    const level = count === 0 ? 0 : count <= 2 ? 1 : count <= 5 ? 2 : count <= 10 ? 3 : 4;
+    cells.push({ date: key, count, level });
+  }
+  return cells;
+}

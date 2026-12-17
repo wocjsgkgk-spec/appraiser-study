@@ -1,0 +1,105 @@
+"use client";
+
+import { splitParagraphs } from "@/lib/grading";
+import { revisionParts, revisionStats } from "@/lib/revision";
+import type { Axis, GradeResult } from "@/lib/types";
+import { ANNOTATION_LABEL, AXIS_LABEL } from "./shared";
+
+export default function GradeView({ text, grade, prevText }: { text: string; grade: GradeResult; prevText?: string }) {
+  const paragraphs = splitParagraphs(text);
+  const whole = grade.annotations.filter((a) => a.paragraphIndex < 0);
+  return (
+    <div className="card">
+      <h3>
+        채점 결과 {grade.total} / {grade.maxTotal}점{" "}
+        <span className="badge">{grade.provider === "rule-based" ? "규칙 기반 자가 채점" : grade.provider}</span>{" "}
+        {grade.referenceOnly && <span className="badge law">참고용 점수</span>}
+      </h3>
+      <p className="muted">{grade.summary}</p>
+
+      <h3>답안지 위 첨삭</h3>
+      {paragraphs.map((p, i) => (
+        <div key={i}>
+          <div className="paragraph">
+            <span className="muted">[문단 {i + 1}] </span>
+            {p}
+          </div>
+          {grade.annotations
+            .filter((a) => a.paragraphIndex === i)
+            .map((a, j) => (
+              <div key={j} className={`annotation ${a.kind}`}>
+                <span className={a.axis === "law" ? "badge law" : "badge"}>
+                  {AXIS_LABEL[a.axis]}
+                </span>{" "}
+                <strong>{ANNOTATION_LABEL[a.kind] ?? a.kind}</strong>
+                {a.scoreImpact !== 0 && (
+                  <span> ({a.scoreImpact > 0 ? "+" : ""}{a.scoreImpact}점)</span>
+                )}
+                {a.needsCheck && <span className="badge danger">확인 필요</span>}
+                <div>{a.text}</div>
+                {a.suggestion && <div className="muted">제안: {a.suggestion}</div>}
+              </div>
+            ))}
+        </div>
+      ))}
+      {whole.map((a, j) => (
+        <div key={j} className={`annotation ${a.kind}`}>
+          <span className={a.axis === "law" ? "badge law" : "badge"}>{AXIS_LABEL[a.axis]}</span>{" "}
+          <strong>{ANNOTATION_LABEL[a.kind] ?? a.kind}</strong>
+          {a.needsCheck && <span className="badge danger">확인 필요</span>}
+          <div>{a.text}</div>
+          {a.suggestion && <div className="muted">제안: {a.suggestion}</div>}
+        </div>
+      ))}
+
+      {prevText && prevText !== text && (
+        <>
+          <h3>이전 답안과 비교 (추가 {revisionStats(prevText, text).addedChars}자 · 삭제 {revisionStats(prevText, text).removedChars}자)</h3>
+          <div className="paragraph" aria-label="이전 답안 대비 변경">
+            {revisionParts(prevText, text).map((part, i) =>
+              part.kind === "same" ? (
+                <span key={i}>{part.text}</span>
+              ) : part.kind === "added" ? (
+                <ins key={i} style={{ background: "#d7f0e2", textDecoration: "none" }}>{part.text}</ins>
+              ) : (
+                <del key={i} style={{ background: "#f6d9d4" }}>{part.text}</del>
+              ),
+            )}
+          </div>
+        </>
+      )}
+
+      <h3>항목별 점수표</h3>
+      {(["law", "ai"] as Axis[]).map((axis) => (
+        <div key={axis}>
+          <h3>{AXIS_LABEL[axis]} 항목</h3>
+          <table>
+            <thead>
+              <tr><th>항목</th><th>점수</th><th>근거</th></tr>
+            </thead>
+            <tbody>
+              {grade.items
+                .filter((i) => i.axis === axis)
+                .map((i) => (
+                  <tr key={i.rubricId}>
+                    <td>{i.name}</td>
+                    <td>{i.score} / {i.maxScore}</td>
+                    <td>
+                      {i.reason}
+                      {i.legalBasis && <div className="muted">근거: {i.legalBasis}</div>}
+                      {i.missingKeywords.length > 0 && (
+                        <div className="muted">빠진 키워드: {i.missingKeywords.join(", ")}</div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+      <p className="muted">
+        AI·규칙 채점은 실제 채점위원 점수와 다를 수 있습니다. 상대 비교와 약점 파악용으로 쓰세요.
+      </p>
+    </div>
+  );
+}

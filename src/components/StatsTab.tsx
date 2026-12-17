@@ -1,0 +1,214 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { todayKey } from "@/lib/cards";
+import { CALC_KIND_LABEL, type CalcKind } from "@/lib/calc";
+import { formatClock } from "@/lib/training";
+import { activityHeatmap, last7DaysActivity, pickMockQuestions, scoreMock, studyStreak, wrongReasonStats } from "@/lib/exam";
+import { applyAttemptToWrongNotes, subjectStats } from "@/lib/quiz";
+import type { AppState, Question } from "@/lib/types";
+import { uid, type Updater } from "./shared";
+
+export default function StatsTab({ state, update }: { state: AppState; update: Updater }) {
+  const stats = subjectStats(state.attempts);
+  const activity = last7DaysActivity(state, todayKey());
+  const reasons = wrongReasonStats(state.wrongNotes);
+  const streak = studyStreak(state, todayKey());
+  const heatmap = activityHeatmap(state, todayKey(), 12);
+  const heatColors = ["var(--border, #e3e3e3)", "#bfe3d2", "#7fc7a5", "#3d9a71", "#1f6b4a"];
+  const maxActivity = Math.max(1, ...activity.map((d) => d.attempts));
+
+  const [exam, setExam] = useState<Question[] | null>(null);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [seconds, setSeconds] = useState(0);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => () => { if (timer.current) clearInterval(timer.current); }, []);
+
+  const essayAvg = useMemo(() => {
+    const graded = state.answers.filter((a) => a.grade);
+    if (graded.length === 0) return null;
+    return Math.round(
+      graded.reduce((sum, a) => sum + (a.grade!.total / a.grade!.maxTotal) * 100, 0) / graded.length,
+    );
+  }, [state.answers]);
+
+  const essayMocks = state.essayMocks ?? [];
+  const calcAttempts = state.calcAttempts ?? [];
+  const clozeAttempts = state.clozeAttempts ?? [];
+  const calcRate =
+    calcAttempts.length === 0
+      ? null
+      : Math.round(
+          (calcAttempts.reduce((s, a) => s + a.correctSteps, 0) /
+            Math.max(1, calcAttempts.reduce((s, a) => s + a.totalSteps, 0))) *
+            100,
+        );
+  const clozeRate =
+    clozeAttempts.length === 0
+      ? null
+      : Math.round(
+          (clozeAttempts.reduce((s, a) => s + a.correct, 0) /
+            Math.max(1, clozeAttempts.reduce((s, a) => s + a.total, 0))) *
+            100,
+        );
+
+  function startExam() {
+    const picked = pickMockQuestions(state.questions, 20, Date.now() % 100000);
+    if (picked.length === 0) return;
+    setExam(picked);
+    setAnswers({});
+    setSeconds(0);
+    if (timer.current) clearInterval(timer.current);
+    timer.current = setInterval(() => setSeconds((s) => s + 1), 1000);
+  }
+
+  function submitExam() {
+    if (!exam) return;
+    if (timer.current) clearInterval(timer.current);
+    const at = new Date().toISOString();
+    const record = scoreMock(exam, answers, seconds, at, uid());
+    update((s) => {
+      let notes = s.wrongNotes;
+      const attempts = exam.map((q) => {
+        const correct = answers[q.id] === q.answerIndex;
+        notes = applyAttemptToWrongNotes(notes, q.id, correct, at);
+        return { id: uid(), questionId: q.id, subject: q.subject, selected: answers[q.id] ?? -1, correct, at };
+      });
+      return { ...s, attempts: [...s.attempts, ...attempts], wrongNotes: notes, mockExams: [...(s.mockExams ?? []), record] };
+    });
+    setExam(null);
+  }
+
+  const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
+  const ss = String(seconds % 60).padStart(2, "0");
+
+  return (
+    <section>
+      <h2>성적 분석·모의고사</h2>
+
+      <div className="card">
+        <h3>1차 과목별 정답률</h3>
+        {stats.map((s) => (
+          <div key={s.subject} style={{ marginBottom: 8 }}>
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <span>{s.subject}</span>
+              <span className="muted">
+                {s.accuracy === null ? "풀이 없음" : `${s.correct}/${s.total} · ${s.accuracy}%`}
+                {s.failRisk ? " · 과락 위험" : ""}
+              </span>
+            </div>
+            <div style={{ height: 8, background: "var(--border, #ddd)", borderRadius: 4 }}>
+              <div style={{ height: 8, borderRadius: 4, width: `${s.accuracy ?? 0}%`, background: s.failRisk ? "#c0392b" : "#2e7d5b" }} />
+            </div>
+          </div>
+        ))}
+        <p className="muted">2차 논술 평균 득점률: {essayAvg === null ? "채점 기록 없음" : `${essayAvg}%`}</p>
+      </div>
+
+      <div className="card">
+        <h3>학습 연속 {streak}일 · 최근 12주</h3>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(12, 1fr)", gap: 3 }} role="img" aria-label={`최근 12주 학습 활동, 연속 ${streak}일`}>
+          {heatmap.map((c) => (
+            <div key={c.date} title={`${c.date} · 활동 ${c.count}건`} style={{ aspectRatio: "1", borderRadius: 2, background: heatColors[c.level] }} />
+          ))}
+        </div>
+        <p className="muted">1차 풀이, 논술 답안, 계산·빈칸 연습, 오늘 큐 완료를 합산합니다. 칸이 진할수록 활동이 많습니다.</p>
+      </div>
+
+      <div className="card">
+        <h3>최근 7일 풀이</h3>
+        <div className="row" style={{ alignItems: "flex-end", gap: 12 }}>
+          {activity.map((d) => (
+            <div key={d.date} style={{ textAlign: "center" }}>
+              <div style={{ height: 60, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+                <div style={{ width: 22, height: Math.max(3, (d.attempts / maxActivity) * 60), background: "#2e7d5b", borderRadius: 3 }} />
+              </div>
+              <div className="muted">{d.date.slice(5)}</div>
+              <div className="muted">{d.correct}/{d.attempts}</div>
+            </div>
+          ))}
+        </div>
+        {reasons.length > 0 && (
+          <p className="muted">오답 이유: {reasons.map((r) => `${r.reason} ${r.count}건`).join(" · ")}</p>
+        )}
+      </div>
+
+      <div className="card">
+        <h3>2차 모의고사·계산·빈칸 학습</h3>
+        <p className="muted">
+          2차 모의고사 {essayMocks.length}회
+          {essayMocks.length > 0 &&
+            ` · 최근 ${essayMocks[essayMocks.length - 1].totalScore}/${essayMocks[essayMocks.length - 1].maxScore}점 (${formatClock(essayMocks[essayMocks.length - 1].seconds)} 소요)`}
+          {" · "}계산 연습 {calcAttempts.length}문제
+          {calcRate !== null && ` (단계 정답률 ${calcRate}%)`}
+          {" · "}법규 빈칸 {clozeAttempts.length}회
+          {clozeRate !== null && ` (정답률 ${clozeRate}%)`}
+        </p>
+        {calcAttempts.length > 0 && (
+          <p className="muted">
+            유형별 계산:{" "}
+            {(Object.keys(CALC_KIND_LABEL) as CalcKind[])
+              .map((kind) => {
+                const mine = calcAttempts.filter((a) => a.kind === kind);
+                if (mine.length === 0) return null;
+                const rate = Math.round(
+                  (mine.reduce((s, a) => s + a.correctSteps, 0) /
+                    Math.max(1, mine.reduce((s, a) => s + a.totalSteps, 0))) *
+                    100,
+                );
+                return `${CALC_KIND_LABEL[kind]} ${mine.length}문제·${rate}%`;
+              })
+              .filter(Boolean)
+              .join(" / ")}
+          </p>
+        )}
+      </div>
+
+      <div className="card">
+        <h3>1차 모의고사 (최대 20문항, 과목 균형)</h3>
+        {!exam ? (
+          <>
+            <p className="muted">등록 문제 {state.questions.length}개에서 출제합니다. 제출하면 오답 노트와 성적에 반영됩니다.</p>
+            <button className="primary" onClick={startExam} disabled={state.questions.length === 0}>모의고사 시작</button>
+            {(state.mockExams ?? []).length > 0 && (
+              <table>
+                <thead><tr><th>일시</th><th>점수</th><th>소요</th></tr></thead>
+                <tbody>
+                  {[...(state.mockExams ?? [])].reverse().slice(0, 5).map((m) => (
+                    <tr key={m.id}>
+                      <td>{m.at.slice(0, 10)}</td>
+                      <td>{m.correct}/{m.total}</td>
+                      <td>{Math.floor(m.seconds / 60)}분 {m.seconds % 60}초</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
+        ) : (
+          <>
+            <p><strong>경과 {mm}:{ss}</strong> · 답한 문항 {Object.keys(answers).length}/{exam.length}</p>
+            {exam.map((q, i) => (
+              <div key={q.id} style={{ marginBottom: 16 }}>
+                <p><span className="badge">{q.subject}</span> {i + 1}. {q.stem}</p>
+                {q.choices.map((c, ci) => (
+                  <label key={ci} style={{ display: "block" }}>
+                    <input
+                      type="radio"
+                      name={q.id}
+                      checked={answers[q.id] === ci}
+                      onChange={() => setAnswers((a) => ({ ...a, [q.id]: ci }))}
+                    /> {ci + 1}. {c}
+                  </label>
+                ))}
+              </div>
+            ))}
+            <button className="primary" onClick={submitExam}>제출하고 채점</button>{" "}
+            <button className="ghost" onClick={() => { if (timer.current) clearInterval(timer.current); setExam(null); }}>취소</button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

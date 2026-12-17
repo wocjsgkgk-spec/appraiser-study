@@ -1,0 +1,371 @@
+"use client";
+
+import { useState } from "react";
+import { answerVolume, ESSAY_TIME_PRESETS, formatClock } from "@/lib/training";
+import EssayMock from "./EssayMock";
+import GradeView from "./GradeView";
+import TimerBar from "./TimerBar";
+import { useTimer } from "./useTimer";
+import {
+  SUBJECTS_2,
+  type AppState,
+  type Axis,
+  type RubricItem,
+  type Subject2,
+} from "@/lib/types";
+import { AXIS_LABEL, gradeEssayViaApi, uid, type Updater } from "./shared";
+
+interface RubricDraft {
+  name: string;
+  maxScore: number;
+  axis: Axis;
+  keywords: string;
+  legalBasis: string;
+}
+
+export default function EssayTab({
+  state,
+  update,
+}: {
+  state: AppState;
+  update: Updater;
+}) {
+  const [essayId, setEssayId] = useState(state.essays[0]?.id ?? "");
+  const [answerText, setAnswerText] = useState("");
+  const [grading, setGrading] = useState(false);
+  const [note, setNote] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({
+    subject: "감정평가 및 보상법규" as Subject2,
+    title: "",
+    prompt: "",
+  });
+  const [rubricDrafts, setRubricDrafts] = useState<RubricDraft[]>([
+    { name: "", maxScore: 10, axis: "law", keywords: "", legalBasis: "" },
+  ]);
+
+  const [limitMinutes, setLimitMinutes] = useState(50);
+  const [autoSubmit, setAutoSubmit] = useState(false);
+  const timer = useTimer(limitMinutes * 60, () => {
+    if (autoSubmit) void grade();
+  });
+
+  const essay = state.essays.find((e) => e.id === essayId) ?? state.essays[0];
+  const myAnswers = essay
+    ? state.answers.filter((a) => a.essayId === essay.id)
+    : [];
+  const latest = myAnswers[myAnswers.length - 1];
+
+  async function grade() {
+    if (!essay || !answerText.trim() || grading) return;
+    setGrading(true);
+    setNote("");
+    const seconds = timer.elapsedNow();
+    const timed = seconds > 0;
+    if (timed) timer.pause();
+    try {
+      const data = await gradeEssayViaApi(essay, answerText);
+      const usage = data.usage;
+      update((s) => ({
+        ...s,
+        answers: [
+          ...s.answers,
+          {
+            id: uid(),
+            essayId: essay.id,
+            text: answerText,
+            createdAt: new Date().toISOString(),
+            grade: data.grade,
+            ...(timed
+              ? { seconds, limitSeconds: limitMinutes * 60, mode: "timed" as const }
+              : { mode: "free" as const }),
+          },
+        ],
+        usage: usage
+          ? [
+              ...s.usage,
+              {
+                id: uid(),
+                at: new Date().toISOString(),
+                provider: usage.provider,
+                tokensIn: usage.tokensIn,
+                tokensOut: usage.tokensOut,
+              },
+            ]
+          : s.usage,
+      }));
+      if (data.note) setNote(data.note);
+      if (timed) {
+        setNote(
+          `답안 훈련 기록: ${formatClock(seconds)} 소요 (제한 ${limitMinutes}분). 첨삭 채점 결과를 아래에서 확인하세요.`,
+        );
+      }
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "채점 요청 중 오류가 발생했습니다.");
+    } finally {
+      setGrading(false);
+    }
+  }
+
+  function addEssay() {
+    const rubric: RubricItem[] = rubricDrafts
+      .filter((r) => r.name.trim())
+      .map((r, i) => ({
+        id: `r${i + 1}-${uid()}`,
+        name: r.name.trim(),
+        maxScore: Math.max(1, r.maxScore),
+        axis: r.axis,
+        keywords: r.keywords.split(",").map((k) => k.trim()).filter(Boolean),
+        legalBasis: r.legalBasis.trim() || undefined,
+      }));
+    if (!form.title.trim() || !form.prompt.trim() || rubric.length === 0) return;
+    const id = uid();
+    update((s) => ({
+      ...s,
+      essays: [
+        ...s.essays,
+        {
+          id,
+          subject: form.subject,
+          title: form.title.trim(),
+          prompt: form.prompt.trim(),
+          rubric,
+          source: "user",
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    }));
+    setEssayId(id);
+    setShowForm(false);
+  }
+
+  return (
+    <section>
+      <h2>2차 논술</h2>
+      <EssayMock state={state} update={update} />
+      <div className="row">
+        <select
+          style={{ maxWidth: 420 }}
+          value={essay?.id ?? ""}
+          onChange={(e) => setEssayId(e.target.value)}
+        >
+          {state.essays.map((e) => (
+            <option key={e.id} value={e.id}>
+              [{e.subject}] {e.title}
+            </option>
+          ))}
+        </select>
+        <button className="primary" onClick={() => setShowForm((v) => !v)}>
+          문제·채점기준표 등록
+        </button>
+      </div>
+
+      {showForm && (
+        <div className="card">
+          <h3>논술 문항 등록</h3>
+          <label>과목</label>
+          <select
+            value={form.subject}
+            onChange={(e) => setForm({ ...form, subject: e.target.value as Subject2 })}
+          >
+            {SUBJECTS_2.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          <label>제목</label>
+          <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          <label>문제 지문</label>
+          <textarea rows={3} value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
+          <h3>채점기준표 항목</h3>
+          {rubricDrafts.map((r, i) => (
+            <div key={i} className="card">
+              <label>항목명</label>
+              <input
+                value={r.name}
+                onChange={(e) => {
+                  const next = [...rubricDrafts];
+                  next[i] = { ...r, name: e.target.value };
+                  setRubricDrafts(next);
+                }}
+              />
+              <div className="row">
+                <div style={{ flex: 1 }}>
+                  <label>배점</label>
+                  <input
+                    type="number"
+                    value={r.maxScore}
+                    onChange={(e) => {
+                      const next = [...rubricDrafts];
+                      next[i] = { ...r, maxScore: Number(e.target.value) };
+                      setRubricDrafts(next);
+                    }}
+                  />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label>축 구분</label>
+                  <select
+                    value={r.axis}
+                    onChange={(e) => {
+                      const next = [...rubricDrafts];
+                      next[i] = { ...r, axis: e.target.value as Axis };
+                      setRubricDrafts(next);
+                    }}
+                  >
+                    <option value="law">법령 근거</option>
+                    <option value="ai">AI 판단</option>
+                  </select>
+                </div>
+              </div>
+              <label>필수 키워드 (쉼표 구분)</label>
+              <input
+                value={r.keywords}
+                onChange={(e) => {
+                  const next = [...rubricDrafts];
+                  next[i] = { ...r, keywords: e.target.value };
+                  setRubricDrafts(next);
+                }}
+              />
+              <label>근거 법령·조문 (법령 근거 항목)</label>
+              <input
+                value={r.legalBasis}
+                onChange={(e) => {
+                  const next = [...rubricDrafts];
+                  next[i] = { ...r, legalBasis: e.target.value };
+                  setRubricDrafts(next);
+                }}
+              />
+            </div>
+          ))}
+          <div className="row">
+            <button
+              className="ghost"
+              onClick={() =>
+                setRubricDrafts([
+                  ...rubricDrafts,
+                  { name: "", maxScore: 5, axis: "ai", keywords: "", legalBasis: "" },
+                ])
+              }
+            >
+              항목 추가
+            </button>
+            <button className="primary" onClick={addEssay}>문항 등록</button>
+          </div>
+        </div>
+      )}
+
+      {essay && (
+        <>
+          <div className="card">
+            <div className="row">
+              <span className="badge">{essay.subject}</span>
+              {essay.source === "sample" && <span className="badge">샘플 문항</span>}
+            </div>
+            <p style={{ fontSize: 16 }}>{essay.prompt}</p>
+            <h3>채점기준표</h3>
+            <table>
+              <thead>
+                <tr><th>항목</th><th>배점</th><th>축</th><th>키워드</th></tr>
+              </thead>
+              <tbody>
+                {essay.rubric.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.name}{r.legalBasis ? <div className="muted">{r.legalBasis}</div> : null}</td>
+                    <td>{r.maxScore}</td>
+                    <td><span className={r.axis === "law" ? "badge law" : "badge"}>{AXIS_LABEL[r.axis]}</span></td>
+                    <td className="muted">{r.keywords.join(", ")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="card">
+            <h3>답안 입력 · 답안 훈련 타이머</h3>
+            <div className="row">
+              <select
+                style={{ maxWidth: 220 }}
+                value={limitMinutes}
+                onChange={(e) => setLimitMinutes(Number(e.target.value))}
+                aria-label="답안 훈련 제한 시간"
+              >
+                {ESSAY_TIME_PRESETS.map((p) => (
+                  <option key={p.minutes} value={p.minutes}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+              <label style={{ margin: 0 }}>
+                <input
+                  type="checkbox"
+                  style={{ width: "auto" }}
+                  checked={autoSubmit}
+                  onChange={(e) => setAutoSubmit(e.target.checked)}
+                />{" "}
+                시간 종료 시 자동 제출·채점
+              </label>
+            </div>
+            <TimerBar
+              state={timer.state}
+              running={timer.running}
+              onStart={timer.start}
+              onPause={timer.pause}
+              onReset={timer.reset}
+            />
+            <p className="muted">
+              문단은 빈 줄로 구분하세요. 첨삭은 문단 단위로 붙습니다.
+              {latest && !latest.grade ? " 아래에 샘플 답안이 있으니 복사해 채점해 보세요." : ""}
+            </p>
+            <textarea
+              rows={12}
+              value={answerText}
+              onChange={(e) => setAnswerText(e.target.value)}
+              placeholder="Ⅰ. 서론&#10;..."
+            />
+            {(() => {
+              const volume = answerVolume(
+                answerText,
+                essay.rubric.reduce((sum, r) => sum + r.maxScore, 0),
+                timer.elapsed,
+              );
+              return (
+                <p className="muted">
+                  공백 제외 {volume.charsNoSpace}자 · 공백 포함 {volume.charsWithSpace}자 ·
+                  문단 {volume.paragraphs}개 · 권장 분량 약 {volume.targetChars}자 (
+                  {Math.round(volume.targetRatio * 100)}%)
+                  {volume.charsPerMinute !== null &&
+                    ` · 분당 약 ${volume.charsPerMinute}자`}
+                </p>
+              );
+            })()}
+            <button className="primary" onClick={grade} disabled={grading || !answerText.trim()}>
+              {grading
+                ? "채점 중..."
+                : timer.elapsed > 0
+                  ? "제출하고 첨삭 채점 받기"
+                  : "채점하기"}
+            </button>
+            {note && <div className="banner">{note}</div>}
+            {latest && !latest.grade && (
+              <details>
+                <summary>샘플 답안 보기</summary>
+                <div className="paragraph">{latest.text}</div>
+                <button className="ghost" onClick={() => setAnswerText(latest.text)}>
+                  샘플 답안을 입력란에 넣기
+                </button>
+              </details>
+            )}
+          </div>
+
+          {latest?.grade && <GradeView text={latest.text} grade={latest.grade} prevText={myAnswers.length > 1 ? myAnswers[myAnswers.length - 2].text : undefined} />}
+          {myAnswers.length > 1 && (
+            <p className="muted">
+              이 문항 답안 기록 {myAnswers.length}건
+              {myAnswers.filter((a) => a.grade).length > 0 &&
+                ` · 점수 추이: ${myAnswers.filter((a) => a.grade).map((a) => a.grade!.total).join(" → ")}`}
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

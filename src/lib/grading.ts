@@ -1,0 +1,188 @@
+import type {
+  Annotation,
+  EssayQuestion,
+  GradeItem,
+  GradeResult,
+} from "./types.ts";
+
+export function splitParagraphs(text: string): string[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+}
+
+const OUTLINE_MARKERS = [
+  /^(Ⅰ|Ⅱ|Ⅲ|Ⅳ|Ⅴ|1\.|2\.|3\.|4\.|5\.|가\.|나\.|다\.|라\.|마\.)/m,
+  /(서론|본론|결론|검토|결어)/,
+];
+
+/**
+ * 규칙 기반 자가 채점: AI 키가 없을 때 쓰는 참고용 채점.
+ * 채점기준표 키워드 포함 여부, 분량, 목차 표지를 검사해
+ * 항목별 점수와 문단 단위 첨삭을 만든다.
+ * 법령 근거 항목은 근거 조문을 제시할 수 없으면 감점 대신 "확인 필요"로 표시한다.
+ */
+export function ruleBasedGrade(
+  essay: EssayQuestion,
+  answerText: string,
+  now: string = new Date().toISOString(),
+): GradeResult {
+  const paragraphs = splitParagraphs(answerText);
+  const annotations: Annotation[] = [];
+  const items: GradeItem[] = [];
+
+  for (const rubric of essay.rubric) {
+    const found = rubric.keywords.filter((k) => answerText.includes(k));
+    const missing = rubric.keywords.filter((k) => !answerText.includes(k));
+    const ratio =
+      rubric.keywords.length === 0 ? 0.5 : found.length / rubric.keywords.length;
+    const score = Math.round(rubric.maxScore * ratio * 10) / 10;
+    items.push({
+      rubricId: rubric.id,
+      name: rubric.name,
+      axis: rubric.axis,
+      score,
+      maxScore: rubric.maxScore,
+      reason:
+        rubric.keywords.length === 0
+          ? "키워드가 등록되지 않아 중간값으로 추정했습니다. 기준표에 키워드를 넣으면 정확해집니다."
+          : `핵심 키워드 ${rubric.keywords.length}개 중 ${found.length}개 포함 (${found.join(", ") || "없음"})`,
+      legalBasis: rubric.legalBasis,
+      missingKeywords: missing,
+    });
+
+    if (missing.length > 0) {
+      annotations.push({
+        paragraphIndex: paragraphs.length > 0 ? paragraphs.length - 1 : -1,
+        kind: "missing",
+        axis: rubric.axis,
+        text: `「${rubric.name}」에서 빠진 키워드: ${missing.join(", ")}`,
+        suggestion: `이 쟁점을 다루는 문단을 추가하고 ${missing[0]} 등을 명시하세요.`,
+        scoreImpact: -(rubric.maxScore - score),
+        needsCheck: rubric.axis === "law" && !rubric.legalBasis,
+      });
+    } else if (rubric.keywords.length > 0) {
+      const idx = paragraphs.findIndex((p) =>
+        rubric.keywords.some((k) => p.includes(k)),
+      );
+      annotations.push({
+        paragraphIndex: idx >= 0 ? idx : 0,
+        kind: "good",
+        axis: rubric.axis,
+        text: `「${rubric.name}」 핵심 키워드를 모두 포함했습니다.`,
+        scoreImpact: score,
+      });
+    }
+  }
+
+  // 분량 검사
+  const charCount = answerText.replace(/\s/g, "").length;
+  if (charCount < 400) {
+    annotations.push({
+      paragraphIndex: -1,
+      kind: "structure",
+      axis: "ai",
+      text: `분량이 짧습니다(공백 제외 ${charCount}자). 쟁점별 근거와 적용을 늘리세요.`,
+      scoreImpact: 0,
+    });
+  }
+  // 목차 검사
+  const hasOutline = OUTLINE_MARKERS.some((re) => re.test(answerText));
+  if (!hasOutline) {
+    annotations.push({
+      paragraphIndex: 0,
+      kind: "structure",
+      axis: "ai",
+      text: "목차 표지(Ⅰ, 1., 서론/결론 등)가 보이지 않습니다. 목차를 세워 쟁점 순서를 드러내세요.",
+      suggestion: "예: Ⅰ. 서론 Ⅱ. 쟁점 검토 Ⅲ. 사안 적용 Ⅳ. 결론",
+      scoreImpact: 0,
+    });
+  }
+  // 법조문 인용 표지 검사
+  const citesLaw = /제\s*\d+\s*조/.test(answerText);
+  const hasLawRubric = essay.rubric.some((r) => r.axis === "law");
+  if (hasLawRubric && !citesLaw) {
+    annotations.push({
+      paragraphIndex: -1,
+      kind: "law-error",
+      axis: "law",
+      text: "법령 근거 항목이 있는데 조문 인용(제○조)이 보이지 않습니다. 근거 조문을 명시하세요. (원문 대조 전이라 감점하지 않고 확인 필요로 표시)",
+      scoreImpact: 0,
+      needsCheck: true,
+    });
+  }
+
+  const total = Math.round(items.reduce((s, i) => s + i.score, 0) * 10) / 10;
+  const maxTotal = items.reduce((s, i) => s + i.maxScore, 0);
+  return {
+    total,
+    maxTotal,
+    items,
+    annotations,
+    summary:
+      "규칙 기반 자가 채점(참고용): 키워드·분량·목차만 검사했습니다. 논리 전개와 법령 적용의 정확성은 AI 채점 또는 본인 검토로 확인하세요.",
+    provider: "rule-based",
+    referenceOnly: true,
+    gradedAt: now,
+  };
+}
+
+/** AI 응답 JSON을 GradeResult 형태로 방어적으로 정규화한다. 실패하면 null. */
+export function normalizeAiGrade(
+  raw: unknown,
+  essay: EssayQuestion,
+  provider: string,
+  now: string = new Date().toISOString(),
+): GradeResult | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const obj = raw as Record<string, unknown>;
+  const rawItems = Array.isArray(obj.items) ? obj.items : [];
+  const items: GradeItem[] = essay.rubric.map((rubric) => {
+    const found = rawItems.find(
+      (i) =>
+        typeof i === "object" &&
+        i !== null &&
+        (i as Record<string, unknown>).rubricId === rubric.id,
+    ) as Record<string, unknown> | undefined;
+    const scoreNum = typeof found?.score === "number" ? found.score : 0;
+    return {
+      rubricId: rubric.id,
+      name: rubric.name,
+      axis: rubric.axis,
+      score: Math.max(0, Math.min(rubric.maxScore, scoreNum)),
+      maxScore: rubric.maxScore,
+      reason: typeof found?.reason === "string" ? found.reason : "근거 미제시",
+      legalBasis:
+        typeof found?.legalBasis === "string" ? found.legalBasis : rubric.legalBasis,
+      missingKeywords: Array.isArray(found?.missingKeywords)
+        ? found.missingKeywords.filter((k): k is string => typeof k === "string")
+        : [],
+    };
+  });
+  const rawAnnotations = Array.isArray(obj.annotations) ? obj.annotations : [];
+  const kinds = ["good", "missing", "law-error", "structure", "suggestion"];
+  const annotations: Annotation[] = rawAnnotations
+    .filter((a): a is Record<string, unknown> => typeof a === "object" && a !== null)
+    .map((a) => ({
+      paragraphIndex: typeof a.paragraphIndex === "number" ? a.paragraphIndex : -1,
+      kind: (kinds.includes(String(a.kind)) ? a.kind : "structure") as Annotation["kind"],
+      axis: (a.axis === "law" ? "law" : "ai") as Annotation["axis"],
+      text: typeof a.text === "string" ? a.text : "",
+      suggestion: typeof a.suggestion === "string" ? a.suggestion : undefined,
+      scoreImpact: typeof a.scoreImpact === "number" ? a.scoreImpact : 0,
+      needsCheck: a.needsCheck === true,
+    }))
+    .filter((a) => a.text.length > 0);
+  const total = Math.round(items.reduce((s, i) => s + i.score, 0) * 10) / 10;
+  return {
+    total,
+    maxTotal: items.reduce((s, i) => s + i.maxScore, 0),
+    items,
+    annotations,
+    summary: typeof obj.summary === "string" ? obj.summary : "",
+    provider,
+    referenceOnly: true,
+    gradedAt: now,
+  };
+}

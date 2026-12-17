@@ -1,0 +1,213 @@
+export const SUBJECTS_1 = [
+  "민법",
+  "경제학원론",
+  "부동산학원론",
+  "감정평가관계법규",
+  "회계학",
+] as const;
+export type Subject1 = (typeof SUBJECTS_1)[number];
+
+export const SUBJECTS_2 = [
+  "감정평가실무",
+  "감정평가이론",
+  "감정평가 및 보상법규",
+] as const;
+export type Subject2 = (typeof SUBJECTS_2)[number];
+
+export interface Question {
+  id: string;
+  subject: Subject1;
+  stem: string;
+  choices: string[]; // 5개
+  answerIndex: number; // 0-4
+  explanation: string;
+  source: "sample" | "user";
+  createdAt: string;
+}
+
+export interface Attempt {
+  id: string;
+  questionId: string;
+  subject: Subject1;
+  selected: number;
+  correct: boolean;
+  at: string;
+}
+
+export const WRONG_REASONS = ["개념 부족","조문 혼동","계산 실수","문제 오독","시간 부족","암기 부족"] as const;
+export type WrongReason = (typeof WRONG_REASONS)[number];
+
+export interface WrongNote {
+  questionId: string;
+  wrongCount: number;
+  lastWrongAt: string;
+  graduated: boolean;
+  reason?: WrongReason;
+}
+
+export type Axis = "law" | "ai"; // 법령 근거 / AI 판단
+
+export interface RubricItem {
+  id: string;
+  name: string;
+  maxScore: number;
+  axis: Axis;
+  keywords: string[];
+  legalBasis?: string;
+}
+
+export interface EssayQuestion {
+  id: string;
+  subject: Subject2;
+  title: string;
+  prompt: string;
+  rubric: RubricItem[];
+  source: "sample" | "user";
+  createdAt: string;
+}
+
+export interface GradeItem {
+  rubricId: string;
+  name: string;
+  axis: Axis;
+  score: number;
+  maxScore: number;
+  reason: string;
+  legalBasis?: string;
+  missingKeywords: string[];
+}
+
+export type AnnotationKind =
+  | "good" // 잘 쓴 부분
+  | "missing" // 쟁점 누락
+  | "law-error" // 법규 오류/확인 필요
+  | "structure" // 구성·표현
+  | "suggestion"; // 개선 제안
+
+export interface Annotation {
+  paragraphIndex: number; // 0부터, -1이면 답안 전체
+  kind: AnnotationKind;
+  axis: Axis;
+  text: string;
+  suggestion?: string;
+  scoreImpact: number; // 가점 +, 감점 -, 없음 0
+  needsCheck?: boolean;
+}
+
+export interface GradeResult {
+  total: number;
+  maxTotal: number;
+  items: GradeItem[];
+  annotations: Annotation[];
+  summary: string;
+  provider: string; // gemini | anthropic | openai | rule-based
+  referenceOnly: boolean;
+  gradedAt: string;
+}
+
+export interface AnswerRecord {
+  id: string;
+  essayId: string;
+  text: string;
+  createdAt: string;
+  grade?: GradeResult;
+  /** 답안 훈련·모의고사에서 걸린 시간(초). 일반 작성은 없음 */
+  seconds?: number;
+  /** 설정한 제한 시간(초) */
+  limitSeconds?: number;
+  mode?: "free" | "timed" | "mock";
+}
+
+export type CardRating = "unknown" | "vague" | "known"; // 모름/애매/앎
+
+export interface Card {
+  id: string;
+  front: string;
+  back: string;
+  kind: string;
+  intervalDays: number;
+  dueDate: string; // yyyy-mm-dd
+  reviews: number;
+  lastRating?: CardRating;
+  createdAt: string;
+  /** FSRS 상태 (ts-fsrs). 없으면 첫 복습 때 초기화된다. */
+  fsrs?: { stability: number; difficulty: number; state: number; lapses: number; lastReview?: string };
+}
+
+export interface Statute {
+  id: string;
+  lawName: string;
+  article: string;
+  body: string;
+  promulgatedAt: string; // 공포일
+  effectiveAt: string; // 시행일
+  revisedAt: string; // 개정일
+  sourceUrl: string;
+  checkedAt: string; // 마지막 확인일
+  needsCheck: boolean;
+}
+
+export interface UsageRecord {
+  id: string;
+  at: string;
+  provider: string;
+  tokensIn: number;
+  tokensOut: number;
+}
+
+export interface AppState {
+  version: 1;
+  questions: Question[];
+  attempts: Attempt[];
+  wrongNotes: WrongNote[];
+  essays: EssayQuestion[];
+  answers: AnswerRecord[];
+  cards: Card[];
+  statutes: Statute[];
+  usage: UsageRecord[];
+  /** 날짜(yyyy-mm-dd) -> 완료한 큐 과제 id 목록 */
+  completions: Record<string, string[]>;
+  mockExams?: MockExamRecord[];
+  /** 2차 모의고사 기록 (구버전 백업에는 없을 수 있음) */
+  essayMocks?: EssayMockRecord[];
+  /** 계산 연습 기록 */
+  calcAttempts?: CalcAttemptRecord[];
+  /** 법규 빈칸 학습 기록 */
+  clozeAttempts?: ClozeAttemptRecord[];
+}
+
+export interface MockExamRecord {
+  id: string;
+  at: string;
+  total: number;
+  correct: number;
+  seconds: number;
+  bySubject: { subject: Subject1; total: number; correct: number }[];
+}
+
+export interface EssayMockRecord {
+  id: string;
+  at: string;
+  essayIds: string[];
+  seconds: number;
+  limitSeconds: number;
+  totalScore: number;
+  maxScore: number;
+}
+
+export interface CalcAttemptRecord {
+  id: string;
+  at: string;
+  kind: string;
+  correctSteps: number;
+  totalSteps: number;
+  firstWrongStep: number; // -1이면 전부 정답
+}
+
+export interface ClozeAttemptRecord {
+  id: string;
+  at: string;
+  statuteId: string;
+  correct: number;
+  total: number;
+}
