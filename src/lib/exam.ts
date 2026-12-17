@@ -111,3 +111,20 @@ export function essayAverageRate(answers: { grade?: { total: number; maxTotal: n
     graded.reduce((sum, a) => sum + (a.grade!.total / a.grade!.maxTotal) * 100, 0) / graded.length,
   );
 }
+
+/** 최근 days일 풀이 수·정답률 추세 (uPlot 차트용). 풀이 없는 날 정답률은 null. */
+export function trendSeries(state: AppState, today: string, days = 28): { date: string; attempts: number; accuracy: number | null }[] {
+  const out: { date: string; attempts: number; accuracy: number | null }[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(`${today}T00:00:00`);
+    d.setDate(d.getDate() - i);
+    const key = dateKey(d);
+    const mine = state.attempts.filter((a) => localDateKey(a.at) === key);
+    out.push({
+      date: key,
+      attempts: mine.length,
+      accuracy: mine.length ? Math.round((mine.filter((a) => a.correct).length / mine.length) * 100) : null,
+    });
+  }
+  return out;
+}

@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { todayKey } from "@/lib/cards";
 import { CALC_KIND_LABEL, type CalcKind } from "@/lib/calc";
 import { formatClock } from "@/lib/training";
-import { activityHeatmap, essayAverageRate, last7DaysActivity, pickMockQuestions, scoreMock, studyStreak, wrongReasonStats } from "@/lib/exam";
+import { activityHeatmap, essayAverageRate, last7DaysActivity, pickMockQuestions, scoreMock, studyStreak, trendSeries, wrongReasonStats } from "@/lib/exam";
+import TrendChart from "./TrendChart";
+import { celebrate } from "@/lib/celebrate";
 import { englishStatus, weeklyBalance } from "@/lib/planner";
 import { applyAttemptToWrongNotes, subjectStats } from "@/lib/quiz";
 import type { AppState, Question } from "@/lib/types";
@@ -80,6 +82,7 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
       return { ...s, attempts: [...s.attempts, ...attempts], wrongNotes: notes, mockExams: [...(s.mockExams ?? []), record] };
     });
     setExam(null);
+    void celebrate();
   }
 
   const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
@@ -147,6 +150,11 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
           ))}
           <span className="muted">많음</span>
         </div>
+      </div>
+
+      <div className="card">
+        <h3>최근 28일 추세</h3>
+        <TrendChart points={trendSeries(state, todayKey(), 28)} />
       </div>
 
       <div className="card">

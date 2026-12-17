@@ -12,6 +12,7 @@ import {
 } from "@/lib/calc";
 import type { AppState } from "@/lib/types";
 import { uid, type Updater } from "./shared";
+import { renderFormula } from "@/lib/formula";
 
 const KIND_OPTIONS: { id: CalcKind | "random"; label: string }[] = [
   { id: "random", label: "무작위" },
@@ -208,7 +209,12 @@ export default function CalcTab({
               />
               {grade && (
                 <p className="muted" style={{ marginBottom: 0 }}>
-                  산식: {step.formula} ={" "}
+                  산식:{" "}
+                  {renderFormula(step.formula) ? (
+                    <span dangerouslySetInnerHTML={{ __html: renderFormula(step.formula) }} />
+                  ) : (
+                    step.formula
+                  )}{" = "}
                   <strong>
                     {step.expected.toLocaleString("ko-KR")}
                     {step.unit}

@@ -2,9 +2,12 @@
 
 import { useRef, useState } from "react";
 import { cardsToTsv, exportState, parseImportedState } from "@/lib/store";
+import { cardsToCsv, parseCardsCsv, parseQuestionsCsv, questionsToCsv } from "@/lib/csv";
+import { todayKey } from "@/lib/cards";
 
 const SNAPSHOT_KEY = "appraiser-study-pre-import-snapshot-v1";
 import { summarizeUsage } from "@/lib/usage";
+import { uid } from "./shared";
 import type { AppState } from "@/lib/types";
 import type { Updater } from "./shared";
 
@@ -22,6 +25,8 @@ export default function BackupTab({
     () => typeof window !== "undefined" && !!localStorage.getItem(SNAPSHOT_KEY),
   );
   const fileRef = useRef<HTMLInputElement>(null);
+  const csvRef = useRef<HTMLInputElement>(null);
+  const [csvKind, setCsvKind] = useState<"questions" | "cards">("questions");
   const usage = summarizeUsage(state.usage, new Date(), limits);
 
   function download() {
@@ -86,6 +91,40 @@ export default function BackupTab({
     setMessage("암기 카드를 TSV로 내려받았습니다. Anki 등에서 앞면/뒷면/종류 열로 가져올 수 있습니다.");
   }
 
+  function downloadCsv(kind: "questions" | "cards") {
+    const csv = kind === "questions" ? questionsToCsv(state.questions) : cardsToCsv(state.cards);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `appraiser-study-${kind}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setMessage(kind === "questions" ? "1차 문제를 CSV로 내려받았습니다." : "암기 카드를 CSV로 내려받았습니다.");
+  }
+
+  async function importCsv(file: File) {
+    try {
+      const text = await file.text();
+      const now = new Date().toISOString();
+      if (csvKind === "questions") {
+        const { items, skipped } = parseQuestionsCsv(text, uid, now);
+        const existing = new Set(state.questions.map((q) => `${q.subject}|${q.stem}`));
+        const fresh = items.filter((q) => !existing.has(`${q.subject}|${q.stem}`));
+        update((s) => ({ ...s, questions: [...s.questions, ...fresh] }));
+        setMessage(`CSV에서 문제 ${fresh.length}개를 추가했습니다. 중복 ${items.length - fresh.length}개, 형식 오류 ${skipped}행은 건너뛰었습니다.`);
+      } else {
+        const { items, skipped } = parseCardsCsv(text, uid, todayKey(), now);
+        const existing = new Set(state.cards.map((c) => c.front));
+        const fresh = items.filter((c) => !existing.has(c.front));
+        update((s) => ({ ...s, cards: [...s.cards, ...fresh] }));
+        setMessage(`CSV에서 암기 카드 ${fresh.length}장을 추가했습니다. 중복 ${items.length - fresh.length}장, 형식 오류 ${skipped}행은 건너뛰었습니다.`);
+      }
+    } catch {
+      setMessage("CSV 가져오기에 실패했습니다. 열 이름(subject, stem, choice1..5, answer, explanation / front, back, kind)을 확인하세요.");
+    }
+  }
+
   return (
     <section className="tab-section">
       <h2>백업·사용량</h2>
@@ -139,7 +178,7 @@ export default function BackupTab({
       <div className="card">
         <h3>데이터 백업 (JSON)</h3>
         <p className="muted">
-          데이터는 이 브라우저의 localStorage에 저장됩니다. 브라우저를 바꾸거나
+          데이터는 이 브라우저의 IndexedDB에 저장됩니다(기존 localStorage 데이터는 자동 이전). 브라우저를 바꾸거나
           기록을 지우면 사라지므로 주기적으로 내보내 보관하세요.
           문제 {state.questions.length}개 · 풀이 {state.attempts.length}건 ·
           카드 {state.cards.length}장 · 답안 {state.answers.length}건 ·
@@ -162,6 +201,30 @@ export default function BackupTab({
           <button className="ghost" onClick={downloadTsv} disabled={state.cards.length === 0}>
             암기 카드 TSV 내보내기 (Anki용)
           </button>
+          <button className="ghost" onClick={() => downloadCsv("questions")} disabled={state.questions.length === 0}>
+            1차 문제 CSV 내보내기
+          </button>
+          <button className="ghost" onClick={() => downloadCsv("cards")} disabled={state.cards.length === 0}>
+            암기 카드 CSV 내보내기
+          </button>
+          <button className="ghost" onClick={() => { setCsvKind("questions"); csvRef.current?.click(); }}>
+            1차 문제 CSV 가져오기 (추가)
+          </button>
+          <button className="ghost" onClick={() => { setCsvKind("cards"); csvRef.current?.click(); }}>
+            암기 카드 CSV 가져오기 (추가)
+          </button>
+          <input
+            ref={csvRef}
+            type="file"
+            accept=".csv,text/csv"
+            style={{ display: "none" }}
+            aria-label="CSV 파일"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void importCsv(f);
+              e.target.value = "";
+            }}
+          />
           <input
             ref={fileRef}
             type="file"
@@ -180,7 +243,7 @@ export default function BackupTab({
       <div className="card">
         <h3>저장 방식 안내</h3>
         <p className="muted">
-          MVP는 localStorage 저장 + JSON 백업입니다. 기기 간 동기화가 필요해지면
+          IndexedDB 저장 + JSON/CSV 백업입니다. 기기 간 동기화가 필요해지면
           후속 단계에서 Supabase(별도 프로젝트, RLS로 소유자만 접근)로 옮기는
           계획을 README에 적어 두었습니다.
         </p>

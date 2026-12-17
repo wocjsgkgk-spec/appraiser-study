@@ -1,14 +1,26 @@
 {
   "dependencies": {
+    "@formkit/auto-animate": "0.11.0",
+    "canvas-confetti": "1.9.4",
     "diff": "9.0.0",
     "es-hangul": "2.4.0",
+    "fuse.js": "7.5.0",
+    "idb": "8.0.4",
+    "katex": "0.19.1",
     "next": "^16.0.0",
+    "papaparse": "5.7.2",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "ts-fsrs": "6.0.1"
+    "ts-fsrs": "6.0.1",
+    "uplot": "1.6.32",
+    "vaul": "1.1.2"
   },
   "devDependencies": {
+    "@types/canvas-confetti": "1.9.0",
+    "@types/katex": "0.16.8",
     "@types/node": "^22.0.0",
+    "@types/papaparse": "5.5.3",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.0.0",

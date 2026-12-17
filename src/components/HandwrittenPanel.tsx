@@ -18,6 +18,8 @@ import type {
   PageMemo,
 } from "@/lib/types";
 import { ANNOTATION_LABEL, uid } from "./shared";
+import PdfCanvas from "./PdfCanvas";
+import { extractPdfTextWithPdfJs } from "@/lib/pdfDoc";
 
 export interface HandwrittenGradePayload {
   text: string;
@@ -141,7 +143,8 @@ export default function HandwrittenPanel({
     setExtractState("extracting");
     try {
       const bytes = new Uint8Array(await first.arrayBuffer());
-      const result = await extractPdfText(bytes);
+      // pdf.js 추출을 먼저 쓰고, 실패하면 기존 경량 추출로 폴백한다.
+      const result = await extractPdfTextWithPdfJs(bytes).catch(() => extractPdfText(bytes));
       setFile((prev) =>
         prev ? { ...prev, pageCount: result.pageCount > 0 ? result.pageCount : prev.pageCount } : prev,
       );
@@ -328,7 +331,7 @@ export default function HandwrittenPanel({
           </div>
           <p className="muted">
             {memoMode
-              ? "페이지 위를 클릭하면 그 위치(좌표 %)에 첨삭 메모를 붙입니다. PDF는 뷰어 영역 기준 좌표라 확대·스크롤 상태에 따라 위치가 어긋날 수 있습니다."
+              ? "페이지 위를 클릭하면 그 위치(좌표 %)에 첨삭 메모를 붙입니다. PDF 쪽 캔버스 기준 좌표입니다."
               : "메모를 붙이려면 첨삭 메모 추가 모드를 켜세요. 끈 상태에서는 PDF 스크롤·확대를 그대로 쓸 수 있습니다."}
           </p>
 
@@ -338,12 +341,7 @@ export default function HandwrittenPanel({
             onClick={onStageClick}
           >
             {file.kind === "pdf" ? (
-              <iframe
-                key={page}
-                className="hw-viewer"
-                title={`자필 답안 PDF ${page}쪽`}
-                src={`${file.urls[0]}#page=${page}&toolbar=0&navpanes=0`}
-              />
+              <PdfCanvas key={page} url={file.urls[0]} page={page} />
             ) : (
               // 세션 object URL 미리보기라 next/image 최적화 대상이 아니다.
               // eslint-disable-next-line @next/next/no-img-element

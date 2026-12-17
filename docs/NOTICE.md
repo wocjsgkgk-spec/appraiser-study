@@ -22,3 +22,18 @@
 - 저장소: https://github.com/jakearchibald/idb-keyval (별 3,261, 2026-12-16 갱신 확인)
 - 용도 후보: localStorage를 IndexedDB로 옮겨 저장 용량·손실 위험 축소.
 - 보류 이유: 저장 계층 전체를 비동기로 바꾸는 작업이라 이번 배치에서 하면 데이터 이전 위험이 크다. 임시저장·백업 안전장치를 먼저 넣고, 기기 간 동기화(Supabase) 단계에서 함께 판단한다. 코드 복사 없음.
+
+## 벤더링 배치 (2026-12-17, 우선순위 적용)
+모두 npm 버전 고정 의존성으로 채택했고 코드 상단에도 출처를 기록했다.
+
+| 패키지 | 버전 | 라이선스 | 저장소 | 용도 |
+|---|---|---|---|---|
+| idb | 8.0.4 | ISC | https://github.com/jakearchibald/idb | IndexedDB 저장, 기존 localStorage 데이터 자동 이전 |
+| pdfjs-dist | 6.5.438 | Apache-2.0 | https://github.com/mozilla/pdf.js | 자필 PDF 쪽 렌더링·텍스트 추출 |
+| papaparse | 5.7.2 | MIT | https://github.com/mholt/PapaParse | 1차 문제·암기 카드 CSV 가져오기/내보내기 |
+| fuse.js | 7.5.0 | Apache-2.0 | https://github.com/krisk/Fuse | 통합 검색 퍼지 매칭(초성 검색 보완) |
+| katex | 0.19.1 | MIT | https://github.com/KaTeX/KaTeX | 계산 연습 산식 수식 조판 |
+| uplot | 1.6.32 | MIT | https://github.com/leeoniya/uPlot | 최근 28일 추세 차트 |
+| @formkit/auto-animate | 0.11.0 | MIT | https://github.com/formkit/auto-animate | 오늘 큐·검색 결과 목록 애니메이션 |
+| vaul | 1.1.2 | MIT | https://github.com/emilkowalski/vaul | 모바일 하단 시트(검색 결과) |
+| canvas-confetti | 1.9.4 | ISC | https://github.com/catdad/canvas-confetti | 오늘 큐·모의고사 완료 축하 효과 |

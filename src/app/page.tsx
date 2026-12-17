@@ -14,6 +14,10 @@ import { activeWrongQuestions, subjectStats } from "@/lib/quiz";
 import { seedState } from "@/lib/seed";
 import { searchAll } from "@/lib/search";
 import { parseImportedState } from "@/lib/store";
+import { loadStateFromIdb, pickInitialRaw, saveStateToIdb } from "@/lib/idbStore";
+import { celebrate } from "@/lib/celebrate";
+import MobileSheet from "@/components/MobileSheet";
+import { useAutoAnimate } from "@formkit/auto-animate/react";
 import type { AppState } from "@/lib/types";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
@@ -111,6 +115,9 @@ export default function Home() {
   const [storageError, setStorageError] = useState("");
   const [recovered, setRecovered] = useState(false);
   const stateRef = useRef<AppState | null>(null);
+  const [queueRef] = useAutoAnimate<HTMLDivElement>();
+  const [searchRef] = useAutoAnimate<HTMLDivElement>();
+  const prevQueueDone = useRef<number | null>(null);
 
   useEffect(() => {
     fetch("/api/auth")
@@ -123,18 +130,25 @@ export default function Home() {
           limits: { dailyCallLimit: 100, monthlyTokenLimit: 1_000_000 },
         }),
       );
-    const raf = requestAnimationFrame(() => {
-      const raw = localStorage.getItem(STORAGE_KEY);
+    let cancelled = false;
+    (async () => {
+      // IndexedDB(idb) 우선, 비어 있으면 기존 localStorage 데이터를 그대로 이전한다.
+      const idbRaw = await loadStateFromIdb();
+      const localRaw = localStorage.getItem(STORAGE_KEY);
+      const { raw, migrate } = pickInitialRaw(idbRaw, localRaw);
+      if (cancelled) return;
       if (!raw) {
         const seed = seedState(todayKey());
         stateRef.current = seed;
         setState(seed);
+        void saveStateToIdb(JSON.stringify(seed));
         return;
       }
       try {
         const parsed = parseImportedState(raw);
         stateRef.current = parsed;
         setState(parsed);
+        if (migrate) void saveStateToIdb(JSON.stringify(parsed));
       } catch {
         // 손상된 원본을 지우지 않고 따로 보관한 뒤 샘플로 시작한다.
         try {
@@ -145,8 +159,8 @@ export default function Home() {
         stateRef.current = seed;
         setState(seed);
       }
-    });
-    return () => cancelAnimationFrame(raf);
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   const update = useCallback((fn: (s: AppState) => AppState) => {
@@ -155,14 +169,19 @@ export default function Home() {
     const next = fn(prev);
     stateRef.current = next;
     setState(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      setStorageError("");
-    } catch {
-      setStorageError(
-        "브라우저 저장에 실패했습니다(공간 부족 등). 백업·사용량 탭에서 지금 JSON을 내보내 보관하세요.",
-      );
-    }
+    const json = JSON.stringify(next);
+    void saveStateToIdb(json).then((ok) => {
+      if (ok) { setStorageError(""); return; }
+      // IndexedDB 실패 시 localStorage로 폴백한다.
+      try {
+        localStorage.setItem(STORAGE_KEY, json);
+        setStorageError("");
+      } catch {
+        setStorageError(
+          "브라우저 저장에 실패했습니다(공간 부족 등). 백업·사용량 탭에서 지금 JSON을 내보내 보관하세요.",
+        );
+      }
+    });
   }, []);
 
   const today = todayKey();
@@ -173,6 +192,15 @@ export default function Home() {
       dueCardCount: dueCards(state.cards, today).length,
     });
   }, [state, today]);
+
+  useEffect(() => {
+    if (queue.length === 0) return;
+    const done = queue.filter((t) => t.done).length;
+    if (prevQueueDone.current !== null && done === queue.length && prevQueueDone.current < queue.length) {
+      void celebrate();
+    }
+    prevQueueDone.current = done;
+  }, [queue]);
 
   async function login() {
     try {
@@ -358,6 +386,7 @@ export default function Home() {
               </label>
             </div>
           </div>
+          <div ref={queueRef}>
           {queue.map((task) => (
             <div key={task.id} className="card queue-item">
               <input
@@ -389,6 +418,7 @@ export default function Home() {
               </button>
             </div>
           ))}
+          </div>
           <div className="card">
             <h3>통합 검색 (초성 가능, 예: ㄱㅈㅍㄱ)</h3>
             <input
@@ -401,6 +431,7 @@ export default function Home() {
             {searchQuery.trim() && searchHits.length === 0 && (
               <p className="muted">검색 결과가 없습니다.</p>
             )}
+            <div ref={searchRef}>
             {searchHits.map((hit, i) => (
               <div key={i} className="search-hit">
                 <span><span className="badge accent">{hit.kind}</span> {hit.title} <span className="muted">{hit.detail}</span></span>
@@ -413,10 +444,20 @@ export default function Home() {
                 </button>
               </div>
             ))}
+            </div>
+            {searchHits.length > 0 && (
+              <MobileSheet triggerLabel="검색 결과 시트로 보기" title="통합 검색 결과">
+                {searchHits.map((hit, i) => (
+                  <div key={i} className="search-hit">
+                    <span><span className="badge accent">{hit.kind}</span> {hit.title} <span className="muted">{hit.detail}</span></span>
+                  </div>
+                ))}
+              </MobileSheet>
+            )}
           </div>
           <p className="muted">
             완료 {doneCount} / {queue.length}개 ·
-            데이터는 이 브라우저에 저장됩니다. 백업·사용량 탭에서 주기적으로
+            데이터는 이 브라우저 IndexedDB에 저장됩니다. 백업·사용량 탭에서 주기적으로
             JSON을 내보내세요.
           </p>
         </section>
@@ -432,7 +473,7 @@ export default function Home() {
       )}
       </main>
       <footer className="app-footer">
-        감정평가사 학습 프로그램 · 데이터는 이 브라우저에 저장됩니다
+        감정평가사 학습 프로그램 · 데이터는 이 브라우저 IndexedDB에 저장됩니다
       </footer>
     </>
   );

@@ -1178,3 +1178,13 @@ del.diff-del {
 }
 button.hw-memo-item { cursor: pointer; font-family: inherit; color: inherit; }
 .hw-memo-active .hw-memo-item { border-color: var(--danger); background: #fdecea; }
+
+/* 벤더링 배치: pdf.js 캔버스, uPlot, vaul 시트, KaTeX */
+.hw-pdf-canvas { display: block; width: 100%; height: auto; background: #fff; }
+.trend-chart { width: 100%; overflow-x: auto; }
+.sheet-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 60; }
+.sheet-content { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; max-height: 85vh; overflow-y: auto; background: var(--surface, #fff); color: var(--text, #111); border-radius: 16px 16px 0 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); outline: none; }
+.sheet-title { font-size: 1.05rem; margin: 8px 0 12px; }
+.sheet-body { display: grid; gap: 8px; margin-bottom: 12px; }
+.katex { font-size: 1.02em; }
+@media (prefers-reduced-motion: reduce) { .sheet-content { transition: none !important; } }
