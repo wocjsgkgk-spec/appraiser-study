@@ -87,7 +87,7 @@ export default function BackupTab({
   }
 
   return (
-    <section>
+    <section className="tab-section">
       <h2>백업·사용량</h2>
 
       <div className="card">
@@ -144,6 +144,10 @@ export default function BackupTab({
           문제 {state.questions.length}개 · 풀이 {state.attempts.length}건 ·
           카드 {state.cards.length}장 · 답안 {state.answers.length}건 ·
           조문 {state.statutes.length}개
+          <br />
+          자필 답안 파일(PDF·이미지) 본문은 저장되지 않으므로 이 백업에도
+          포함되지 않습니다. 파일 메타데이터·페이지 첨삭 메모·채점 텍스트만
+          백업되며, 원본 파일은 따로 보관하세요.
         </p>
         <div className="row">
           <button className="primary" onClick={download}>JSON 내보내기</button>

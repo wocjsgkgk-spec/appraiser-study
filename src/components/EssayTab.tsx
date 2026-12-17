@@ -7,16 +7,29 @@ import { draftSavedLabel, parseEssayDraft } from "@/lib/draft";
 const DRAFT_KEY = "appraiser-study-essay-draft-v1";
 import EssayMock from "./EssayMock";
 import GradeView from "./GradeView";
+import HandwrittenPanel, {
+  type HandwrittenGradePayload,
+  type MemoEditing,
+} from "./HandwrittenPanel";
 import TimerBar from "./TimerBar";
 import { useTimer } from "./useTimer";
 import {
   SUBJECTS_2,
+  type AnswerInputMode,
   type AppState,
   type Axis,
+  type PageMemo,
   type RubricItem,
   type Subject2,
 } from "@/lib/types";
-import { AXIS_LABEL, gradeEssayViaApi, uid, type Updater } from "./shared";
+import { formatBytes, sortPageMemos } from "@/lib/handwriting";
+import {
+  ANNOTATION_LABEL,
+  AXIS_LABEL,
+  gradeEssayViaApi,
+  uid,
+  type Updater,
+} from "./shared";
 
 interface RubricDraft {
   name: string;
@@ -51,10 +64,19 @@ export default function EssayTab({
     { name: "", maxScore: 10, axis: "law", keywords: "", legalBasis: "" },
   ]);
 
+  // 기본 흐름은 자필 답안 업로드, 컴퓨터 작성도 유지한다.
+  const [inputMode, setInputMode] = useState<AnswerInputMode>("handwritten");
+  const [memoEditing, setMemoEditing] = useState<MemoEditing | null>(null);
+
   const [limitMinutes, setLimitMinutes] = useState(50);
   const [autoSubmit, setAutoSubmit] = useState(false);
   const timer = useTimer(limitMinutes * 60, () => {
-    if (autoSubmit) void grade();
+    if (!autoSubmit) return;
+    if (inputMode === "typed") {
+      void grade();
+    } else {
+      setNote("제한 시간이 끝났습니다. 자필 답안을 스캔·촬영해 올려 채점하세요.");
+    }
   });
 
   const [draftSavedAt, setDraftSavedAt] = useState(() => {
@@ -86,6 +108,7 @@ export default function EssayTab({
   function switchEssay(id: string) {
     setEssayId(id);
     setViewAnswerId(null);
+    setMemoEditing(null);
     const draft = parseEssayDraft(localStorage.getItem(DRAFT_KEY));
     if (draft && draft.essayId === id) {
       setAnswerText(draft.text);
@@ -100,26 +123,39 @@ export default function EssayTab({
     : [];
   const latest = myAnswers[myAnswers.length - 1];
 
-  async function grade() {
-    if (!essay || !answerText.trim() || grading) return;
+  /** 컴퓨터 작성(인자 없음)과 자필 업로드(payload) 모두 같은 채점 흐름을 쓴다. */
+  async function grade(handwritten?: HandwrittenGradePayload) {
+    const text = handwritten ? handwritten.text : answerText;
+    if (!essay || !text.trim() || grading) return;
     setGrading(true);
     setNote("");
     const seconds = timer.elapsedNow();
     const timed = seconds > 0;
     if (timed) timer.pause();
     try {
-      const data = await gradeEssayViaApi(essay, answerText);
+      const data = await gradeEssayViaApi(essay, text);
       const usage = data.usage;
+      const recordId = uid();
       update((s) => ({
         ...s,
         answers: [
           ...s.answers,
           {
-            id: uid(),
+            id: recordId,
             essayId: essay.id,
-            text: answerText,
+            text,
             createdAt: new Date().toISOString(),
             grade: data.grade,
+            inputMode: handwritten ? ("handwritten" as const) : ("typed" as const),
+            ...(handwritten
+              ? {
+                  file: handwritten.file,
+                  pageMemos:
+                    handwritten.pageMemos.length > 0
+                      ? handwritten.pageMemos
+                      : undefined,
+                }
+              : {}),
             ...(timed
               ? { seconds, limitSeconds: limitMinutes * 60, mode: "timed" as const }
               : { mode: "free" as const }),
@@ -138,9 +174,19 @@ export default function EssayTab({
             ]
           : s.usage,
       }));
-      localStorage.removeItem(DRAFT_KEY);
-      setDraftSavedAt("");
-      setViewAnswerId(null);
+      if (!handwritten) {
+        localStorage.removeItem(DRAFT_KEY);
+        setDraftSavedAt("");
+      } else {
+        // 채점 후에도 페이지 위에서 메모를 이어 붙여 이 기록에 저장할 수 있게 한다.
+        setMemoEditing({
+          recordId,
+          memos: handwritten.pageMemos,
+          fileName: handwritten.file.name,
+          source: "graded",
+        });
+      }
+      setViewAnswerId(recordId);
       if (data.note) setNote(data.note);
       if (timed) {
         setNote(
@@ -152,6 +198,18 @@ export default function EssayTab({
     } finally {
       setGrading(false);
     }
+  }
+
+  /** 채점 후 페이지 위에서 고친 첨삭 메모를 기존 답안 기록에 저장한다. */
+  function savePageMemos(recordId: string, memos: PageMemo[]) {
+    update((s) => ({
+      ...s,
+      answers: s.answers.map((a) =>
+        a.id === recordId
+          ? { ...a, pageMemos: memos.length > 0 ? memos : undefined }
+          : a,
+      ),
+    }));
   }
 
   function addEssay() {
@@ -185,11 +243,12 @@ export default function EssayTab({
     setEssayId(id);
     setAnswerText("");
     setDraftSavedAt("");
+    setMemoEditing(null);
     setShowForm(false);
   }
 
   return (
-    <section>
+    <section className="tab-section">
       <h2>2차 논술</h2>
       <EssayMock state={state} update={update} />
       <div className="row">
@@ -329,7 +388,28 @@ export default function EssayTab({
           </div>
 
           <div className="card">
-            <h3>답안 입력 · 답안 훈련 타이머</h3>
+            <h3>답안 작성 방식 · 답안 훈련 타이머</h3>
+            <div className="row" role="group" aria-label="답안 작성 방식">
+              <button
+                className={inputMode === "handwritten" ? "primary" : "ghost"}
+                aria-pressed={inputMode === "handwritten"}
+                onClick={() => setInputMode("handwritten")}
+              >
+                자필 답안 업로드 (기본)
+              </button>
+              <button
+                className={inputMode === "typed" ? "primary" : "ghost"}
+                aria-pressed={inputMode === "typed"}
+                onClick={() => setInputMode("typed")}
+              >
+                컴퓨터 작성
+              </button>
+            </div>
+            <p className="muted">
+              실전처럼 답안지에 자필로 쓴 뒤 PDF·이미지로 올려 확인하는 쪽이
+              기본입니다. 타이머는 두 방식 모두 쓸 수 있습니다(자필은 제한 시간
+              안에 쓰고 나서 업로드).
+            </p>
             <div className="row">
               <select
                 style={{ maxWidth: 220 }}
@@ -350,7 +430,7 @@ export default function EssayTab({
                   checked={autoSubmit}
                   onChange={(e) => setAutoSubmit(e.target.checked)}
                 />{" "}
-                시간 종료 시 자동 제출·채점
+                시간 종료 시 자동 제출·채점 (컴퓨터 작성)
               </label>
             </div>
             <TimerBar
@@ -360,7 +440,21 @@ export default function EssayTab({
               onPause={timer.pause}
               onReset={timer.reset}
             />
-            <p className="muted">
+          </div>
+
+          {inputMode === "handwritten" ? (
+            <HandwrittenPanel
+              key={essay.id}
+              grading={grading}
+              editing={memoEditing}
+              onGrade={(payload) => void grade(payload)}
+              onSaveMemos={savePageMemos}
+              onCancelEditing={() => setMemoEditing(null)}
+            />
+          ) : (
+            <div className="card">
+              <h3>컴퓨터 작성</h3>
+              <p className="muted">
               문단은 빈 줄로 구분하세요. 첨삭은 문단 단위로 붙습니다.
               {draftSavedAt && ` 임시저장됨 ${draftSavedLabel(draftSavedAt)} (탭을 옮기거나 새로고침해도 유지됩니다).`}
               {latest && !latest.grade ? " 아래에 샘플 답안이 있으니 복사해 채점해 보세요." : ""}
@@ -388,14 +482,13 @@ export default function EssayTab({
                 </p>
               );
             })()}
-            <button className="primary" onClick={grade} disabled={grading || !answerText.trim()}>
+            <button className="primary" onClick={() => void grade()} disabled={grading || !answerText.trim()}>
               {grading
                 ? "채점 중..."
                 : timer.elapsed > 0
                   ? "제출하고 첨삭 채점 받기"
                   : "채점하기"}
             </button>
-            {note && <div className="banner">{note}</div>}
             {latest && !latest.grade && (
               <details>
                 <summary>샘플 답안 보기</summary>
@@ -405,7 +498,9 @@ export default function EssayTab({
                 </button>
               </details>
             )}
-          </div>
+            </div>
+          )}
+          {note && <div className="banner" role="status">{note}</div>}
 
           {(() => {
             const gradedAnswers = myAnswers.filter((a) => a.grade);
@@ -430,6 +525,63 @@ export default function EssayTab({
                         {i + 1}회차 {a.grade!.total}점
                       </button>
                     ))}
+                  </div>
+                )}
+                {(viewing.inputMode === "handwritten" || viewing.file) && (
+                  <div className="card">
+                    <h3>
+                      자필 답안 기록{" "}
+                      {viewing.file && (
+                        <span className="badge">
+                          {viewing.file.kind === "pdf" ? "PDF" : "이미지"}
+                        </span>
+                      )}
+                    </h3>
+                    {viewing.file && (
+                      <p className="muted">
+                        {viewing.file.name} · {formatBytes(viewing.file.sizeBytes)}
+                        {viewing.file.pageCount ? ` · ${viewing.file.pageCount}쪽` : ""}
+                        {" "}· 채점 텍스트:{" "}
+                        {viewing.file.textSource === "pdf-text"
+                          ? "PDF 텍스트 레이어 추출"
+                          : "수동 입력"}
+                        <br />
+                        파일 본문은 저장되지 않아 백업(JSON)에도 포함되지 않습니다.
+                        원본을 다시 올리면 아래 첨삭 메모 위치를 페이지 위에서
+                        확인할 수 있습니다.
+                      </p>
+                    )}
+                    {viewing.pageMemos && viewing.pageMemos.length > 0 ? (
+                      <ol className="hw-memo-list">
+                        {sortPageMemos(viewing.pageMemos).map((m, i) => (
+                          <li key={m.id}>
+                            <span className="hw-memo-item">
+                              <span className="badge">{i + 1}</span>{" "}
+                              <span className="badge">{m.page}쪽</span>{" "}
+                              <strong>{ANNOTATION_LABEL[m.kind] ?? m.kind}</strong>{" "}
+                              <span className="muted">(x {m.x}%, y {m.y}%)</span>
+                              <div>{m.text}</div>
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="muted">페이지 첨삭 메모가 없습니다.</p>
+                    )}
+                    <button
+                      className="ghost"
+                      onClick={() => {
+                        setInputMode("handwritten");
+                        setMemoEditing({
+                          recordId: viewing.id,
+                          memos: viewing.pageMemos ?? [],
+                          fileName: viewing.file?.name,
+                          source: "loaded",
+                        });
+                      }}
+                    >
+                      첨삭 메모 이어서 편집
+                    </button>
                   </div>
                 )}
                 <GradeView text={viewing.text} grade={viewing.grade} prevText={prev?.grade ? prev.text : undefined} />

@@ -16,22 +16,25 @@ export default function TimerBar({
   onPause: () => void;
   onReset: () => void;
 }) {
-  const barColor = state.finished
-    ? "#b3261e"
+  const statusClass = state.finished
+    ? "finished"
     : state.warning
-      ? "#d97706"
-      : "#2e7d5b";
+      ? "warning"
+      : "ok";
   return (
     <div>
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <strong style={{ fontSize: 20 }}>
+        <strong className="timer-clock">
           경과 {formatClock(state.elapsedSeconds)}
         </strong>
         <strong
-          style={{
-            fontSize: 20,
-            color: state.finished ? "#b3261e" : state.warning ? "#d97706" : undefined,
-          }}
+          className={`timer-clock${statusClass === "ok" ? "" : ` ${statusClass}`}`}
+          role="timer"
+          aria-label={
+            state.finished
+              ? `시간 종료, 초과 ${formatClock(state.overtimeSeconds)}`
+              : `남은 시간 ${formatClock(state.remainingSeconds)}`
+          }
         >
           {state.finished
             ? `시간 종료 (초과 ${formatClock(state.overtimeSeconds)})`
@@ -39,7 +42,7 @@ export default function TimerBar({
         </strong>
       </div>
       <div
-        style={{ height: 10, background: "var(--line)", borderRadius: 5, margin: "8px 0" }}
+        className="progress"
         role="progressbar"
         aria-label="제한 시간 진행률"
         aria-valuenow={Math.round(state.progress * 100)}
@@ -47,13 +50,8 @@ export default function TimerBar({
         aria-valuemax={100}
       >
         <div
-          style={{
-            height: 10,
-            borderRadius: 5,
-            width: `${state.progress * 100}%`,
-            background: barColor,
-            transition: "width 0.3s linear",
-          }}
+          className={`progress-fill timer-${statusClass}`}
+          style={{ width: `${state.progress * 100}%` }}
         />
       </div>
       <div className="row">

@@ -1,4 +1,10 @@
-import type { AppState } from "./types.ts";
+import { clampPercent } from "./handwriting.ts";
+import type {
+  AnnotationKind,
+  AppState,
+  HandwrittenFileMeta,
+  PageMemo,
+} from "./types.ts";
 
 const ARRAY_KEYS = [
   "questions",
@@ -31,6 +37,54 @@ function dedupeById<T extends { id: string }>(items: T[]): T[] {
     seen.add(item.id);
     return true;
   });
+}
+
+const MEMO_KINDS: AnnotationKind[] = [
+  "good",
+  "missing",
+  "law-error",
+  "structure",
+  "suggestion",
+];
+
+/**
+ * 자필 파일 메타데이터를 허용 필드만 남겨 정규화한다.
+ * dataUrl·base64 같은 파일 본문이 섞여 들어와도 여기서 버려져
+ * localStorage 저장과 JSON 백업에 본문이 남지 않는다.
+ */
+export function normalizeFileMeta(v: unknown): HandwrittenFileMeta | undefined {
+  if (!isRecord(v)) return undefined;
+  const name = str(v.name).trim();
+  if (!name) return undefined;
+  const pageCount = Math.floor(num(v.pageCount));
+  return {
+    name: name.slice(0, 200),
+    mimeType: str(v.mimeType).slice(0, 100),
+    sizeBytes: Math.max(0, Math.floor(num(v.sizeBytes))),
+    kind: v.kind === "image" ? "image" : "pdf",
+    pageCount: pageCount > 0 ? Math.min(999, pageCount) : undefined,
+    uploadedAt: str(v.uploadedAt),
+    textSource: v.textSource === "pdf-text" ? "pdf-text" : "manual",
+  };
+}
+
+/** 페이지 첨삭 메모 목록을 정규화한다. 깨진 항목은 버리고 좌표는 0-100으로 자른다. */
+export function normalizePageMemos(v: unknown): PageMemo[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const memos = dedupeById(
+    v.filter(isRecord).map((m) => ({
+      id: str(m.id),
+      page: Math.min(999, Math.max(1, Math.floor(num(m.page, 1)))),
+      x: clampPercent(num(m.x)),
+      y: clampPercent(num(m.y)),
+      kind: MEMO_KINDS.includes(m.kind as AnnotationKind)
+        ? (m.kind as AnnotationKind)
+        : "suggestion",
+      text: str(m.text).slice(0, 1000),
+      createdAt: str(m.createdAt),
+    })),
+  ).filter((m) => m.text.trim());
+  return memos.length > 0 ? memos : undefined;
 }
 
 /**
@@ -132,13 +186,20 @@ export function parseImportedState(json: string): AppState {
   ).filter((e) => e.title && e.rubric.length > 0);
 
   const answers = dedupeById(
-    (raw.answers ?? []).filter(isRecord).map((a) => ({
+    (raw.answers ?? []).filter(isRecord).map((a) => stripFileBody({
       ...(a as AppState["answers"][number]),
       id: str(a.id),
       essayId: str(a.essayId),
       text: str(a.text),
       createdAt: str(a.createdAt),
       grade: isRecord(a.grade) ? (a.grade as AppState["answers"][number]["grade"]) : undefined,
+      // 자필 답안 확장 필드: 구버전 백업에는 없으므로 없으면 그대로 비운다.
+      inputMode:
+        a.inputMode === "handwritten" || a.inputMode === "typed"
+          ? a.inputMode
+          : undefined,
+      file: normalizeFileMeta(a.file),
+      pageMemos: normalizePageMemos(a.pageMemos),
     })),
   );
 
@@ -192,8 +253,29 @@ export function parseImportedState(json: string): AppState {
   };
 }
 
+/** 답안 기록에서 파일 본문으로 보이는 필드를 제거한다. 본문은 어디에도 저장하지 않는다. */
+function stripFileBody<T extends Record<string, unknown>>(answer: T): T {
+  const next = { ...answer };
+  for (const key of ["dataUrl", "base64", "fileBody", "fileData", "blob"]) {
+    delete next[key];
+  }
+  return next;
+}
+
 export function exportState(state: AppState): string {
-  return JSON.stringify(state, null, 2);
+  // 자필 답안 파일 본문은 백업 JSON에 포함되지 않는다.
+  // 메타데이터·첨삭 메모·채점 텍스트만 나가도록 내보낼 때 한 번 더 거른다.
+  const safe: AppState = {
+    ...state,
+    answers: state.answers.map((a) =>
+      stripFileBody({
+        ...a,
+        file: normalizeFileMeta(a.file),
+        pageMemos: normalizePageMemos(a.pageMemos),
+      }),
+    ),
+  };
+  return JSON.stringify(safe, null, 2);
 }
 
 /** 카드 목록을 Anki 등에서 가져올 수 있는 TSV(앞면/뒷면/종류)로 만든다. */

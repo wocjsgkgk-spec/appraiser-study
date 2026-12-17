@@ -116,7 +116,7 @@ export default function LawTab({
   }
 
   return (
-    <section>
+    <section className="tab-section">
       <h2>법령 조문</h2>
       <div className="card">
         <h3>국가법령정보 API 조회</h3>
@@ -307,7 +307,7 @@ function ClozePanel({
   }
 
   return (
-    <div className="card" style={{ background: "#f4f6f9" }}>
+    <div className="card card-accent">
       <h3>빈칸 학습 — 핵심어를 맞혀 보세요</h3>
       {statute.needsCheck && (
         <p className="muted">

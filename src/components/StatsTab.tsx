@@ -16,7 +16,7 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
   const reasons = wrongReasonStats(state.wrongNotes);
   const streak = studyStreak(state, todayKey());
   const heatmap = activityHeatmap(state, todayKey(), 12);
-  const heatColors = ["var(--border, #e3e3e3)", "#bfe3d2", "#7fc7a5", "#3d9a71", "#1f6b4a"];
+  const heatColors = ["var(--bg-subtle)", "#bfe3d2", "#7fc7a5", "#3d9a71", "#1f6b4a"];
   const maxActivity = Math.max(1, ...activity.map((d) => d.attempts));
 
   const [exam, setExam] = useState<Question[] | null>(null);
@@ -86,7 +86,7 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
   const ss = String(seconds % 60).padStart(2, "0");
 
   return (
-    <section>
+    <section className="tab-section">
       <h2>성적 분석·모의고사</h2>
 
       {(() => {
@@ -124,8 +124,8 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
                 {s.failRisk ? " · 과락 위험" : ""}
               </span>
             </div>
-            <div style={{ height: 8, background: "var(--border, #ddd)", borderRadius: 4 }}>
-              <div style={{ height: 8, borderRadius: 4, width: `${s.accuracy ?? 0}%`, background: s.failRisk ? "#c0392b" : "#2e7d5b" }} />
+            <div className="progress" style={{ height: 8 }}>
+              <div className="progress-fill" style={{ width: `${s.accuracy ?? 0}%`, background: s.failRisk ? "var(--danger)" : "var(--good)" }} />
             </div>
           </div>
         ))}
@@ -155,7 +155,7 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
           {activity.map((d) => (
             <div key={d.date} style={{ textAlign: "center" }}>
               <div style={{ height: 60, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-                <div style={{ width: 22, height: Math.max(3, (d.attempts / maxActivity) * 60), background: "#2e7d5b", borderRadius: 3 }} />
+                <div style={{ width: 22, height: Math.max(3, (d.attempts / maxActivity) * 60), background: "var(--good)", borderRadius: 3 }} />
               </div>
               <div className="muted">{d.date.slice(5)}</div>
               <div className="muted">{d.correct}/{d.attempts}</div>

@@ -51,7 +51,7 @@ export default function CardsTab({
   }
 
   return (
-    <section>
+    <section className="tab-section">
       <h2>암기 카드</h2>
       <p className="muted">
         전체 {state.cards.length}장 · 오늘 복습 {due.length}장 · FSRS 간격 반복 적용
@@ -63,7 +63,6 @@ export default function CardsTab({
           <button
             type="button"
             className="flip-card"
-            style={{ width: "100%", background: "none", border: "none", font: "inherit", color: "inherit" }}
             onClick={() => setFlipped((v) => !v)}
             aria-pressed={flipped}
             aria-label={flipped ? "카드 뒷면, 누르면 앞면" : "카드 앞면, 누르면 뒷면"}
@@ -75,9 +74,9 @@ export default function CardsTab({
           </p>
           {flipped && (
             <div className="row" style={{ justifyContent: "center" }}>
-              <button className="ghost" onClick={() => rate("unknown")}>모름</button>
-              <button className="ghost" onClick={() => rate("vague")}>애매</button>
-              <button className="primary" onClick={() => rate("known")}>앎</button>
+              <button className="ghost rate-unknown" onClick={() => rate("unknown")}>모름</button>
+              <button className="ghost rate-vague" onClick={() => rate("vague")}>애매</button>
+              <button className="primary rate-known" onClick={() => rate("known")}>앎</button>
             </div>
           )}
         </div>

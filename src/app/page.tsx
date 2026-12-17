@@ -19,16 +19,83 @@ import type { AppState } from "@/lib/types";
 const STORAGE_KEY = "appraiser-study-state-v1";
 type Tab = "today" | "quiz" | "essay" | "calc" | "cards" | "law" | "stats" | "backup";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "today", label: "오늘 학습" },
-  { id: "quiz", label: "1차 퀴즈" },
-  { id: "essay", label: "2차 첨삭 채점" },
-  { id: "calc", label: "계산 연습" },
-  { id: "cards", label: "암기 카드" },
-  { id: "law", label: "법령" },
-  { id: "stats", label: "성적·모의고사" },
-  { id: "backup", label: "백업·사용량" },
+/** 탭 아이콘 (인라인 SVG, stroke=currentColor) */
+function TabIcon({ d }: { d: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: "today", label: "오늘 학습", icon: "M4 5h16M4 5v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V5M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1M8 2v4M16 2v4M9 15l2 2 4-4" },
+  { id: "quiz", label: "1차 퀴즈", icon: "M9 6h11M9 12h11M9 18h11M4 5l1 1 2-2M4 11l1 1 2-2M4 17l1 1 2-2" },
+  { id: "essay", label: "2차 첨삭 채점", icon: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" },
+  { id: "calc", label: "계산 연습", icon: "M6 2h12a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM8 6h8M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 19h.01M12 19h.01M15.5 19h.01" },
+  { id: "cards", label: "암기 카드", icon: "M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5M3 18l9 5 9-5" },
+  { id: "law", label: "법령", icon: "M12 3v18M5 21h14M12 6l-5 0M12 6l5 0M7 6l-2.5 6a3.5 3.5 0 0 0 5 0L7 6ZM17 6l-2.5 6a3.5 3.5 0 0 0 5 0L17 6Z" },
+  { id: "stats", label: "성적·모의고사", icon: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
+  { id: "backup", label: "백업·사용량", icon: "M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8M3 8l2-5h14l2 5H3ZM10 12h4" },
 ];
+
+/** 앱 헤더: 브랜드 + 시험 D-day 칩 */
+function AppHeader({
+  firstDday,
+  secondDday,
+}: {
+  firstDday?: string;
+  secondDday?: string;
+}) {
+  return (
+    <header className="app-header">
+      <div className="app-header-inner">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              focusable="false"
+            >
+              <path d="M12 3v18M5 21h14M12 6l-5 0M12 6l5 0M7 6l-2.5 6a3.5 3.5 0 0 0 5 0L7 6ZM17 6l-2.5 6a3.5 3.5 0 0 0 5 0L17 6Z" />
+            </svg>
+          </span>
+          <div className="brand-text">
+            <h1 className="brand-title">감정평가사 학습 프로그램</h1>
+            <p className="brand-subtitle">
+              1차 퀴즈와 2차 첨삭 채점을 같은 비중으로 병행하는 개인 전용 학습 도구
+            </p>
+          </div>
+        </div>
+        {(firstDday !== undefined || secondDday !== undefined) && (
+          <div className="header-ddays" aria-label="시험일까지 남은 기간">
+            <span className={`dday-chip${firstDday ? "" : " unset"}`}>
+              <span className="dday-label">1차</span>
+              <strong>{firstDday || "미설정"}</strong>
+            </span>
+            <span className={`dday-chip${secondDday ? "" : " unset"}`}>
+              <span className="dday-label">2차</span>
+              <strong>{secondDday || "미설정"}</strong>
+            </span>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}
 
 export default function Home() {
   const [tab, setTab] = useState<Tab>("today");
@@ -127,51 +194,66 @@ export default function Home() {
 
   if (!state || !auth) {
     return (
-      <main>
-        <h1>감정평가사 학습 프로그램</h1>
-        <p className="muted">불러오는 중...</p>
-      </main>
+      <>
+        <AppHeader />
+        <main>
+          <p className="loading-note" role="status">불러오는 중...</p>
+        </main>
+      </>
     );
   }
 
   if (auth.gateEnabled && !auth.authed) {
     return (
-      <main>
-        <h1>감정평가사 학습 프로그램</h1>
-        <div className="card" style={{ maxWidth: 380 }}>
-          <label htmlFor="app-password">비밀번호</label>
-          <input
-            id="app-password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void login()}
-          />
-          {authError && <div className="banner" role="alert">{authError}</div>}
-          <p>
+      <>
+        <AppHeader />
+        <main>
+          <div className="card auth-card">
+            <h2 style={{ marginTop: 0 }}>비밀번호 입력</h2>
+            <p className="muted">개인 전용 학습 도구입니다. 비밀번호를 입력하세요.</p>
+            <label htmlFor="app-password">비밀번호</label>
+            <input
+              id="app-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void login()}
+            />
+            {authError && <div className="banner danger" role="alert">{authError}</div>}
             <button className="primary" onClick={() => void login()}>
               들어가기
             </button>
-          </p>
-        </div>
-      </main>
+          </div>
+        </main>
+      </>
     );
   }
 
   const searchHits = searchQuery.trim() ? searchAll(state, searchQuery) : [];
   const stats = subjectStats(state.attempts);
   const riskSubjects = stats.filter((s) => s.failRisk);
+  const doneCount = queue.filter((t) => t.done).length;
+  const queuePercent = queue.length > 0 ? Math.round((doneCount / queue.length) * 100) : 0;
 
   return (
-    <main>
-      <h1>감정평가사 학습 프로그램</h1>
-      <p className="muted">
-        1차 퀴즈와 2차 첨삭 채점을 같은 비중으로 병행하는 개인 전용 학습 도구
-      </p>
-      {storageError && <div className="banner" role="alert">{storageError}</div>}
+    <>
+      <AppHeader
+        firstDday={
+          state.examDates?.first
+            ? ddayLabel(daysUntil(state.examDates.first, today))
+            : undefined
+        }
+        secondDday={
+          state.examDates?.second
+            ? ddayLabel(daysUntil(state.examDates.second, today))
+            : undefined
+        }
+      />
+      <main>
+      {storageError && <div className="banner danger" role="alert">{storageError}</div>}
       {recovered && (
-        <div className="banner" role="alert">
+        <div className="banner danger" role="alert">
           저장된 데이터를 읽지 못해 샘플 데이터로 시작했습니다. 원본은 브라우저에
           따로 보관했으니, 백업 JSON이 있으면 백업·사용량 탭에서 가져오세요.
         </div>
@@ -182,29 +264,69 @@ export default function Home() {
           있습니다. 배포할 때는 반드시 설정하세요.
         </div>
       )}
-      <nav className="tabs">
+      <nav className="tabs" aria-label="학습 메뉴">
         {TABS.map((t) => (
           <button
             key={t.id}
             className={tab === t.id ? "active" : ""}
             aria-pressed={tab === t.id}
+            aria-current={tab === t.id ? "page" : undefined}
             onClick={() => setTab(t.id)}
           >
-            {t.label}
+            <TabIcon d={t.icon} />
+            <span>{t.label}</span>
           </button>
         ))}
       </nav>
 
       {tab === "today" && (
-        <section>
+        <section className="tab-section" aria-label="오늘 학습">
           <h2>오늘 학습 큐 ({today})</h2>
+          <div className="stat-grid">
+            <div className="stat">
+              <div className="stat-label">오늘 진행률</div>
+              <div className="stat-value">{queuePercent}%</div>
+              <div
+                className="progress"
+                role="progressbar"
+                aria-label="오늘 학습 큐 진행률"
+                aria-valuenow={queuePercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div className="progress-fill" style={{ width: `${queuePercent}%` }} />
+              </div>
+              <div className="stat-detail">완료 {doneCount} / {queue.length}개</div>
+            </div>
+            <div className="stat">
+              <div className="stat-label">복습할 암기 카드</div>
+              <div className="stat-value">{dueCards(state.cards, today).length}장</div>
+              <div className="stat-detail">전체 {state.cards.length}장 중 오늘 기한</div>
+            </div>
+            <div className="stat">
+              <div className="stat-label">졸업 전 오답</div>
+              <div className="stat-value">
+                {activeWrongQuestions(state.questions, state.wrongNotes).length}문항
+              </div>
+              <div className="stat-detail">1차 퀴즈 오답만 다시 풀기에서 반복</div>
+            </div>
+            <div className="stat">
+              <div className="stat-label">과락 위험 과목</div>
+              <div className="stat-value">{riskSubjects.length}과목</div>
+              <div className="stat-detail">
+                {riskSubjects.length > 0
+                  ? riskSubjects.map((s) => s.subject).join(", ")
+                  : "현재 위험 구간 과목 없음"}
+              </div>
+            </div>
+          </div>
           {riskSubjects.length > 0 && (
-            <div className="banner">
+            <div className="banner danger">
               과락 위험 과목: {riskSubjects.map((s) => `${s.subject} ${s.accuracy}%`).join(", ")}
               {" "}— 오늘 큐에서 이 과목을 우선하세요.
             </div>
           )}
-          <div className="card">
+          <div className="card card-accent">
             <div className="row" style={{ justifyContent: "space-between" }}>
               <strong>시험일 D-day</strong>
               <span className="muted">응시 연도 공고(Q-Net)로 날짜를 확인해 넣으세요.</span>
@@ -254,11 +376,15 @@ export default function Home() {
                   })
                 }
               />
-              <div style={{ flex: 1 }}>
+              <div className="queue-body">
                 <strong className={task.done ? "done-title" : ""}>{task.title}</strong>
                 <div className="muted">{task.detail}</div>
               </div>
-              <button className="ghost" onClick={() => setTab(task.tab)}>
+              <button
+                className="ghost"
+                aria-label={`${task.title} 하러 가기`}
+                onClick={() => setTab(task.tab)}
+              >
                 하러 가기
               </button>
             </div>
@@ -276,14 +402,20 @@ export default function Home() {
               <p className="muted">검색 결과가 없습니다.</p>
             )}
             {searchHits.map((hit, i) => (
-              <div key={i} className="row" style={{ justifyContent: "space-between", marginTop: 8 }}>
-                <span><span className="badge">{hit.kind}</span> {hit.title} <span className="muted">{hit.detail}</span></span>
-                <button className="ghost" onClick={() => setTab(hit.tab)}>이동</button>
+              <div key={i} className="search-hit">
+                <span><span className="badge accent">{hit.kind}</span> {hit.title} <span className="muted">{hit.detail}</span></span>
+                <button
+                  className="ghost"
+                  aria-label={`${hit.title}으로 이동`}
+                  onClick={() => setTab(hit.tab)}
+                >
+                  이동
+                </button>
               </div>
             ))}
           </div>
           <p className="muted">
-            완료 {queue.filter((t) => t.done).length} / {queue.length}개 ·
+            완료 {doneCount} / {queue.length}개 ·
             데이터는 이 브라우저에 저장됩니다. 백업·사용량 탭에서 주기적으로
             JSON을 내보내세요.
           </p>
@@ -298,6 +430,10 @@ export default function Home() {
       {tab === "backup" && (
         <BackupTab state={state} update={update} limits={auth.limits} />
       )}
-    </main>
+      </main>
+      <footer className="app-footer">
+        감정평가사 학습 프로그램 · 데이터는 이 브라우저에 저장됩니다
+      </footer>
+    </>
   );
 }

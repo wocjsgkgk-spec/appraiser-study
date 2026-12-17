@@ -94,9 +94,9 @@ export default function QuizTab({
   }
 
   return (
-    <section>
+    <section className="tab-section">
       <h2>1차 객관식</h2>
-      <div className="row">
+      <div className="row segmented" role="group" aria-label="문제 풀기 모드">
         <button className="ghost" aria-pressed={mode === "all"} onClick={() => { setMode("all"); setIndex(0); setPicked(null); }}>
           전체 ({state.questions.length})
         </button>
@@ -107,7 +107,7 @@ export default function QuizTab({
           다시 볼 문제 ({bookmarkQs.length})
         </button>
         {SUBJECTS_1.map((s) => (
-          <button key={s} className="ghost" onClick={() => { setMode(s); setIndex(0); setPicked(null); }}>
+          <button key={s} className="ghost" aria-pressed={mode === s} onClick={() => { setMode(s); setIndex(0); setPicked(null); }}>
             {s}
           </button>
         ))}
@@ -195,7 +195,7 @@ export default function QuizTab({
               문제 삭제
             </button>
           </div>
-          <p style={{ fontSize: 16 }}>{current.stem}</p>
+          <p className="question-stem">{current.stem}</p>
           {current.choices.map((c, i) => (
             <button
               key={i}

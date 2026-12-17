@@ -107,6 +107,40 @@ export interface GradeResult {
   gradedAt: string;
 }
 
+/** 답안 작성 방식. 자필 업로드가 기본, 컴퓨터 작성도 유지한다. 구버전 기록에는 없음 */
+export type AnswerInputMode = "handwritten" | "typed";
+
+/**
+ * 자필 답안 파일 메타데이터.
+ * 파일 본문(PDF·이미지 바이트)은 브라우저 저장 한계 때문에 저장하지 않는다.
+ * 본문은 업로드한 화면 세션에서만 미리보기로 쓰고, 새로고침·탭 이동 후에는
+ * 다시 올려야 한다. 따라서 JSON 백업에도 파일 본문은 포함되지 않는다.
+ */
+export interface HandwrittenFileMeta {
+  /** 대표 파일명 (이미지 여러 장이면 "첫 파일명 외 n개") */
+  name: string;
+  mimeType: string;
+  /** 파일 합계 용량(바이트) */
+  sizeBytes: number;
+  kind: "pdf" | "image";
+  /** PDF 쪽수 추정 또는 이미지 장수. 모르면 없음 */
+  pageCount?: number;
+  uploadedAt: string;
+  /** 채점 텍스트를 어디서 얻었는지: PDF 텍스트 레이어 추출 / 수동 입력 */
+  textSource: "pdf-text" | "manual";
+}
+
+/** 자필 답안 페이지 위에 얹는 첨삭 메모. 좌표는 페이지(뷰어) 영역 기준 % */
+export interface PageMemo {
+  id: string;
+  page: number; // 1부터
+  x: number; // 0-100 (%)
+  y: number; // 0-100 (%)
+  kind: AnnotationKind;
+  text: string;
+  createdAt: string;
+}
+
 export interface AnswerRecord {
   id: string;
   essayId: string;
@@ -118,6 +152,12 @@ export interface AnswerRecord {
   /** 설정한 제한 시간(초) */
   limitSeconds?: number;
   mode?: "free" | "timed" | "mock";
+  /** 자필 업로드/컴퓨터 작성 구분 (구버전 기록에는 없음) */
+  inputMode?: AnswerInputMode;
+  /** 자필 파일 메타데이터만 저장한다. 파일 본문은 저장·백업에 포함되지 않는다 */
+  file?: HandwrittenFileMeta;
+  /** 페이지 좌표 첨삭 메모 (자필 답안) */
+  pageMemos?: PageMemo[];
 }
 
 export type CardRating = "unknown" | "vague" | "known"; // 모름/애매/앎

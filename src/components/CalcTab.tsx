@@ -118,7 +118,7 @@ export default function CalcTab({
   }
 
   return (
-    <section>
+    <section className="tab-section">
       <h2>계산 연습 (2차 실무)</h2>
       <p className="muted">
         거래사례비교법·공시지가기준법·수익환원법·원가법 문제를 생성해 단계별로

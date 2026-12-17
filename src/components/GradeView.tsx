@@ -15,11 +15,12 @@ export default function GradeView({ text, grade, prevText }: { text: string; gra
   const revisionList = revision && prevText ? revisionParts(prevText, text) : [];
   return (
     <div className="card">
-      <h3>
-        채점 결과 {grade.total} / {grade.maxTotal}점{" "}
-        <span className="badge">{grade.provider === "rule-based" ? "규칙 기반 자가 채점" : grade.provider}</span>{" "}
+      <div className="score-hero">
+        <span className="score-value">{grade.total}</span>
+        <span className="score-max">/ {grade.maxTotal}점</span>
+        <span className="badge">{grade.provider === "rule-based" ? "규칙 기반 자가 채점" : grade.provider}</span>
         {grade.referenceOnly && <span className="badge law">참고용 점수</span>}
-      </h3>
+      </div>
       <p className="muted">{grade.summary}</p>
 
       <h3>답안지 위 첨삭</h3>
@@ -65,9 +66,9 @@ export default function GradeView({ text, grade, prevText }: { text: string; gra
               part.kind === "same" ? (
                 <span key={i}>{part.text}</span>
               ) : part.kind === "added" ? (
-                <ins key={i} style={{ background: "#d7f0e2", textDecoration: "none" }}>{part.text}</ins>
+                <ins key={i} className="diff-add">{part.text}</ins>
               ) : (
-                <del key={i} style={{ background: "#f6d9d4" }}>{part.text}</del>
+                <del key={i} className="diff-del">{part.text}</del>
               ),
             )}
           </div>
