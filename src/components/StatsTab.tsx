@@ -9,6 +9,7 @@ import TrendChart from "./TrendChart";
 import { axisRates, weakRubrics } from "@/lib/analysis";
 import { celebrate } from "@/lib/celebrate";
 import { englishStatus, weeklyBalance } from "@/lib/planner";
+import { readiness } from "@/lib/readiness";
 import { applyAttemptToWrongNotes, subjectStats } from "@/lib/quiz";
 import type { AppState, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
@@ -92,6 +93,21 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
   return (
     <section className="tab-section">
       <h2>성적 분석·모의고사</h2>
+
+      {(() => {
+        const r = readiness(state);
+        return (
+          <div className="card">
+            <h3>1차·2차 균형 준비도 {r.score === null ? "" : `${r.score}점`}</h3>
+            <div className="progress" style={{ height: 10 }} role="progressbar" aria-valuenow={r.score ?? 0} aria-valuemin={0} aria-valuemax={100} aria-label="균형 준비도">
+              <div className="progress-fill" style={{ width: `${r.score ?? 0}%`, background: "var(--good)" }} />
+            </div>
+            <p>1차 {r.firstScore === null ? "기록 없음" : `${r.firstScore}점`} · 2차 {r.secondScore === null ? "기록 없음" : `${r.secondScore}점`}{r.weakestSubject ? ` · 가장 약한 과목 ${r.weakestSubject}` : ""}</p>
+            <p className="muted">{r.recommendation}</p>
+            <p className="muted">{r.sampleNote}</p>
+          </div>
+        );
+      })()}
 
       {(() => {
         const balance = weeklyBalance(state, todayKey());
