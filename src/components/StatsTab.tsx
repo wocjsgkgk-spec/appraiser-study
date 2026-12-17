@@ -5,6 +5,7 @@ import { todayKey } from "@/lib/cards";
 import { CALC_KIND_LABEL, type CalcKind } from "@/lib/calc";
 import { formatClock } from "@/lib/training";
 import { activityHeatmap, essayAverageRate, last7DaysActivity, pickMockQuestions, scoreMock, studyStreak, wrongReasonStats } from "@/lib/exam";
+import { englishStatus, weeklyBalance } from "@/lib/planner";
 import { applyAttemptToWrongNotes, subjectStats } from "@/lib/quiz";
 import type { AppState, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
@@ -87,6 +88,30 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
   return (
     <section>
       <h2>성적 분석·모의고사</h2>
+
+      {(() => {
+        const balance = weeklyBalance(state, todayKey());
+        return (
+          <div className="card">
+            <h3>최근 7일 1차·2차 균형</h3>
+            <p>1차 풀이 {balance.first}/{balance.firstGoal}문항 ({balance.firstRate}%) · 2차 답안 {balance.second}/{balance.secondGoal}문항 ({balance.secondRate}%)</p>
+            <p className="muted">{balance.recommendation}</p>
+            <div className="row">
+              <label>주간 1차 목표 <input type="number" min={1} style={{ width: 90 }} value={balance.firstGoal} onChange={(e) => update((s) => ({ ...s, studyGoals: { ...s.studyGoals, weeklyFirst: Math.max(1, Number(e.target.value) || 1) } }))} /></label>
+              <label>주간 2차 목표 <input type="number" min={1} style={{ width: 90 }} value={balance.secondGoal} onChange={(e) => update((s) => ({ ...s, studyGoals: { ...s.studyGoals, weeklySecond: Math.max(1, Number(e.target.value) || 1) } }))} /></label>
+              <label>하루 목표(분) <input type="number" min={0} style={{ width: 90 }} value={state.studyGoals?.dailyMinutes ?? 60} onChange={(e) => update((s) => ({ ...s, studyGoals: { ...s.studyGoals, dailyMinutes: Math.max(0, Number(e.target.value) || 0) } }))} /></label>
+            </div>
+            <h3>영어 성적</h3>
+            <p className="muted">{englishStatus(state, todayKey())}</p>
+            <div className="row">
+              <label>시험 <input style={{ width: 120 }} placeholder="TOEIC 등" value={state.englishScore?.test ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, test: e.target.value || undefined } }))} /></label>
+              <label>점수 <input type="number" style={{ width: 90 }} value={state.englishScore?.score ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, score: Number(e.target.value) || undefined } }))} /></label>
+              <label>기준 점수 <input type="number" style={{ width: 90 }} value={state.englishScore?.target ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, target: Number(e.target.value) || undefined } }))} /></label>
+              <label>유효기간 <input type="date" style={{ width: "auto" }} value={state.englishScore?.expiresAt ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, expiresAt: e.target.value || undefined } }))} /></label>
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="card">
         <h3>1차 과목별 정답률</h3>

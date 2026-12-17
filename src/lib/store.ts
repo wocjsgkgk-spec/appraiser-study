@@ -172,6 +172,23 @@ export function parseImportedState(json: string): AppState {
     calcAttempts: Array.isArray(raw.calcAttempts) ? raw.calcAttempts.filter(isRecord) as AppState["calcAttempts"] : [],
     clozeAttempts: Array.isArray(raw.clozeAttempts) ? raw.clozeAttempts.filter(isRecord) as AppState["clozeAttempts"] : [],
     examDates,
+    studyGoals: isRecord(data.studyGoals)
+      ? {
+          weeklyFirst: Math.max(1, Math.floor(num(data.studyGoals.weeklyFirst, 70))),
+          weeklySecond: Math.max(1, Math.floor(num(data.studyGoals.weeklySecond, 7))),
+          dailyMinutes: Math.max(0, Math.floor(num(data.studyGoals.dailyMinutes, 60))),
+        }
+      : undefined,
+    englishScore: isRecord(data.englishScore)
+      ? {
+          test: str(data.englishScore.test) || undefined,
+          score: num(data.englishScore.score) || undefined,
+          target: num(data.englishScore.target) || undefined,
+          expiresAt: /^\d{4}-\d{2}-\d{2}$/.test(str(data.englishScore.expiresAt))
+            ? str(data.englishScore.expiresAt)
+            : undefined,
+        }
+      : undefined,
   };
 }
 
