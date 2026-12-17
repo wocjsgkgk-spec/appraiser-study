@@ -23,6 +23,8 @@ import {
   type Subject2,
 } from "@/lib/types";
 import { formatBytes, sortPageMemos } from "@/lib/handwriting";
+import { gradeVariance, missingToCards } from "@/lib/grading";
+import { todayKey } from "@/lib/cards";
 import {
   ANNOTATION_LABEL,
   AXIS_LABEL,
@@ -59,7 +61,9 @@ export default function EssayTab({
     subject: "감정평가 및 보상법규" as Subject2,
     title: "",
     prompt: "",
+    modelAnswer: "",
   });
+  const [modelDraft, setModelDraft] = useState<string | null>(null);
   const [rubricDrafts, setRubricDrafts] = useState<RubricDraft[]>([
     { name: "", maxScore: 10, axis: "law", keywords: "", legalBasis: "" },
   ]);
@@ -235,6 +239,7 @@ export default function EssayTab({
           title: form.title.trim(),
           prompt: form.prompt.trim(),
           rubric,
+          modelAnswer: form.modelAnswer.trim() || undefined,
           source: "user",
           createdAt: new Date().toISOString(),
         },
@@ -284,6 +289,8 @@ export default function EssayTab({
           <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
           <label>문제 지문</label>
           <textarea rows={3} value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
+          <label>모범답안·학원 채점안 (선택, 보정 자료)</label>
+          <textarea rows={4} value={form.modelAnswer} placeholder="있으면 채점 결과에서 내 답안과 나란히 비교할 수 있습니다." onChange={(e) => setForm({ ...form, modelAnswer: e.target.value })} />
           <h3>채점기준표 항목</h3>
           {rubricDrafts.map((r, i) => (
             <div key={i} className="card">
@@ -369,6 +376,28 @@ export default function EssayTab({
               {essay.source === "sample" && <span className="badge">샘플 문항</span>}
             </div>
             <p style={{ fontSize: 16 }}>{essay.prompt}</p>
+            <div className="row">
+              <button className="ghost" onClick={() => setModelDraft(modelDraft === null ? (essay.modelAnswer ?? "") : null)}>
+                {essay.modelAnswer ? "모범답안·채점안 수정" : "모범답안·채점안 등록 (선택)"}
+              </button>
+              <button className="ghost" onClick={() => {
+                if (!window.confirm("이 논술 문항을 삭제할까요? 답안 기록은 남습니다.")) return;
+                update((s) => ({ ...s, essays: s.essays.filter((e) => e.id !== essay.id) }));
+                setEssayId(state.essays.find((e) => e.id !== essay.id)?.id ?? "");
+                setViewAnswerId(null);
+              }}>문항 삭제</button>
+            </div>
+            {modelDraft !== null && (
+              <div>
+                <label>모범답안·학원 채점안 (개인 학습용으로 본인이 입력한 자료만)</label>
+                <textarea rows={6} value={modelDraft} onChange={(e) => setModelDraft(e.target.value)} />
+                <button className="primary" onClick={() => {
+                  update((s) => ({ ...s, essays: s.essays.map((e) => e.id === essay.id ? { ...e, modelAnswer: modelDraft.trim() || undefined } : e) }));
+                  setModelDraft(null);
+                  setNote("모범답안을 저장했습니다. 채점 결과에서 나란히 비교할 수 있습니다.");
+                }}>모범답안 저장</button>
+              </div>
+            )}
             <h3>채점기준표</h3>
             <table>
               <thead>
@@ -584,7 +613,54 @@ export default function EssayTab({
                     </button>
                   </div>
                 )}
-                <GradeView text={viewing.text} grade={viewing.grade} prevText={prev?.grade ? prev.text : undefined} />
+                {(() => {
+                  const sameText = gradedAnswers.filter((a) => a.text === viewing.text && a.id !== viewing.id && a.grade);
+                  const other = sameText[sameText.length - 1];
+                  if (!other?.grade || !viewing.grade) return null;
+                  const v = gradeVariance(viewing.grade, other.grade);
+                  return (
+                    <div className="banner" role="status">
+                      같은 답안 재채점 편차: 총점 차이 {v.totalDiff}점
+                      {v.maxItemDiff > 0 && ` · 가장 큰 항목 편차 「${v.itemName}」 ${v.maxItemDiff}점 (주관성이 큰 항목)`}
+                    </div>
+                  );
+                })()}
+                <div className="row">
+                  <button className="ghost" disabled={grading} onClick={() => {
+                    setInputMode("typed");
+                    applyAnswerText(viewing.text);
+                    setNote("같은 답안을 입력란에 넣었습니다. 다시 채점하면 재채점 편차가 표시됩니다.");
+                  }}>같은 답안 재채점하기</button>
+                </div>
+                <GradeView
+                  text={viewing.text}
+                  grade={viewing.grade}
+                  prevText={prev?.grade ? prev.text : undefined}
+                  actions={{
+                    modelAnswer: essay.modelAnswer,
+                    onAdjust: (rubricId, score, reason) => update((s) => ({
+                      ...s,
+                      answers: s.answers.map((a) => a.id === viewing.id && a.grade ? {
+                        ...a,
+                        grade: { ...a.grade, items: a.grade.items.map((i) => i.rubricId === rubricId ? { ...i, adjustedScore: score, adjustReason: score === undefined ? undefined : reason || undefined } : i) },
+                      } : a),
+                    })),
+                    onVerdict: (annotationIndex, verdict, reason) => update((s) => ({
+                      ...s,
+                      answers: s.answers.map((a) => a.id === viewing.id && a.grade ? {
+                        ...a,
+                        grade: { ...a.grade, annotations: a.grade.annotations.map((ann, i) => i === annotationIndex ? { ...ann, verdict, verdictReason: verdict ? reason || undefined : undefined } : ann) },
+                      } : a),
+                    })),
+                    onMissingCards: () => {
+                      if (!viewing.grade) return;
+                      const drafts = missingToCards(viewing.grade).filter((d) => !state.cards.some((c) => c.front === d.front));
+                      if (drafts.length === 0) { setNote("이미 카드로 만든 빠진 쟁점입니다."); return; }
+                      update((s) => ({ ...s, cards: [...s.cards, ...drafts.map((d) => ({ id: uid(), ...d, intervalDays: 1, dueDate: todayKey(), reviews: 0, createdAt: new Date().toISOString() }))] }));
+                      setNote(`빠진 쟁점 ${drafts.length}건을 암기 카드로 만들었습니다.`);
+                    },
+                  }}
+                />
               </>
             );
           })()}

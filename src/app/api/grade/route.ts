@@ -152,6 +152,17 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
+  // 깨진 기준표·과대 입력이 채점 로직을 무너뜨리거나 비용을 키우지 않게 막는다.
+  if (
+    !Array.isArray(body.essay.rubric) || body.essay.rubric.length === 0 || body.essay.rubric.length > 30 ||
+    body.essay.rubric.some((r) => !r || typeof r.name !== "string" || typeof r.maxScore !== "number" || !Number.isFinite(r.maxScore) || r.maxScore <= 0 || r.maxScore > 1000 || !Array.isArray(r.keywords)) ||
+    body.answerText.length > 60000 || String(body.essay.prompt ?? "").length > 20000
+  ) {
+    return NextResponse.json(
+      { error: "채점기준표 형식이 올바르지 않거나 답안이 너무 깁니다(최대 6만 자)." },
+      { status: 400 },
+    );
+  }
   const { essay, answerText } = body;
   const prompt = buildPrompt(essay, answerText);
 

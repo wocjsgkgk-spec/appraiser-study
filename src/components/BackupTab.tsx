@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { cardsToTsv, exportState, parseImportedState } from "@/lib/store";
-import { cardsToCsv, parseCardsCsv, parseQuestionsCsv, questionsToCsv } from "@/lib/csv";
+import { answersToCsv, cardsToCsv, parseCardsCsv, parseQuestionsCsv, questionsToCsv, studyLogsToCsv, wrongNotesToCsv } from "@/lib/csv";
 import { todayKey } from "@/lib/cards";
 
 const SNAPSHOT_KEY = "appraiser-study-pre-import-snapshot-v1";
@@ -37,6 +37,7 @@ export default function BackupTab({
     a.download = `appraiser-study-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    update((s) => ({ ...s, lastBackupAt: new Date().toISOString() }));
     setMessage("백업 파일을 내려받았습니다. 안전한 곳에 보관하세요.");
   }
 
@@ -91,8 +92,13 @@ export default function BackupTab({
     setMessage("암기 카드를 TSV로 내려받았습니다. Anki 등에서 앞면/뒷면/종류 열로 가져올 수 있습니다.");
   }
 
-  function downloadCsv(kind: "questions" | "cards") {
-    const csv = kind === "questions" ? questionsToCsv(state.questions) : cardsToCsv(state.cards);
+  function downloadCsv(kind: "questions" | "cards" | "wrong" | "answers" | "study") {
+    const csv =
+      kind === "questions" ? questionsToCsv(state.questions)
+      : kind === "cards" ? cardsToCsv(state.cards)
+      : kind === "wrong" ? wrongNotesToCsv(state.questions, state.wrongNotes)
+      : kind === "answers" ? answersToCsv(state.answers, (id) => state.essays.find((e) => e.id === id)?.title ?? "(삭제된 문항)")
+      : studyLogsToCsv(state.studyLogs ?? []);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -100,7 +106,7 @@ export default function BackupTab({
     a.download = `appraiser-study-${kind}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    setMessage(kind === "questions" ? "1차 문제를 CSV로 내려받았습니다." : "암기 카드를 CSV로 내려받았습니다.");
+    setMessage("CSV 파일을 내려받았습니다.");
   }
 
   async function importCsv(file: File) {
@@ -180,6 +186,9 @@ export default function BackupTab({
         <p className="muted">
           데이터는 이 브라우저의 IndexedDB에 저장됩니다(기존 localStorage 데이터는 자동 이전). 브라우저를 바꾸거나
           기록을 지우면 사라지므로 주기적으로 내보내 보관하세요.
+          {state.lastBackupAt
+            ? `마지막 백업: ${new Date(state.lastBackupAt).toLocaleString("ko-KR")} (14일이 지나면 오늘 큐에 백업 과제가 뜹니다.) `
+            : "아직 백업 기록이 없습니다. 지금 한 번 내보내 두세요. "}
           문제 {state.questions.length}개 · 풀이 {state.attempts.length}건 ·
           카드 {state.cards.length}장 · 답안 {state.answers.length}건 ·
           조문 {state.statutes.length}개
@@ -206,6 +215,15 @@ export default function BackupTab({
           </button>
           <button className="ghost" onClick={() => downloadCsv("cards")} disabled={state.cards.length === 0}>
             암기 카드 CSV 내보내기
+          </button>
+          <button className="ghost" onClick={() => downloadCsv("wrong")} disabled={state.wrongNotes.length === 0}>
+            오답 노트 CSV 내보내기
+          </button>
+          <button className="ghost" onClick={() => downloadCsv("answers")} disabled={state.answers.length === 0}>
+            논술 답안·채점 CSV 내보내기
+          </button>
+          <button className="ghost" onClick={() => downloadCsv("study")} disabled={(state.studyLogs ?? []).length === 0}>
+            공부 기록 CSV 내보내기
           </button>
           <button className="ghost" onClick={() => { setCsvKind("questions"); csvRef.current?.click(); }}>
             1차 문제 CSV 가져오기 (추가)

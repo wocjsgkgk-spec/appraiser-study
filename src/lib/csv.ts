@@ -1,6 +1,6 @@
 // mholt/PapaParse 5.7.2 (MIT) — 출처 docs/NOTICE.md
 import Papa from "papaparse";
-import type { Card, Question, Subject1 } from "./types.ts";
+import type { AnswerRecord, Card, Question, StudyLog, Subject1, WrongNote } from "./types.ts";
 import { SUBJECTS_1 } from "./types.ts";
 
 /** 엑셀 수식 주입 방지: =, +, -, @, 탭/CR로 시작하면 작은따옴표를 붙인다. */
@@ -25,8 +25,9 @@ export function questionsToCsv(questions: Question[]): string {
       choice1: q.choices[0] ?? "", choice2: q.choices[1] ?? "", choice3: q.choices[2] ?? "",
       choice4: q.choices[3] ?? "", choice5: q.choices[4] ?? "",
       answer: String(q.answerIndex + 1), explanation: q.explanation,
+      unit: q.unit ?? "", year: q.year ? String(q.year) : "", difficulty: q.difficulty ?? "",
     })),
-    ["subject", "stem", "choice1", "choice2", "choice3", "choice4", "choice5", "answer", "explanation"],
+    ["subject", "stem", "choice1", "choice2", "choice3", "choice4", "choice5", "answer", "explanation", "unit", "year", "difficulty"],
   );
 }
 
@@ -55,6 +56,9 @@ export function parseQuestionsCsv(csv: string, makeId: () => string, now: string
     items.push({
       id: makeId(), subject, stem: row.stem, choices, answerIndex: answer - 1,
       explanation: row.explanation ?? "", source: "user", createdAt: now,
+      unit: row.unit || undefined,
+      year: Number(row.year) >= 1990 && Number(row.year) <= 2100 ? Math.floor(Number(row.year)) : undefined,
+      difficulty: (["하", "중", "상"].includes(row.difficulty) ? row.difficulty : undefined) as Question["difficulty"],
     });
   }
   return { items, skipped };
@@ -71,4 +75,43 @@ export function parseCardsCsv(csv: string, makeId: () => string, today: string, 
     });
   }
   return { items, skipped };
+}
+
+/** 오답 노트 CSV (PRD 6.13) */
+export function wrongNotesToCsv(questions: Question[], notes: WrongNote[]): string {
+  const byId = new Map(questions.map((q) => [q.id, q]));
+  return rowsToCsv(
+    notes.map((n) => {
+      const q = byId.get(n.questionId);
+      return {
+        subject: q?.subject ?? "", unit: q?.unit ?? "", stem: q?.stem ?? "(삭제된 문제)",
+        wrongCount: String(n.wrongCount), reason: n.reason ?? "",
+        uncertain: n.uncertain ? "애매·찍음" : "", graduated: n.graduated ? "졸업" : "복습 중",
+        lastWrongAt: n.lastWrongAt,
+      };
+    }),
+    ["subject", "unit", "stem", "wrongCount", "reason", "uncertain", "graduated", "lastWrongAt"],
+  );
+}
+
+/** 논술 답안·채점 결과 CSV */
+export function answersToCsv(answers: AnswerRecord[], essayTitle: (id: string) => string): string {
+  return rowsToCsv(
+    answers.map((a) => ({
+      essay: essayTitle(a.essayId), createdAt: a.createdAt,
+      mode: a.mode ?? "", inputMode: a.inputMode ?? "",
+      seconds: a.seconds ? String(a.seconds) : "",
+      score: a.grade ? String(a.grade.total) : "", maxScore: a.grade ? String(a.grade.maxTotal) : "",
+      provider: a.grade?.provider ?? "", summary: a.grade?.summary ?? "",
+      text: a.text,
+    })),
+    ["essay", "createdAt", "mode", "inputMode", "seconds", "score", "maxScore", "provider", "summary", "text"],
+  );
+}
+
+export function studyLogsToCsv(logs: StudyLog[]): string {
+  return rowsToCsv(
+    logs.map((l) => ({ date: l.date, subject: l.subject, minutes: String(l.minutes), memo: l.memo ?? "" })),
+    ["date", "subject", "minutes", "memo"],
+  );
 }

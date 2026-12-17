@@ -1,16 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   activeWrongQuestions,
   applyAttemptToWrongNotes,
+  shuffled,
   subjectStats,
+  uncertainQuestions,
+  unitStats,
+  wrongToCard,
 } from "@/lib/quiz";
-import { SUBJECTS_1, WRONG_REASONS, type AppState, type Question, type Subject1, type WrongReason } from "@/lib/types";
+import { todayKey } from "@/lib/cards";
+import { SUBJECTS_1, WRONG_REASONS, type AppState, type Confidence, type Question, type Subject1, type WrongReason } from "@/lib/types";
+
+const CONFIDENCE_LABEL: Record<Confidence, string> = { sure: "확실", vague: "애매", guess: "찍음" };
 import { uid, type Updater } from "./shared";
 import Markdown from "./Markdown";
 
-type Mode = "all" | "wrong" | "bookmark" | Subject1;
+type Mode = "all" | "wrong" | "bookmark" | "random" | "uncertain" | Subject1;
 
 export default function QuizTab({
   state,
@@ -30,24 +37,46 @@ export default function QuizTab({
     choices: ["", "", "", "", ""],
     answerIndex: 0,
     explanation: "",
+    unit: "",
+    year: "",
+    difficulty: "" as "" | "하" | "중" | "상",
   });
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [confidence, setConfidence] = useState<Confidence>("sure");
+  const [unitFilter, setUnitFilter] = useState("");
+  const [yearFilter, setYearFilter] = useState("");
+  const [shuffleSeed, setShuffleSeed] = useState(1);
+  const startedAtRef = useRef(0);
+  const [message, setMessage] = useState("");
 
   const wrongQs = useMemo(
     () => activeWrongQuestions(state.questions, state.wrongNotes),
     [state.questions, state.wrongNotes],
   );
   const bookmarkQs = state.questions.filter((q) => q.bookmarked);
+  const uncertainQs = uncertainQuestions(state.questions, state.wrongNotes);
+  const units = [...new Set(state.questions.map((q) => q.unit?.trim()).filter(Boolean))] as string[];
+  const years = [...new Set(state.questions.map((q) => q.year).filter(Boolean))] as number[];
+  const filtered = state.questions.filter(
+    (q) => (!unitFilter || q.unit === unitFilter) && (!yearFilter || q.year === Number(yearFilter)),
+  );
   const pool: Question[] =
     mode === "all"
-      ? state.questions
+      ? filtered
       : mode === "wrong"
         ? wrongQs
         : mode === "bookmark"
           ? bookmarkQs
-          : state.questions.filter((q) => q.subject === mode);
+          : mode === "uncertain"
+            ? uncertainQs
+            : mode === "random"
+              ? shuffled(filtered, shuffleSeed)
+              : filtered.filter((q) => q.subject === mode);
   const current = pool[Math.min(index, Math.max(0, pool.length - 1))];
   // 오답 졸업 등으로 현재 문제가 바뀌면 이전 선택 표시가 새 문제에 남지 않게 한다.
   const pickedForCurrent = picked !== null && pickedQuestionId === current?.id ? picked : null;
+  const currentId = current?.id;
+  useEffect(() => { startedAtRef.current = Date.now(); }, [currentId, mode]);
   const stats = subjectStats(state.attempts);
 
   function pick(choice: number) {
@@ -56,42 +85,63 @@ export default function QuizTab({
     setPickedQuestionId(current.id);
     const correct = choice === current.answerIndex;
     const at = new Date().toISOString();
+    const seconds = startedAtRef.current ? Math.max(0, Math.round((new Date(at).getTime() - startedAtRef.current) / 1000)) : undefined;
     update((s) => ({
       ...s,
       attempts: [
         ...s.attempts,
-        { id: uid(), questionId: current.id, subject: current.subject, selected: choice, correct, at },
+        { id: uid(), questionId: current.id, subject: current.subject, selected: choice, correct, at, confidence, seconds },
       ],
-      wrongNotes: applyAttemptToWrongNotes(s.wrongNotes, current.id, correct, at),
+      wrongNotes: applyAttemptToWrongNotes(s.wrongNotes, current.id, correct, at, confidence),
     }));
   }
 
   function next() {
     setPicked(null);
     setPickedQuestionId(null);
+    setConfidence("sure");
     setIndex((i) => (pool.length === 0 ? 0 : (i + 1) % pool.length));
+  }
+
+  function startEdit(q: Question) {
+    setEditingId(q.id);
+    setForm({
+      subject: q.subject, stem: q.stem, choices: [...q.choices], answerIndex: q.answerIndex,
+      explanation: q.explanation, unit: q.unit ?? "", year: q.year ? String(q.year) : "",
+      difficulty: q.difficulty ?? "",
+    });
+    setShowForm(true);
+  }
+
+  function wrongCard(q: Question) {
+    const draft = wrongToCard(q);
+    if (state.cards.some((c) => c.front === draft.front)) { setMessage("이미 이 오답의 암기 카드가 있습니다."); return; }
+    update((s) => ({ ...s, cards: [...s.cards, { id: uid(), ...draft, intervalDays: 1, dueDate: todayKey(), reviews: 0, createdAt: new Date().toISOString() }] }));
+    setMessage("오답을 암기 카드로 만들었습니다. 암기 카드 탭에서 복습하세요.");
   }
 
   function addQuestion() {
     if (!form.stem.trim() || form.choices.some((c) => !c.trim())) return;
+    const fields = {
+      subject: form.subject,
+      stem: form.stem.trim(),
+      choices: form.choices.map((c) => c.trim()),
+      answerIndex: form.answerIndex,
+      explanation: form.explanation.trim(),
+      unit: form.unit.trim() || undefined,
+      year: Number(form.year) >= 1990 && Number(form.year) <= 2100 ? Math.floor(Number(form.year)) : undefined,
+      difficulty: form.difficulty || undefined,
+    };
     update((s) => ({
       ...s,
-      questions: [
-        ...s.questions,
-        {
-          id: uid(),
-          subject: form.subject,
-          stem: form.stem.trim(),
-          choices: form.choices.map((c) => c.trim()),
-          answerIndex: form.answerIndex,
-          explanation: form.explanation.trim(),
-          source: "user",
-          createdAt: new Date().toISOString(),
-        },
-      ],
+      questions: editingId
+        ? s.questions.map((q) => (q.id === editingId ? { ...q, ...fields } : q))
+        : [...s.questions, { id: uid(), ...fields, source: "user" as const, createdAt: new Date().toISOString() }],
     }));
-    setForm({ ...form, stem: "", choices: ["", "", "", "", ""], explanation: "" });
+    setForm({ ...form, stem: "", choices: ["", "", "", "", ""], explanation: "", unit: "", year: "", difficulty: "" });
+    setEditingId(null);
     setShowForm(false);
+    setMessage(editingId ? "문제를 수정했습니다." : "문제를 등록했습니다.");
   }
 
   return (
@@ -107,6 +157,12 @@ export default function QuizTab({
         <button className="ghost" aria-pressed={mode === "bookmark"} onClick={() => { setMode("bookmark"); setIndex(0); setPicked(null); }}>
           다시 볼 문제 ({bookmarkQs.length})
         </button>
+        <button className="ghost" aria-pressed={mode === "uncertain"} onClick={() => { setMode("uncertain"); setIndex(0); setPicked(null); }}>
+          애매했던 문제 ({uncertainQs.length})
+        </button>
+        <button className="ghost" aria-pressed={mode === "random"} onClick={() => { setMode("random"); setShuffleSeed(Date.now() % 100000); setIndex(0); setPicked(null); }}>
+          무작위
+        </button>
         {SUBJECTS_1.map((s) => (
           <button key={s} className="ghost" aria-pressed={mode === s} onClick={() => { setMode(s); setIndex(0); setPicked(null); }}>
             {s}
@@ -117,9 +173,26 @@ export default function QuizTab({
         </button>
       </div>
 
+      <div className="row">
+        <label style={{ margin: 0 }}>단원{" "}
+          <select style={{ width: "auto" }} value={unitFilter} onChange={(e) => { setUnitFilter(e.target.value); setIndex(0); }} aria-label="단원 필터">
+            <option value="">전체</option>
+            {units.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </label>
+        <label style={{ margin: 0 }}>연도{" "}
+          <select style={{ width: "auto" }} value={yearFilter} onChange={(e) => { setYearFilter(e.target.value); setIndex(0); }} aria-label="연도 필터">
+            <option value="">전체</option>
+            {years.sort((a, b) => b - a).map((y) => <option key={y} value={y}>{y}년</option>)}
+          </select>
+        </label>
+        <span className="muted">등록 분포: {SUBJECTS_1.map((s) => `${s} ${state.questions.filter((q) => q.subject === s).length}`).join(" · ")}</span>
+      </div>
+      {message && <div className="banner" role="status">{message}</div>}
+
       {showForm && (
         <div className="card">
-          <h3>문제 등록 (본인이 입력한 자료만 사용)</h3>
+          <h3>{editingId ? "문제 수정" : "문제 등록"} (본인이 입력한 자료만 사용)</h3>
           <label>과목</label>
           <select
             value={form.subject}
@@ -155,7 +228,16 @@ export default function QuizTab({
           </select>
           <label>해설</label>
           <textarea rows={2} value={form.explanation} onChange={(e) => setForm({ ...form, explanation: e.target.value })} />
-          <p><button className="primary" onClick={addQuestion}>등록</button></p>
+          <div className="row">
+            <label style={{ flex: 1 }}>단원<input value={form.unit} placeholder="예: 물권 변동" onChange={(e) => setForm({ ...form, unit: e.target.value })} /></label>
+            <label style={{ flex: 1 }}>출제 연도<input type="number" value={form.year} placeholder="예: 2025" onChange={(e) => setForm({ ...form, year: e.target.value })} /></label>
+            <label style={{ flex: 1 }}>난이도
+              <select value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value as typeof form.difficulty })}>
+                <option value="">미지정</option><option value="하">하</option><option value="중">중</option><option value="상">상</option>
+              </select>
+            </label>
+          </div>
+          <p><button className="primary" onClick={addQuestion}>{editingId ? "수정 저장" : "등록"}</button></p>
         </div>
       )}
 
@@ -163,6 +245,9 @@ export default function QuizTab({
         <div className="card">
           <div className="row">
             <span className="badge">{current.subject}</span>
+            {current.unit && <span className="badge accent">{current.unit}</span>}
+            {current.year && <span className="badge">{current.year}년</span>}
+            {current.difficulty && <span className="badge">난이도 {current.difficulty}</span>}
             {current.source === "sample" && <span className="badge">연습용 샘플(직접 작성)</span>}
             <span className="muted">{Math.min(index + 1, pool.length)} / {pool.length}</span>
             <button
@@ -179,6 +264,7 @@ export default function QuizTab({
             >
               {current.bookmarked ? "다시 볼 문제 해제" : "다시 볼 문제로 표시"}
             </button>
+            <button className="ghost" onClick={() => startEdit(current)}>문제 수정</button>
             <button
               className="ghost"
               onClick={() => {
@@ -197,6 +283,17 @@ export default function QuizTab({
             </button>
           </div>
           <p className="question-stem">{current.stem}</p>
+          {pickedForCurrent === null && (
+            <div className="row" role="group" aria-label="확신도">
+              <span className="muted">확신도:</span>
+              {(Object.keys(CONFIDENCE_LABEL) as Confidence[]).map((c) => (
+                <button key={c} className={confidence === c ? "primary" : "ghost"} aria-pressed={confidence === c} onClick={() => setConfidence(c)}>
+                  {CONFIDENCE_LABEL[c]}
+                </button>
+              ))}
+              <span className="muted">애매·찍음으로 맞혀도 오답 노트에 모입니다.</span>
+            </div>
+          )}
           {current.choices.map((c, i) => (
             <button
               key={i}
@@ -217,10 +314,13 @@ export default function QuizTab({
             <div>
               <p>
                 {pickedForCurrent === current.answerIndex ? (
-                  <span className="badge good">정답</span>
+                  confidence === "sure"
+                    ? <span className="badge good">정답</span>
+                    : <span className="badge law">정답이지만 {CONFIDENCE_LABEL[confidence]} — 오답 노트에 수집됨</span>
                 ) : (
                   <span className="badge danger">오답 — 오답 노트에 자동 수집됨</span>
-                )}
+                )}{" "}
+                <button className="ghost" onClick={() => wrongCard(current)}>암기 카드로 만들기</button>
               </p>
               {current.explanation && <div className="muted">해설:<Markdown text={current.explanation} /></div>}
               {pickedForCurrent !== current.answerIndex && (
@@ -244,6 +344,8 @@ export default function QuizTab({
             ? "졸업하지 않은 오답이 없습니다. 문제를 풀어 틀리면 여기에 모입니다."
             : mode === "bookmark"
               ? "다시 볼 문제로 표시한 문제가 없습니다. 문제 화면에서 표시할 수 있습니다."
+              : mode === "uncertain"
+                ? "애매·찍음으로 맞힌 문제가 없습니다. 확신도를 골라 풀면 여기에 모입니다."
               : "등록된 문제가 없습니다. 기출 등록으로 추가하세요."}
         </div>
       )}
@@ -274,6 +376,29 @@ export default function QuizTab({
           </tbody>
         </table>
         <p className="muted">합격 기준 수치는 응시 연도 공고(Q-Net)로 확인이 필요합니다.</p>
+      </div>
+
+      <h3>단원별 정답률 (약한 단원 순)</h3>
+      <div className="card">
+        {(() => {
+          const rows = unitStats(state.questions, state.attempts)
+            .filter((u) => u.unit !== "(단원 미지정)" || u.total > 0)
+            .sort((a, b) => (a.accuracy ?? 101) - (b.accuracy ?? 101));
+          return rows.length === 0 ? <p className="muted">문제에 단원을 넣으면 단원별 약점이 표시됩니다.</p> : (
+            <table>
+              <thead><tr><th>과목·단원</th><th>등록</th><th>풀이</th><th>정답률</th></tr></thead>
+              <tbody>
+                {rows.slice(0, 12).map((u) => (
+                  <tr key={`${u.subject}|${u.unit}`}>
+                    <td>{u.subject} · {u.unit}</td><td>{u.questions}</td>
+                    <td>{u.correct}/{u.total}</td>
+                    <td>{u.accuracy === null ? "-" : `${u.accuracy}%`}{u.accuracy !== null && u.accuracy < 40 ? " 과락 위험" : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          );
+        })()}
       </div>
     </section>
   );

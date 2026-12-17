@@ -25,7 +25,15 @@ export interface Question {
   createdAt: string;
   /** 다시 볼 문제 표시 */
   bookmarked?: boolean;
+  /** 단원 (예: 물권 변동) */
+  unit?: string;
+  /** 출제 연도 (기출) */
+  year?: number;
+  difficulty?: "하" | "중" | "상";
+  sourceMemo?: string;
 }
+
+export type Confidence = "sure" | "vague" | "guess"; // 확실/애매/찍음
 
 export interface Attempt {
   id: string;
@@ -34,6 +42,9 @@ export interface Attempt {
   selected: number;
   correct: boolean;
   at: string;
+  confidence?: Confidence;
+  /** 풀이 시간(초) */
+  seconds?: number;
 }
 
 export const WRONG_REASONS = ["개념 부족","조문 혼동","계산 실수","문제 오독","시간 부족","암기 부족"] as const;
@@ -45,6 +56,9 @@ export interface WrongNote {
   lastWrongAt: string;
   graduated: boolean;
   reason?: WrongReason;
+  /** 애매·찍음으로 맞혀 수집된 경우 true (확실히 맞히면 졸업) */
+  uncertain?: boolean;
+  correctStreak?: number;
 }
 
 export type Axis = "law" | "ai"; // 법령 근거 / AI 판단
@@ -64,6 +78,8 @@ export interface EssayQuestion {
   title: string;
   prompt: string;
   rubric: RubricItem[];
+  /** 모범답안·학원 채점안 (선택 업로드, 보정 자료) */
+  modelAnswer?: string;
   source: "sample" | "user";
   createdAt: string;
 }
@@ -77,6 +93,9 @@ export interface GradeItem {
   reason: string;
   legalBasis?: string;
   missingKeywords: string[];
+  /** 사용자 조정 점수. 있으면 최종 점수는 이 값을 쓴다 */
+  adjustedScore?: number;
+  adjustReason?: string;
 }
 
 export type AnnotationKind =
@@ -94,6 +113,9 @@ export interface Annotation {
   suggestion?: string;
   scoreImpact: number; // 가점 +, 감점 -, 없음 0
   needsCheck?: boolean;
+  /** 사용자 수용/반박/보류 기록 (보정 데이터) */
+  verdict?: "accept" | "rebut" | "hold";
+  verdictReason?: string;
 }
 
 export interface GradeResult {
@@ -221,6 +243,18 @@ export interface AppState {
   studyGoals?: { weeklyFirst?: number; weeklySecond?: number; dailyMinutes?: number };
   queueOrder?: string[];
   englishScore?: { test?: string; score?: number; target?: number; expiresAt?: string };
+  studyLogs?: StudyLog[];
+  /** 마지막 JSON 백업 내보내기 시각 (ISO) */
+  lastBackupAt?: string;
+  plan?: { targetYear?: number; restDays?: string };
+}
+
+export interface StudyLog {
+  id: string;
+  date: string; // yyyy-mm-dd
+  subject: string;
+  minutes: number;
+  memo?: string;
 }
 
 export interface MockExamRecord {

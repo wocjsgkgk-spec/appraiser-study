@@ -1,4 +1,4 @@
-import type { Attempt, Question, Subject1, WrongNote } from "./types.ts";
+import type { Attempt, Confidence, Question, Subject1, WrongNote } from "./types.ts";
 import { SUBJECTS_1 } from "./types.ts";
 
 export interface SubjectStat {
@@ -27,30 +27,92 @@ export function subjectStats(attempts: Attempt[]): SubjectStat[] {
   });
 }
 
-/** 풀이 결과를 오답 노트에 반영한다. 틀리면 수집, 맞히면 졸업 처리. */
+/**
+ * 풀이 결과를 오답 노트에 반영한다 (PRD 6.3).
+ * 틀리면 수집, 애매·찍음으로 맞혀도 수집(uncertain), 확실히 맞히면 졸업.
+ * 확신도를 안 넘기면 확실로 취급해 기존 동작을 유지한다.
+ */
 export function applyAttemptToWrongNotes(
   notes: WrongNote[],
   questionId: string,
   correct: boolean,
   at: string,
+  confidence?: Confidence,
 ): WrongNote[] {
   const existing = notes.find((n) => n.questionId === questionId);
   if (!correct) {
     if (existing) {
       return notes.map((n) =>
         n.questionId === questionId
-          ? { ...n, wrongCount: n.wrongCount + 1, lastWrongAt: at, graduated: false }
+          ? { ...n, wrongCount: n.wrongCount + 1, lastWrongAt: at, graduated: false, uncertain: false, correctStreak: 0 }
           : n,
       );
     }
-    return [...notes, { questionId, wrongCount: 1, lastWrongAt: at, graduated: false }];
+    return [...notes, { questionId, wrongCount: 1, lastWrongAt: at, graduated: false, correctStreak: 0 }];
+  }
+  const uncertain = confidence === "vague" || confidence === "guess";
+  if (uncertain) {
+    if (existing) {
+      return notes.map((n) =>
+        n.questionId === questionId
+          ? { ...n, graduated: false, uncertain: true, correctStreak: (n.correctStreak ?? 0) + 1 }
+          : n,
+      );
+    }
+    return [...notes, { questionId, wrongCount: 0, lastWrongAt: at, graduated: false, uncertain: true, correctStreak: 1 }];
   }
   if (existing && !existing.graduated) {
     return notes.map((n) =>
-      n.questionId === questionId ? { ...n, graduated: true } : n,
+      n.questionId === questionId
+        ? { ...n, graduated: true, uncertain: false, correctStreak: (n.correctStreak ?? 0) + 1 }
+        : n,
     );
   }
   return notes;
+}
+
+/** 애매·찍음으로 맞혀 아직 졸업하지 못한 문제 */
+export function uncertainQuestions(questions: Question[], notes: WrongNote[]): Question[] {
+  const ids = new Set(notes.filter((n) => !n.graduated && n.uncertain).map((n) => n.questionId));
+  return questions.filter((q) => ids.has(q.id));
+}
+
+export interface UnitStat { subject: Subject1; unit: string; total: number; correct: number; accuracy: number | null; questions: number; }
+
+/** 단원별 정답률·등록 분포 (약한 단원 순 정렬은 호출 측) */
+export function unitStats(questions: Question[], attempts: Attempt[]): UnitStat[] {
+  const byId = new Map(questions.map((q) => [q.id, q]));
+  const map = new Map<string, UnitStat>();
+  const key = (s: string, u: string) => `${s}|${u}`;
+  for (const q of questions) {
+    const unit = q.unit?.trim() || "(단원 미지정)";
+    const cur = map.get(key(q.subject, unit)) ?? { subject: q.subject, unit, total: 0, correct: 0, accuracy: null, questions: 0 };
+    cur.questions++; map.set(key(q.subject, unit), cur);
+  }
+  for (const a of attempts) {
+    const q = byId.get(a.questionId);
+    const unit = q?.unit?.trim() || "(단원 미지정)";
+    const cur = map.get(key(a.subject, unit)) ?? { subject: a.subject, unit, total: 0, correct: 0, accuracy: null, questions: 0 };
+    cur.total++; if (a.correct) cur.correct++;
+    map.set(key(a.subject, unit), cur);
+  }
+  return [...map.values()].map((u) => ({ ...u, accuracy: u.total ? Math.round((u.correct / u.total) * 100) : null }));
+}
+
+/** 결정적 셔플 (무작위 풀이 모드, seed 고정 가능) */
+export function shuffled<T>(items: T[], seed = 1): T[] {
+  let s = seed >>> 0 || 1;
+  const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  return items.map((item) => ({ item, r: rand() })).sort((a, b) => a.r - b.r).map((x) => x.item);
+}
+
+/** 오답 문제를 암기 카드 초안으로 (PRD 6.4 자동 생성) */
+export function wrongToCard(q: Question): { front: string; back: string; kind: string } {
+  return {
+    front: `[${q.subject}${q.unit ? `·${q.unit}` : ""}] ${q.stem}`,
+    back: `정답: ${q.answerIndex + 1}. ${q.choices[q.answerIndex] ?? ""}${q.explanation ? `\n해설: ${q.explanation}` : ""}`,
+    kind: "오답 복습",
+  };
 }
 
 export function activeWrongQuestions(

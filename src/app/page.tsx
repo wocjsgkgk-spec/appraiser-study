@@ -117,6 +117,8 @@ function SortableQueueItem({ task, onToggle, onGo }: { task: QueueTask; onToggle
       <input type="checkbox" aria-label={`${task.title} 완료`} checked={task.done} onChange={(e) => onToggle(e.target.checked)} />
       <div className="queue-body">
         <strong className={task.done ? "done-title" : ""}>{task.title}</strong>
+        {task.carriedOver && <span className="badge law">어제에서 이월</span>}{" "}
+        <span className="badge">약 {task.minutes}분</span>
         <div className="muted">{task.detail}</div>
       </div>
       <button className="ghost" aria-label={`${task.title} 하러 가기`} onClick={onGo}>하러 가기</button>
@@ -437,7 +439,12 @@ export default function Home() {
               </label>
             </div>
           </div>
-          <p className="muted">⠿ 손잡이를 끌거나 키보드로 오늘 큐 순서를 조정할 수 있습니다. 순서는 저장됩니다.</p>
+          <p className="muted">
+            ⠿ 손잡이를 끌거나 키보드로 오늘 큐 순서를 조정할 수 있습니다. 순서는 저장됩니다.
+            오늘 큐 예상 시간 합계 약 {queue.filter((t) => !t.done).reduce((s, t) => s + t.minutes, 0)}분
+            {state.studyGoals?.dailyMinutes ? ` (하루 목표 ${state.studyGoals.dailyMinutes}분)` : ""}.
+            {queue.some((t) => t.carriedOver) && " 어제 못 끝낸 과제는 이월로 표시됩니다."}
+          </p>
           <DndContext sensors={dndSensors} onDragEnd={onQueueDragEnd}>
             <SortableContext items={queue.map((t) => t.id)} strategy={verticalListSortingStrategy}>
               <div ref={queueRef}>

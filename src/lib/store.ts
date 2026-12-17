@@ -91,6 +91,44 @@ export function normalizePageMemos(v: unknown): PageMemo[] | undefined {
  * 가져오기 JSON이 AppState 형태인지 검증하고, 깨진 항목은 걸러내 정규화한다.
  * 형식이 전혀 다르면 오류 메시지를 던진다. (부분 손상 백업도 최대한 살린다)
  */
+/** 채점 결과를 방어적으로 정규화한다. 깨진 항목은 버리고 숫자는 범위로 자른다. */
+function normalizeGrade(v: unknown): AppState["answers"][number]["grade"] {
+  if (!isRecord(v) || !Array.isArray(v.items)) return undefined;
+  const items = v.items.filter(isRecord).map((i) => {
+    const maxScore = Math.max(0, num(i.maxScore));
+    return {
+      rubricId: str(i.rubricId), name: str(i.name),
+      axis: i.axis === "law" ? ("law" as const) : ("ai" as const),
+      score: Math.max(0, Math.min(maxScore, num(i.score))), maxScore,
+      reason: str(i.reason),
+      legalBasis: typeof i.legalBasis === "string" ? i.legalBasis : undefined,
+      missingKeywords: Array.isArray(i.missingKeywords) ? i.missingKeywords.filter((k): k is string => typeof k === "string") : [],
+      adjustedScore: typeof i.adjustedScore === "number" && Number.isFinite(i.adjustedScore)
+        ? Math.max(0, Math.min(maxScore, i.adjustedScore)) : undefined,
+      adjustReason: typeof i.adjustReason === "string" ? i.adjustReason.slice(0, 500) : undefined,
+    };
+  });
+  if (items.length === 0) return undefined;
+  const annotations = Array.isArray(v.annotations)
+    ? v.annotations.filter(isRecord).map((a) => ({
+        paragraphIndex: Math.floor(num(a.paragraphIndex, -1)),
+        kind: MEMO_KINDS.includes(a.kind as AnnotationKind) ? (a.kind as AnnotationKind) : ("structure" as const),
+        axis: a.axis === "law" ? ("law" as const) : ("ai" as const),
+        text: str(a.text).slice(0, 2000),
+        suggestion: typeof a.suggestion === "string" ? a.suggestion.slice(0, 1000) : undefined,
+        scoreImpact: num(a.scoreImpact),
+        needsCheck: a.needsCheck === true,
+        verdict: (["accept", "rebut", "hold"].includes(String(a.verdict)) ? a.verdict : undefined) as "accept" | "rebut" | "hold" | undefined,
+        verdictReason: typeof a.verdictReason === "string" ? a.verdictReason.slice(0, 500) : undefined,
+      })).filter((a) => a.text)
+    : [];
+  return {
+    total: num(v.total), maxTotal: Math.max(0, num(v.maxTotal, items.reduce((s, i) => s + i.maxScore, 0))),
+    items, annotations, summary: str(v.summary), provider: str(v.provider, "rule-based"),
+    referenceOnly: v.referenceOnly !== false, gradedAt: str(v.gradedAt),
+  };
+}
+
 export function parseImportedState(json: string): AppState {
   let data: unknown;
   try {
@@ -129,6 +167,10 @@ export function parseImportedState(json: string): AppState {
       answerIndex: Math.min(4, Math.max(0, Math.floor(num(q.answerIndex)))),
       explanation: str(q.explanation),
       bookmarked: q.bookmarked === true,
+      unit: typeof q.unit === "string" ? q.unit.slice(0, 50) : undefined,
+      year: num(q.year) >= 1990 && num(q.year) <= 2100 ? Math.floor(num(q.year)) : undefined,
+      difficulty: (["하", "중", "상"].includes(String(q.difficulty)) ? q.difficulty : undefined) as AppState["questions"][number]["difficulty"],
+      sourceMemo: typeof q.sourceMemo === "string" ? q.sourceMemo.slice(0, 200) : undefined,
     })),
   ).filter((q) => q.stem);
 
@@ -170,6 +212,7 @@ export function parseImportedState(json: string): AppState {
       id: str(e.id),
       title: str(e.title),
       prompt: str(e.prompt),
+      modelAnswer: typeof e.modelAnswer === "string" ? e.modelAnswer.slice(0, 50000) : undefined,
       rubric: Array.isArray(e.rubric)
         ? e.rubric.filter(isRecord).map((r) => ({
             id: str(r.id),
@@ -192,7 +235,7 @@ export function parseImportedState(json: string): AppState {
       essayId: str(a.essayId),
       text: str(a.text),
       createdAt: str(a.createdAt),
-      grade: isRecord(a.grade) ? (a.grade as AppState["answers"][number]["grade"]) : undefined,
+      grade: normalizeGrade(a.grade),
       // 자필 답안 확장 필드: 구버전 백업에는 없으므로 없으면 그대로 비운다.
       inputMode:
         a.inputMode === "handwritten" || a.inputMode === "typed"
@@ -217,15 +260,34 @@ export function parseImportedState(json: string): AppState {
   return {
     version: 1,
     questions,
-    attempts: dedupeById((raw.attempts ?? []).filter(isRecord) as AppState["attempts"]),
-    wrongNotes: (raw.wrongNotes ?? []).filter(
-      (n) => isRecord(n) && typeof n.questionId === "string",
-    ) as AppState["wrongNotes"],
+    attempts: dedupeById((raw.attempts ?? []).filter(isRecord).map((a) => ({
+      id: str(a.id), questionId: str(a.questionId),
+      subject: a.subject as AppState["attempts"][number]["subject"],
+      selected: Math.floor(num(a.selected, -1)), correct: a.correct === true, at: str(a.at),
+      confidence: (["sure", "vague", "guess"].includes(String(a.confidence)) ? a.confidence : undefined) as AppState["attempts"][number]["confidence"],
+      seconds: typeof a.seconds === "number" && Number.isFinite(a.seconds) ? Math.max(0, Math.floor(a.seconds)) : undefined,
+    }))).filter((a) => a.questionId && a.at),
+    wrongNotes: (raw.wrongNotes ?? []).filter(isRecord)
+      .filter((n) => typeof n.questionId === "string")
+      .map((n) => ({
+        questionId: str(n.questionId), wrongCount: Math.max(0, Math.floor(num(n.wrongCount))),
+        lastWrongAt: str(n.lastWrongAt), graduated: n.graduated === true,
+        reason: typeof n.reason === "string" ? (n.reason as AppState["wrongNotes"][number]["reason"]) : undefined,
+        uncertain: n.uncertain === true,
+        correctStreak: Math.max(0, Math.floor(num(n.correctStreak))),
+      })),
     essays,
     answers,
     cards,
-    statutes: dedupeById((raw.statutes ?? []).filter(isRecord) as AppState["statutes"]),
-    usage: dedupeById((raw.usage ?? []).filter(isRecord) as AppState["usage"]),
+    statutes: dedupeById((raw.statutes ?? []).filter(isRecord).map((s) => ({
+      id: str(s.id), lawName: str(s.lawName), article: str(s.article), body: str(s.body),
+      promulgatedAt: str(s.promulgatedAt), effectiveAt: str(s.effectiveAt), revisedAt: str(s.revisedAt),
+      sourceUrl: str(s.sourceUrl), checkedAt: str(s.checkedAt), needsCheck: s.needsCheck === true,
+    }))).filter((s) => s.lawName && s.body),
+    usage: dedupeById((raw.usage ?? []).filter(isRecord).map((u) => ({
+      id: str(u.id), at: str(u.at), provider: str(u.provider),
+      tokensIn: Math.max(0, Math.floor(num(u.tokensIn))), tokensOut: Math.max(0, Math.floor(num(u.tokensOut))),
+    }))),
     completions,
     // 구버전 백업 호환: 나중에 추가된 목록은 없으면 빈 배열로 채운다.
     mockExams: Array.isArray(raw.mockExams) ? raw.mockExams.filter(isRecord) as AppState["mockExams"] : [],
@@ -241,6 +303,19 @@ export function parseImportedState(json: string): AppState {
         }
       : undefined,
     queueOrder: Array.isArray(data.queueOrder) ? [...new Set(data.queueOrder.filter((v): v is string => typeof v === "string"))].slice(0, 50) : undefined,
+    studyLogs: Array.isArray(data.studyLogs)
+      ? dedupeById(data.studyLogs.filter(isRecord).map((l) => ({
+          id: str(l.id), date: /^\d{4}-\d{2}-\d{2}$/.test(str(l.date)) ? str(l.date) : "",
+          subject: str(l.subject).slice(0, 50) || "기타",
+          minutes: Math.min(1440, Math.max(0, Math.floor(num(l.minutes)))),
+          memo: typeof l.memo === "string" ? l.memo.slice(0, 200) : undefined,
+        }))).filter((l) => l.date && l.minutes > 0)
+      : [],
+    lastBackupAt: typeof data.lastBackupAt === "string" && !Number.isNaN(Date.parse(data.lastBackupAt)) ? data.lastBackupAt : undefined,
+    plan: isRecord(data.plan)
+      ? { targetYear: num(data.plan.targetYear) >= 2026 && num(data.plan.targetYear) <= 2100 ? Math.floor(num(data.plan.targetYear)) : undefined,
+          restDays: typeof data.plan.restDays === "string" ? data.plan.restDays.slice(0, 100) : undefined }
+      : undefined,
     englishScore: isRecord(data.englishScore)
       ? {
           test: str(data.englishScore.test) || undefined,

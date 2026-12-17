@@ -8,7 +8,7 @@ import { activityHeatmap, essayAverageRate, last7DaysActivity, pickMockQuestions
 import TrendChart from "./TrendChart";
 import { axisRates, weakRubrics } from "@/lib/analysis";
 import { celebrate } from "@/lib/celebrate";
-import { englishStatus, weeklyBalance } from "@/lib/planner";
+import { englishStatus, studySummary, weeklyBalance } from "@/lib/planner";
 import { readiness } from "@/lib/readiness";
 import { applyAttemptToWrongNotes, subjectStats } from "@/lib/quiz";
 import type { AppState, Question } from "@/lib/types";
@@ -23,6 +23,8 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
   const heatColors = ["var(--bg-subtle)", "#bfe3d2", "#7fc7a5", "#3d9a71", "#1f6b4a"];
   const maxActivity = Math.max(1, ...activity.map((d) => d.attempts));
 
+  const [logForm, setLogForm] = useState({ subject: "민법", minutes: "60", memo: "" });
+  const [mockLimit, setMockLimit] = useState(0); // 분, 0=제한 없음
   const [exam, setExam] = useState<Question[] | null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [seconds, setSeconds] = useState(0);
@@ -30,6 +32,11 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
   const startedAt = useRef(0);
 
   useEffect(() => () => { if (timer.current) clearInterval(timer.current); }, []);
+
+  useEffect(() => {
+    if (exam && mockLimit > 0 && seconds >= mockLimit * 60) submitExam();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seconds, exam, mockLimit]);
 
   const essayAvg = useMemo(() => essayAverageRate(state.answers), [state.answers]);
 
@@ -129,6 +136,54 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
               <label>기준 점수 <input type="number" style={{ width: 90 }} value={state.englishScore?.target ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, target: Number(e.target.value) || undefined } }))} /></label>
               <label>유효기간 <input type="date" style={{ width: "auto" }} value={state.englishScore?.expiresAt ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, expiresAt: e.target.value || undefined } }))} /></label>
             </div>
+          </div>
+        );
+      })()}
+
+      {(() => {
+        const summary = studySummary(state.studyLogs, todayKey(), state.studyGoals?.dailyMinutes ?? 60);
+        const logs = [...(state.studyLogs ?? [])].reverse().slice(0, 7);
+        return (
+          <div className="card">
+            <h3>공부 시간 기록</h3>
+            <p>
+              오늘 {summary.todayMinutes}분 / 목표 {summary.dailyGoal}분 ({summary.todayRate}%) ·
+              최근 7일 {summary.weekMinutes}분 · 이번 달 {summary.monthMinutes}분
+            </p>
+            <div className="progress" style={{ height: 8 }} role="progressbar" aria-valuenow={summary.todayRate} aria-valuemin={0} aria-valuemax={100} aria-label="오늘 공부 시간 목표 달성률">
+              <div className="progress-fill" style={{ width: `${summary.todayRate}%`, background: "var(--gold)" }} />
+            </div>
+            {summary.bySubject.length > 0 && (
+              <p className="muted">최근 7일 과목별 비중: {summary.bySubject.map((b) => `${b.subject} ${b.minutes}분(${b.share}%)`).join(" · ")}</p>
+            )}
+            <div className="row">
+              <label>과목{" "}
+                <select style={{ width: "auto" }} value={logForm.subject} onChange={(e) => setLogForm({ ...logForm, subject: e.target.value })}>
+                  {["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학", "감정평가실무", "감정평가이론", "감정평가 및 보상법규", "영어", "기타"].map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </label>
+              <label>분 <input type="number" min={1} max={1440} style={{ width: 80 }} value={logForm.minutes} onChange={(e) => setLogForm({ ...logForm, minutes: e.target.value })} /></label>
+              <label>메모 <input style={{ width: 160 }} value={logForm.memo} onChange={(e) => setLogForm({ ...logForm, memo: e.target.value })} /></label>
+              <button className="primary" onClick={() => {
+                const minutes = Math.min(1440, Math.max(0, Math.floor(Number(logForm.minutes) || 0)));
+                if (!minutes) return;
+                update((s) => ({ ...s, studyLogs: [...(s.studyLogs ?? []), { id: uid(), date: todayKey(), subject: logForm.subject, minutes, memo: logForm.memo.trim() || undefined }] }));
+                setLogForm({ ...logForm, memo: "" });
+              }}>오늘 공부 기록 추가</button>
+            </div>
+            {logs.length > 0 && (
+              <table>
+                <thead><tr><th>날짜</th><th>과목</th><th>시간</th><th>메모</th><th></th></tr></thead>
+                <tbody>
+                  {logs.map((l) => (
+                    <tr key={l.id}>
+                      <td>{l.date}</td><td>{l.subject}</td><td>{l.minutes}분</td><td className="muted">{l.memo ?? ""}</td>
+                      <td><button className="ghost" aria-label="공부 기록 삭제" onClick={() => update((s) => ({ ...s, studyLogs: (s.studyLogs ?? []).filter((x) => x.id !== l.id) }))}>삭제</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         );
       })()}
@@ -235,26 +290,39 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
         <h3>1차 모의고사 (최대 20문항, 과목 균형)</h3>
         {!exam ? (
           <>
-            <p className="muted">등록 문제 {state.questions.length}개에서 출제합니다. 제출하면 오답 노트와 성적에 반영됩니다.</p>
-            <button className="primary" onClick={startExam} disabled={state.questions.length === 0}>모의고사 시작</button>
+            <p className="muted">등록 문제 {state.questions.length}개에서 출제합니다. 제출하면 오답 노트와 성적에 반영됩니다. 과목 40점 미만은 과락, 평균 60점 이상이 합격선 기준입니다(응시 연도 공고 확인).</p>
+            <div className="row">
+              <label>제한 시간{" "}
+                <select style={{ width: "auto" }} value={mockLimit} onChange={(e) => setMockLimit(Number(e.target.value))} aria-label="1차 모의고사 제한 시간">
+                  <option value={0}>제한 없음</option><option value={20}>20분</option><option value={40}>40분</option><option value={80}>80분</option>
+                </select>
+              </label>
+              <button className="primary" onClick={startExam} disabled={state.questions.length === 0}>모의고사 시작</button>
+            </div>
             {(state.mockExams ?? []).length > 0 && (
               <table>
-                <thead><tr><th>일시</th><th>점수</th><th>소요</th></tr></thead>
+                <thead><tr><th>일시</th><th>점수</th><th>평균·과락 판정</th><th>과목별</th><th>소요</th></tr></thead>
                 <tbody>
-                  {[...(state.mockExams ?? [])].reverse().slice(0, 5).map((m) => (
+                  {[...(state.mockExams ?? [])].reverse().slice(0, 5).map((m) => {
+                    const avg = m.total ? Math.round((m.correct / m.total) * 100) : 0;
+                    const failed = m.bySubject.filter((b) => b.total > 0 && (b.correct / b.total) * 100 < 40);
+                    return (
                     <tr key={m.id}>
                       <td>{m.at.slice(0, 10)}</td>
                       <td>{m.correct}/{m.total}</td>
+                      <td>{avg}점 · {failed.length > 0 ? `과락 위험 ${failed.map((b) => b.subject).join(", ")}` : avg >= 60 ? "합격선 이상" : "평균 60점 미만"}</td>
+                      <td className="muted">{m.bySubject.map((b) => `${b.subject} ${b.correct}/${b.total}`).join(" · ")}</td>
                       <td>{Math.floor(m.seconds / 60)}분 {m.seconds % 60}초</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             )}
           </>
         ) : (
           <>
-            <p><strong>경과 {mm}:{ss}</strong> · 답한 문항 {Object.keys(answers).length}/{exam.length}</p>
+            <p><strong>경과 {mm}:{ss}</strong>{mockLimit > 0 && <> · 제한 {mockLimit}분 (종료 시 자동 제출)</>} · 답한 문항 {Object.keys(answers).length}/{exam.length}</p>
             {exam.map((q, i) => (
               <div key={q.id} style={{ marginBottom: 16 }}>
                 <p><span className="badge">{q.subject}</span> {i + 1}. {q.stem}</p>

@@ -190,3 +190,51 @@ export function normalizeAiGrade(
     gradedAt: now,
   };
 }
+
+export type AnnotationFilter = "all" | "deduction" | "good" | "law" | "ai";
+
+/** 첨삭 필터 (PRD: 전체/감점만/잘 쓴 부분만/법령 근거만/AI 판단만) */
+export function filterAnnotations(annotations: Annotation[], filter: AnnotationFilter): Annotation[] {
+  switch (filter) {
+    case "deduction": return annotations.filter((a) => a.scoreImpact < 0 || a.kind === "missing" || a.kind === "law-error");
+    case "good": return annotations.filter((a) => a.kind === "good");
+    case "law": return annotations.filter((a) => a.axis === "law");
+    case "ai": return annotations.filter((a) => a.axis === "ai");
+    default: return annotations;
+  }
+}
+
+/** 사용자 조정 점수를 반영한 최종 총점 */
+export function finalTotal(grade: GradeResult): number {
+  const total = grade.items.reduce(
+    (s, i) => s + (typeof i.adjustedScore === "number" && Number.isFinite(i.adjustedScore)
+      ? Math.max(0, Math.min(i.maxScore, i.adjustedScore)) : i.score), 0);
+  return Math.round(total * 10) / 10;
+}
+
+export function hasAdjustment(grade: GradeResult): boolean {
+  return grade.items.some((i) => typeof i.adjustedScore === "number");
+}
+
+/** 같은 답안 재채점 편차: 총점 차이와 항목별 최대 편차 */
+export function gradeVariance(a: GradeResult, b: GradeResult): { totalDiff: number; maxItemDiff: number; itemName: string } {
+  let maxItemDiff = 0; let itemName = "";
+  for (const item of a.items) {
+    const other = b.items.find((i) => i.rubricId === item.rubricId);
+    if (!other) continue;
+    const diff = Math.abs(item.score - other.score);
+    if (diff > maxItemDiff) { maxItemDiff = diff; itemName = item.name; }
+  }
+  return { totalDiff: Math.round(Math.abs(a.total - b.total) * 10) / 10, maxItemDiff: Math.round(maxItemDiff * 10) / 10, itemName };
+}
+
+/** 빠진 쟁점·키워드를 암기 카드 초안으로 (PRD 6.4 자동 생성) */
+export function missingToCards(grade: GradeResult): { front: string; back: string; kind: string }[] {
+  return grade.items
+    .filter((i) => i.missingKeywords.length > 0)
+    .map((i) => ({
+      front: `논술 쟁점 「${i.name}」에서 빠뜨리기 쉬운 키워드는?`,
+      back: `${i.missingKeywords.join(", ")}${i.legalBasis ? `\n근거: ${i.legalBasis}` : ""}`,
+      kind: i.axis === "law" ? "법규 조문" : "이론 키워드",
+    }));
+}
