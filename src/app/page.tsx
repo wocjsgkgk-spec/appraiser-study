@@ -16,6 +16,7 @@ import { searchAll } from "@/lib/search";
 import { parseImportedState } from "@/lib/store";
 import { loadStateFromIdb, pickInitialRaw, saveStateToIdb } from "@/lib/idbStore";
 import { celebrate } from "@/lib/celebrate";
+import { focusGoalKey, focusHeadline, normalizeFocusGoal } from "@/lib/focusGoal";
 import MobileSheet from "@/components/MobileSheet";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 // @dnd-kit/core 6.3.1, @dnd-kit/sortable 10.0.0 (MIT, https://github.com/clauderic/dnd-kit) 버전 고정
@@ -134,6 +135,9 @@ export default function Home() {
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [focusGoal, setFocusGoal] = useState(() => {
+    try { return normalizeFocusGoal(localStorage.getItem(focusGoalKey(todayKey()))); } catch { return ""; }
+  });
   const [storageError, setStorageError] = useState("");
   const [recovered, setRecovered] = useState(false);
   const stateRef = useRef<AppState | null>(null);
@@ -342,7 +346,21 @@ export default function Home() {
 
       {tab === "today" && (
         <section className="tab-section" aria-label="오늘 학습">
-          <h2>오늘 학습 큐 ({today})</h2>
+          <h2 className="sr-only">오늘 학습 큐 ({today})</h2>
+          <div className="study-hero">
+            <div className="study-hero-copy">
+              <p className="study-eyebrow">오늘의 공부 · {today}</p>
+              <h2 className="study-hero-title">{focusHeadline(doneCount, queue.length)}</h2>
+              <label className="study-goal-label" htmlFor="focus-goal">오늘 한 줄 목표</label>
+              <input id="focus-goal" className="study-goal-input" value={focusGoal} maxLength={80}
+                placeholder="예: 민법 오답 20개와 논술 1문항 첨삭"
+                onChange={(e) => { const v = normalizeFocusGoal(e.target.value); setFocusGoal(e.target.value); try { localStorage.setItem(focusGoalKey(today), v); } catch { /* 무시 */ } }} />
+            </div>
+            <div className="study-ring" role="img" aria-label={`오늘 진행률 ${queuePercent}%`}
+              style={{ background: `conic-gradient(var(--gold) ${queuePercent * 3.6}deg, rgba(255,255,255,.18) 0deg)` }}>
+              <span>{queuePercent}%</span>
+            </div>
+          </div>
           <div className="stat-grid">
             <div className="stat">
               <div className="stat-label">오늘 진행률</div>
