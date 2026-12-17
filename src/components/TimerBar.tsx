@@ -41,6 +41,7 @@ export default function TimerBar({
       <div
         style={{ height: 10, background: "var(--line)", borderRadius: 5, margin: "8px 0" }}
         role="progressbar"
+        aria-label="제한 시간 진행률"
         aria-valuenow={Math.round(state.progress * 100)}
         aria-valuemin={0}
         aria-valuemax={100}

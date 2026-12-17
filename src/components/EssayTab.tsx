@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { answerVolume, ESSAY_TIME_PRESETS, formatClock } from "@/lib/training";
+import { draftSavedLabel, parseEssayDraft } from "@/lib/draft";
+
+const DRAFT_KEY = "appraiser-study-essay-draft-v1";
 import EssayMock from "./EssayMock";
 import GradeView from "./GradeView";
 import TimerBar from "./TimerBar";
@@ -31,7 +34,11 @@ export default function EssayTab({
   update: Updater;
 }) {
   const [essayId, setEssayId] = useState(state.essays[0]?.id ?? "");
-  const [answerText, setAnswerText] = useState("");
+  const [answerText, setAnswerText] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const draft = parseEssayDraft(localStorage.getItem(DRAFT_KEY));
+    return draft && draft.essayId === (state.essays[0]?.id ?? "") ? draft.text : "";
+  });
   const [grading, setGrading] = useState(false);
   const [note, setNote] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -50,7 +57,44 @@ export default function EssayTab({
     if (autoSubmit) void grade();
   });
 
+  const [draftSavedAt, setDraftSavedAt] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const draft = parseEssayDraft(localStorage.getItem(DRAFT_KEY));
+    return draft && draft.essayId === (state.essays[0]?.id ?? "") ? draft.savedAt : "";
+  });
+  const [viewAnswerId, setViewAnswerId] = useState<string | null>(null);
+
   const essay = state.essays.find((e) => e.id === essayId) ?? state.essays[0];
+
+  /** 답안 입력 + 임시저장 (탭 이동·새로고침에도 유지) */
+  function applyAnswerText(text: string) {
+    setAnswerText(text);
+    if (!essay) return;
+    if (!text.trim()) {
+      localStorage.removeItem(DRAFT_KEY);
+      setDraftSavedAt("");
+      return;
+    }
+    const savedAt = new Date().toISOString();
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ essayId: essay.id, text, savedAt }));
+      setDraftSavedAt(savedAt);
+    } catch { /* 저장 실패 시에도 작성은 계속 */ }
+  }
+
+  /** 문항 전환 시 그 문항의 임시저장 답안을 복원한다. */
+  function switchEssay(id: string) {
+    setEssayId(id);
+    setViewAnswerId(null);
+    const draft = parseEssayDraft(localStorage.getItem(DRAFT_KEY));
+    if (draft && draft.essayId === id) {
+      setAnswerText(draft.text);
+      setDraftSavedAt(draft.savedAt);
+    } else {
+      setAnswerText("");
+      setDraftSavedAt("");
+    }
+  }
   const myAnswers = essay
     ? state.answers.filter((a) => a.essayId === essay.id)
     : [];
@@ -94,6 +138,9 @@ export default function EssayTab({
             ]
           : s.usage,
       }));
+      localStorage.removeItem(DRAFT_KEY);
+      setDraftSavedAt("");
+      setViewAnswerId(null);
       if (data.note) setNote(data.note);
       if (timed) {
         setNote(
@@ -136,6 +183,8 @@ export default function EssayTab({
       ],
     }));
     setEssayId(id);
+    setAnswerText("");
+    setDraftSavedAt("");
     setShowForm(false);
   }
 
@@ -147,7 +196,7 @@ export default function EssayTab({
         <select
           style={{ maxWidth: 420 }}
           value={essay?.id ?? ""}
-          onChange={(e) => setEssayId(e.target.value)}
+          onChange={(e) => switchEssay(e.target.value)}
         >
           {state.essays.map((e) => (
             <option key={e.id} value={e.id}>
@@ -313,12 +362,14 @@ export default function EssayTab({
             />
             <p className="muted">
               문단은 빈 줄로 구분하세요. 첨삭은 문단 단위로 붙습니다.
+              {draftSavedAt && ` 임시저장됨 ${draftSavedLabel(draftSavedAt)} (탭을 옮기거나 새로고침해도 유지됩니다).`}
               {latest && !latest.grade ? " 아래에 샘플 답안이 있으니 복사해 채점해 보세요." : ""}
             </p>
             <textarea
               rows={12}
+              aria-label="논술 답안"
               value={answerText}
-              onChange={(e) => setAnswerText(e.target.value)}
+              onChange={(e) => applyAnswerText(e.target.value)}
               placeholder="Ⅰ. 서론&#10;..."
             />
             {(() => {
@@ -349,21 +400,42 @@ export default function EssayTab({
               <details>
                 <summary>샘플 답안 보기</summary>
                 <div className="paragraph">{latest.text}</div>
-                <button className="ghost" onClick={() => setAnswerText(latest.text)}>
+                <button className="ghost" onClick={() => applyAnswerText(latest.text)}>
                   샘플 답안을 입력란에 넣기
                 </button>
               </details>
             )}
           </div>
 
-          {latest?.grade && <GradeView text={latest.text} grade={latest.grade} prevText={myAnswers.length > 1 ? myAnswers[myAnswers.length - 2].text : undefined} />}
-          {myAnswers.length > 1 && (
-            <p className="muted">
-              이 문항 답안 기록 {myAnswers.length}건
-              {myAnswers.filter((a) => a.grade).length > 0 &&
-                ` · 점수 추이: ${myAnswers.filter((a) => a.grade).map((a) => a.grade!.total).join(" → ")}`}
-            </p>
-          )}
+          {(() => {
+            const gradedAnswers = myAnswers.filter((a) => a.grade);
+            const viewing =
+              gradedAnswers.find((a) => a.id === viewAnswerId) ??
+              gradedAnswers[gradedAnswers.length - 1];
+            if (!viewing?.grade) return null;
+            const viewIdx = myAnswers.findIndex((a) => a.id === viewing.id);
+            const prev = viewIdx > 0 ? myAnswers[viewIdx - 1] : undefined;
+            return (
+              <>
+                {gradedAnswers.length > 1 && (
+                  <div className="row" role="group" aria-label="답안 기록 선택">
+                    <span className="muted">답안 기록 {myAnswers.length}건 · 점수 추이: {gradedAnswers.map((a) => a.grade!.total).join(" → ")}</span>
+                    {gradedAnswers.map((a, i) => (
+                      <button
+                        key={a.id}
+                        className={a.id === viewing.id ? "primary" : "ghost"}
+                        aria-pressed={a.id === viewing.id}
+                        onClick={() => setViewAnswerId(a.id)}
+                      >
+                        {i + 1}회차 {a.grade!.total}점
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <GradeView text={viewing.text} grade={viewing.grade} prevText={prev?.grade ? prev.text : undefined} />
+              </>
+            );
+          })()}
         </>
       )}
     </section>

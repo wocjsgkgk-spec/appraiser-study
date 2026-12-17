@@ -40,7 +40,13 @@ export function nextInterval(currentDays: number, rating: CardRating): number {
 
 export function reviewCard(card: Card, rating: CardRating, today: string): Card {
   const now = new Date(`${today}T00:00:00`);
-  const base: FsrsCard = card.fsrs
+  const fsrsValid =
+    card.fsrs &&
+    Number.isFinite(card.fsrs.stability) &&
+    Number.isFinite(card.fsrs.difficulty) &&
+    card.fsrs.state >= 0 &&
+    card.fsrs.state <= 3;
+  const base: FsrsCard = fsrsValid && card.fsrs
     ? {
         due: new Date(`${card.dueDate}T00:00:00`),
         stability: card.fsrs.stability,

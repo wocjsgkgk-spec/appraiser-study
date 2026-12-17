@@ -16,10 +16,17 @@ export function summarizeUsage(
   now: Date,
   limits: { dailyCallLimit: number; monthlyTokenLimit: number },
 ): UsageSummary {
-  const todayPrefix = now.toISOString().slice(0, 10);
-  const monthPrefix = now.toISOString().slice(0, 7);
-  const today = usage.filter((u) => u.at.slice(0, 10) === todayPrefix);
-  const month = usage.filter((u) => u.at.slice(0, 7) === monthPrefix);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const todayPrefix = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const monthPrefix = todayPrefix.slice(0, 7);
+  const localKey = (at: string) => {
+    const d = new Date(at);
+    return Number.isNaN(d.getTime())
+      ? at.slice(0, 10)
+      : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  const today = usage.filter((u) => localKey(u.at) === todayPrefix);
+  const month = usage.filter((u) => localKey(u.at).slice(0, 7) === monthPrefix);
   const monthTokens = month.reduce((s, u) => s + u.tokensIn + u.tokensOut, 0);
   return {
     todayCalls: today.length,

@@ -60,14 +60,16 @@ export default function CardsTab({
         <div className="card">
           <span className="badge">{current.kind}</span>{" "}
           <span className="muted">복습 {current.reviews}회 · 간격 {current.intervalDays}일</span>
-          <div
+          <button
+            type="button"
             className="flip-card"
+            style={{ width: "100%", background: "none", border: "none", font: "inherit", color: "inherit" }}
             onClick={() => setFlipped((v) => !v)}
-            role="button"
-            aria-label="카드 뒤집기"
+            aria-pressed={flipped}
+            aria-label={flipped ? "카드 뒷면, 누르면 앞면" : "카드 앞면, 누르면 뒷면"}
           >
             {flipped ? current.back : current.front}
-          </div>
+          </button>
           <p className="muted" style={{ textAlign: "center" }}>
             카드를 누르면 뒤집힙니다 ({flipped ? "뒷면" : "앞면"})
           </p>
@@ -111,6 +113,20 @@ export default function CardsTab({
                 <td>{c.kind}</td>
                 <td>{c.dueDate}</td>
                 <td>{c.intervalDays}일</td>
+                <td>
+                  <button
+                    className="ghost"
+                    aria-label={`카드 삭제: ${c.front.slice(0, 30)}`}
+                    onClick={() => {
+                      if (!window.confirm("이 카드를 삭제할까요?")) return;
+                      update((s) => ({ ...s, cards: s.cards.filter((x) => x.id !== c.id) }));
+                      setFlipped(false);
+                      setIndex(0);
+                    }}
+                  >
+                    삭제
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>

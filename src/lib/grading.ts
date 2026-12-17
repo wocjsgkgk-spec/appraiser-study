@@ -145,12 +145,12 @@ export function normalizeAiGrade(
         i !== null &&
         (i as Record<string, unknown>).rubricId === rubric.id,
     ) as Record<string, unknown> | undefined;
-    const scoreNum = typeof found?.score === "number" ? found.score : 0;
+    const scoreNum = typeof found?.score === "number" && Number.isFinite(found.score) ? found.score : 0;
     return {
       rubricId: rubric.id,
       name: rubric.name,
       axis: rubric.axis,
-      score: Math.max(0, Math.min(rubric.maxScore, scoreNum)),
+      score: Math.round(Math.max(0, Math.min(rubric.maxScore, scoreNum)) * 10) / 10,
       maxScore: rubric.maxScore,
       reason: typeof found?.reason === "string" ? found.reason : "근거 미제시",
       legalBasis:
@@ -164,13 +164,17 @@ export function normalizeAiGrade(
   const kinds = ["good", "missing", "law-error", "structure", "suggestion"];
   const annotations: Annotation[] = rawAnnotations
     .filter((a): a is Record<string, unknown> => typeof a === "object" && a !== null)
+    .slice(0, 50)
     .map((a) => ({
-      paragraphIndex: typeof a.paragraphIndex === "number" ? a.paragraphIndex : -1,
+      paragraphIndex:
+        typeof a.paragraphIndex === "number" && Number.isFinite(a.paragraphIndex)
+          ? Math.max(-1, Math.floor(a.paragraphIndex))
+          : -1,
       kind: (kinds.includes(String(a.kind)) ? a.kind : "structure") as Annotation["kind"],
       axis: (a.axis === "law" ? "law" : "ai") as Annotation["axis"],
-      text: typeof a.text === "string" ? a.text : "",
+      text: typeof a.text === "string" ? a.text.slice(0, 1000) : "",
       suggestion: typeof a.suggestion === "string" ? a.suggestion : undefined,
-      scoreImpact: typeof a.scoreImpact === "number" ? a.scoreImpact : 0,
+      scoreImpact: typeof a.scoreImpact === "number" && Number.isFinite(a.scoreImpact) ? a.scoreImpact : 0,
       needsCheck: a.needsCheck === true,
     }))
     .filter((a) => a.text.length > 0);

@@ -92,6 +92,10 @@ export default function LawTab({
   function toCard(id: string) {
     const st = state.statutes.find((x) => x.id === id);
     if (!st) return;
+    if (state.cards.some((c) => c.front === `${st.lawName} ${st.article}의 내용은?`)) {
+      setMessage("이미 이 조문의 암기 카드가 있습니다.");
+      return;
+    }
     update((s) => ({
       ...s,
       cards: [
@@ -127,7 +131,7 @@ export default function LawTab({
           />
           <button className="primary" onClick={search}>법령 검색</button>
         </div>
-        {message && <div className="banner">{message}</div>}
+        {message && <div className="banner" role="status">{message}</div>}
         {hits.map((h) => (
           <p key={h.lawId || h.lawName}>
             <a href={h.sourceUrl} target="_blank" rel="noreferrer">{h.lawName}</a>{" "}
@@ -161,13 +165,24 @@ export default function LawTab({
             </button>
             <button
               className="ghost"
+              aria-expanded={clozeId === st.id}
               onClick={() => setClozeId(clozeId === st.id ? null : st.id)}
             >
               {clozeId === st.id ? "빈칸 학습 닫기" : "빈칸 학습"}
             </button>
+            <button
+              className="ghost"
+              onClick={() => {
+                if (!window.confirm("이 조문을 삭제할까요? 만든 암기 카드는 남습니다.")) return;
+                update((s) => ({ ...s, statutes: s.statutes.filter((x) => x.id !== st.id) }));
+                if (clozeId === st.id) setClozeId(null);
+              }}
+            >
+              조문 삭제
+            </button>
           </div>
           {clozeId === st.id && (
-            <ClozePanel statute={st} update={update} onMessage={setMessage} />
+            <ClozePanel statute={st} update={update} onMessage={setMessage} existingFronts={state.cards.map((c) => c.front)} />
           )}
         </div>
       ))}
@@ -208,10 +223,12 @@ function ClozePanel({
   statute,
   update,
   onMessage,
+  existingFronts,
 }: {
   statute: Statute;
   update: Updater;
   onMessage: (message: string) => void;
+  existingFronts: string[];
 }) {
   const [blankCount, setBlankCount] = useState(5);
   const [seed, setSeed] = useState(1);
@@ -257,6 +274,10 @@ function ClozePanel({
 
   function toCard() {
     const card = clozeToCard(statute.lawName, statute.article, exercise);
+    if (existingFronts.includes(card.front)) {
+      onMessage("이미 같은 빈칸 조문 카드가 있습니다. 다른 빈칸으로 생성하면 새 카드를 만들 수 있습니다.");
+      return;
+    }
     update((s) => ({
       ...s,
       cards: [

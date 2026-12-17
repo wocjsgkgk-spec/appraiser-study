@@ -7,7 +7,12 @@ import { ANNOTATION_LABEL, AXIS_LABEL } from "./shared";
 
 export default function GradeView({ text, grade, prevText }: { text: string; grade: GradeResult; prevText?: string }) {
   const paragraphs = splitParagraphs(text);
-  const whole = grade.annotations.filter((a) => a.paragraphIndex < 0);
+  // 문단 번호가 범위를 벗어난 첨삭(AI 응답 오류)도 버리지 않고 전체 첨삭으로 보여준다.
+  const whole = grade.annotations.filter(
+    (a) => a.paragraphIndex < 0 || a.paragraphIndex >= paragraphs.length,
+  );
+  const revision = prevText && prevText !== text ? revisionStats(prevText, text) : null;
+  const revisionList = revision && prevText ? revisionParts(prevText, text) : [];
   return (
     <div className="card">
       <h3>
@@ -52,11 +57,11 @@ export default function GradeView({ text, grade, prevText }: { text: string; gra
         </div>
       ))}
 
-      {prevText && prevText !== text && (
+      {revision && prevText && (
         <>
-          <h3>이전 답안과 비교 (추가 {revisionStats(prevText, text).addedChars}자 · 삭제 {revisionStats(prevText, text).removedChars}자)</h3>
+          <h3>이전 답안과 비교 (추가 {revision.addedChars}자 · 삭제 {revision.removedChars}자)</h3>
           <div className="paragraph" aria-label="이전 답안 대비 변경">
-            {revisionParts(prevText, text).map((part, i) =>
+            {revisionList.map((part, i) =>
               part.kind === "same" ? (
                 <span key={i}>{part.text}</span>
               ) : part.kind === "added" ? (

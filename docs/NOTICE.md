@@ -17,3 +17,8 @@
 - 라이선스: MIT
 - 용도: 법령·용어 초성 검색(getChoseong). npm 버전 고정 의존성.
 - 검사: 2026-12-17 조회, TypeScript, 형태소 분석기는 아니며 초성·자모 범위만 사용.
+
+## 검토 후 보류: jakearchibald/idb-keyval
+- 저장소: https://github.com/jakearchibald/idb-keyval (별 3,261, 2026-12-16 갱신 확인)
+- 용도 후보: localStorage를 IndexedDB로 옮겨 저장 용량·손실 위험 축소.
+- 보류 이유: 저장 계층 전체를 비동기로 바꾸는 작업이라 이번 배치에서 하면 데이터 이전 위험이 크다. 임시저장·백업 안전장치를 먼저 넣고, 기기 간 동기화(Supabase) 단계에서 함께 판단한다. 코드 복사 없음.

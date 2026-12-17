@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { todayKey } from "@/lib/cards";
 import {
   CALC_KIND_LABEL,
@@ -38,6 +38,8 @@ export default function CalcTab({
   const [inputs, setInputs] = useState<string[]>([]);
   const [grade, setGrade] = useState<CalcGrade | null>(null);
   const [message, setMessage] = useState("");
+  const recordedRef = useRef("");
+  const cardMadeRef = useRef("");
 
   const summary = useMemo(() => {
     const attempts = state.calcAttempts ?? [];
@@ -60,6 +62,10 @@ export default function CalcTab({
   function check() {
     const result = gradeCalc(problem, inputs);
     setGrade(result);
+    // 같은 문제·같은 답으로 다시 눌러도 기록이 중복되지 않게 한다.
+    const signature = `${problem.id}|${inputs.join("|")}`;
+    if (recordedRef.current === signature) return;
+    recordedRef.current = signature;
     update((s) => ({
       ...s,
       calcAttempts: [
@@ -78,6 +84,11 @@ export default function CalcTab({
 
   function wrongStepsToCard() {
     if (!grade || grade.firstWrong < 0) return;
+    if (cardMadeRef.current === problem.id) {
+      setMessage("이미 이 문제의 틀린 단계 카드를 만들었습니다.");
+      return;
+    }
+    cardMadeRef.current = problem.id;
     const wrong = problem.steps.filter((_, i) => !grade.results[i]);
     update((s) => ({
       ...s,
@@ -213,7 +224,7 @@ export default function CalcTab({
         })}
 
         {grade && (
-          <div className="banner">
+          <div className="banner" role="status">
             {grade.correct} / {grade.total}단계 정답
             {grade.firstWrong >= 0
               ? ` — ${grade.firstWrong + 1}단계(${problem.steps[grade.firstWrong].label})부터 다시 확인하세요. 앞 단계가 틀리면 뒤 단계도 연쇄로 틀릴 수 있습니다.`

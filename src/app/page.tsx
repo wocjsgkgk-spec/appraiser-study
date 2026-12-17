@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BackupTab from "@/components/BackupTab";
 import CalcTab from "@/components/CalcTab";
 import CardsTab from "@/components/CardsTab";
@@ -9,7 +9,7 @@ import LawTab from "@/components/LawTab";
 import QuizTab from "@/components/QuizTab";
 import StatsTab from "@/components/StatsTab";
 import { dueCards, todayKey } from "@/lib/cards";
-import { buildTodayQueue } from "@/lib/queue";
+import { buildTodayQueue, daysUntil, ddayLabel } from "@/lib/queue";
 import { activeWrongQuestions, subjectStats } from "@/lib/quiz";
 import { seedState } from "@/lib/seed";
 import { searchAll } from "@/lib/search";
@@ -41,6 +41,9 @@ export default function Home() {
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [storageError, setStorageError] = useState("");
+  const [recovered, setRecovered] = useState(false);
+  const stateRef = useRef<AppState | null>(null);
 
   useEffect(() => {
     fetch("/api/auth")
@@ -54,27 +57,45 @@ export default function Home() {
         }),
       );
     const raf = requestAnimationFrame(() => {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        const seed = seedState(todayKey());
+        stateRef.current = seed;
+        setState(seed);
+        return;
+      }
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        setState(raw ? parseImportedState(raw) : seedState(todayKey()));
+        const parsed = parseImportedState(raw);
+        stateRef.current = parsed;
+        setState(parsed);
       } catch {
-        setState(seedState(todayKey()));
+        // 손상된 원본을 지우지 않고 따로 보관한 뒤 샘플로 시작한다.
+        try {
+          localStorage.setItem(`${STORAGE_KEY}-corrupt-backup`, raw);
+        } catch { /* 보관 실패 시에도 화면은 연다 */ }
+        setRecovered(true);
+        const seed = seedState(todayKey());
+        stateRef.current = seed;
+        setState(seed);
       }
     });
     return () => cancelAnimationFrame(raf);
   }, []);
 
   const update = useCallback((fn: (s: AppState) => AppState) => {
-    setState((prev) => {
-      if (!prev) return prev;
-      const next = fn(prev);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // 저장 공간 부족 등은 무시하고 화면 상태는 유지
-      }
-      return next;
-    });
+    const prev = stateRef.current;
+    if (!prev) return;
+    const next = fn(prev);
+    stateRef.current = next;
+    setState(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      setStorageError("");
+    } catch {
+      setStorageError(
+        "브라우저 저장에 실패했습니다(공간 부족 등). 백업·사용량 탭에서 지금 JSON을 내보내 보관하세요.",
+      );
+    }
   }, []);
 
   const today = todayKey();
@@ -87,16 +108,20 @@ export default function Home() {
   }, [state, today]);
 
   async function login() {
-    const res = await fetch("/api/auth", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
-    });
-    if (res.ok) {
-      setAuth((a) => (a ? { ...a, authed: true } : a));
-      setAuthError("");
-    } else {
-      setAuthError("비밀번호가 다릅니다.");
+    try {
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      if (res.ok) {
+        setAuth((a) => (a ? { ...a, authed: true } : a));
+        setAuthError("");
+      } else {
+        setAuthError("비밀번호가 다릅니다.");
+      }
+    } catch {
+      setAuthError("서버에 연결하지 못했습니다. 잠시 후 다시 시도하세요.");
     }
   }
 
@@ -114,14 +139,16 @@ export default function Home() {
       <main>
         <h1>감정평가사 학습 프로그램</h1>
         <div className="card" style={{ maxWidth: 380 }}>
-          <label>비밀번호</label>
+          <label htmlFor="app-password">비밀번호</label>
           <input
+            id="app-password"
             type="password"
+            autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void login()}
           />
-          {authError && <div className="banner">{authError}</div>}
+          {authError && <div className="banner" role="alert">{authError}</div>}
           <p>
             <button className="primary" onClick={() => void login()}>
               들어가기
@@ -132,6 +159,7 @@ export default function Home() {
     );
   }
 
+  const searchHits = searchQuery.trim() ? searchAll(state, searchQuery) : [];
   const stats = subjectStats(state.attempts);
   const riskSubjects = stats.filter((s) => s.failRisk);
 
@@ -141,6 +169,13 @@ export default function Home() {
       <p className="muted">
         1차 퀴즈와 2차 첨삭 채점을 같은 비중으로 병행하는 개인 전용 학습 도구
       </p>
+      {storageError && <div className="banner" role="alert">{storageError}</div>}
+      {recovered && (
+        <div className="banner" role="alert">
+          저장된 데이터를 읽지 못해 샘플 데이터로 시작했습니다. 원본은 브라우저에
+          따로 보관했으니, 백업 JSON이 있으면 백업·사용량 탭에서 가져오세요.
+        </div>
+      )}
       {!auth.gateEnabled && (
         <div className="banner">
           로컬 개발 모드: 환경변수 APP_PASSWORD가 없어 비밀번호 게이트가 꺼져
@@ -152,6 +187,7 @@ export default function Home() {
           <button
             key={t.id}
             className={tab === t.id ? "active" : ""}
+            aria-pressed={tab === t.id}
             onClick={() => setTab(t.id)}
           >
             {t.label}
@@ -168,10 +204,43 @@ export default function Home() {
               {" "}— 오늘 큐에서 이 과목을 우선하세요.
             </div>
           )}
+          <div className="card">
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <strong>시험일 D-day</strong>
+              <span className="muted">응시 연도 공고(Q-Net)로 날짜를 확인해 넣으세요.</span>
+            </div>
+            <div className="row">
+              <label style={{ margin: 0 }}>
+                1차 {ddayLabel(daysUntil(state.examDates?.first, today))}{" "}
+                <input
+                  type="date"
+                  style={{ width: "auto" }}
+                  value={state.examDates?.first ?? ""}
+                  aria-label="1차 시험일"
+                  onChange={(e) =>
+                    update((s) => ({ ...s, examDates: { ...s.examDates, first: e.target.value || undefined } }))
+                  }
+                />
+              </label>
+              <label style={{ margin: 0 }}>
+                2차 {ddayLabel(daysUntil(state.examDates?.second, today))}{" "}
+                <input
+                  type="date"
+                  style={{ width: "auto" }}
+                  value={state.examDates?.second ?? ""}
+                  aria-label="2차 시험일"
+                  onChange={(e) =>
+                    update((s) => ({ ...s, examDates: { ...s.examDates, second: e.target.value || undefined } }))
+                  }
+                />
+              </label>
+            </div>
+          </div>
           {queue.map((task) => (
             <div key={task.id} className="card queue-item">
               <input
                 type="checkbox"
+                aria-label={`${task.title} 완료`}
                 checked={task.done}
                 onChange={(e) =>
                   update((s) => {
@@ -203,10 +272,10 @@ export default function Home() {
               aria-label="통합 검색"
               style={{ width: "100%" }}
             />
-            {searchQuery.trim() && searchAll(state, searchQuery).length === 0 && (
+            {searchQuery.trim() && searchHits.length === 0 && (
               <p className="muted">검색 결과가 없습니다.</p>
             )}
-            {searchAll(state, searchQuery).map((hit, i) => (
+            {searchHits.map((hit, i) => (
               <div key={i} className="row" style={{ justifyContent: "space-between", marginTop: 8 }}>
                 <span><span className="badge">{hit.kind}</span> {hit.title} <span className="muted">{hit.detail}</span></span>
                 <button className="ghost" onClick={() => setTab(hit.tab)}>이동</button>

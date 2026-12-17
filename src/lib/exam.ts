@@ -34,7 +34,7 @@ export function last7DaysActivity(state: AppState, today: string): { date: strin
   for (let i = 6; i >= 0; i--) {
     const d = new Date(`${today}T00:00:00`); d.setDate(d.getDate() - i);
     const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-    const mine = state.attempts.filter((a: Attempt) => a.at.slice(0,10) === key);
+    const mine = state.attempts.filter((a: Attempt) => localDateKey(a.at) === key);
     days.push({ date: key, attempts: mine.length, correct: mine.filter((a)=>a.correct).length });
   }
   return days;
@@ -47,6 +47,14 @@ export function wrongReasonStats(notes: WrongNote[]): { reason: string; count: n
   })).filter((x) => x.count > 0);
 }
 
+/** ISO 시각을 현지 날짜(yyyy-mm-dd)로. UTC slice를 쓰면 새벽 활동이 전날로 밀린다. */
+export function localDateKey(at: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(at)) return at;
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return at.slice(0, 10);
+  return dateKey(d);
+}
+
 function dateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
@@ -56,7 +64,7 @@ export function dailyActivityCounts(state: AppState): Map<string, number> {
   const counts = new Map<string, number>();
   const add = (at: string | undefined, n = 1) => {
     if (!at) return;
-    const key = at.slice(0, 10);
+    const key = localDateKey(at);
     counts.set(key, (counts.get(key) ?? 0) + n);
   };
   state.attempts.forEach((a) => add(a.at));
@@ -93,4 +101,13 @@ export function activityHeatmap(state: AppState, today: string, weeks = 12): { d
     cells.push({ date: key, count, level });
   }
   return cells;
+}
+
+/** 채점된 논술 답안의 평균 득점률(%). 배점 0인 기록은 제외한다. */
+export function essayAverageRate(answers: { grade?: { total: number; maxTotal: number } }[]): number | null {
+  const graded = answers.filter((a) => a.grade && a.grade.maxTotal > 0 && Number.isFinite(a.grade.total));
+  if (graded.length === 0) return null;
+  return Math.round(
+    graded.reduce((sum, a) => sum + (a.grade!.total / a.grade!.maxTotal) * 100, 0) / graded.length,
+  );
 }

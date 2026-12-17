@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { exportState, parseImportedState } from "@/lib/store";
+import { cardsToTsv, exportState, parseImportedState } from "@/lib/store";
+
+const SNAPSHOT_KEY = "appraiser-study-pre-import-snapshot-v1";
 import { summarizeUsage } from "@/lib/usage";
 import type { AppState } from "@/lib/types";
 import type { Updater } from "./shared";
@@ -16,6 +18,9 @@ export default function BackupTab({
   limits: { dailyCallLimit: number; monthlyTokenLimit: number };
 }) {
   const [message, setMessage] = useState("");
+  const [hasSnapshot, setHasSnapshot] = useState(
+    () => typeof window !== "undefined" && !!localStorage.getItem(SNAPSHOT_KEY),
+  );
   const fileRef = useRef<HTMLInputElement>(null);
   const usage = summarizeUsage(state.usage, new Date(), limits);
 
@@ -34,11 +39,51 @@ export default function BackupTab({
     try {
       const text = await file.text();
       const imported = parseImportedState(text);
+      const summary = `문제 ${imported.questions.length}개 · 답안 ${imported.answers.length}건 · 카드 ${imported.cards.length}장 · 조문 ${imported.statutes.length}개`;
+      if (
+        !window.confirm(
+          `가져올 백업: ${summary}\n기존 데이터는 이 백업으로 교체됩니다. 교체 전 상태는 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
+        )
+      ) {
+        setMessage("가져오기를 취소했습니다.");
+        return;
+      }
+      try {
+        localStorage.setItem(SNAPSHOT_KEY, exportState(state));
+      } catch { /* 보관 실패 시에도 가져오기는 진행 */ }
       update(() => imported);
-      setMessage("백업을 가져왔습니다. 기존 데이터는 가져온 데이터로 교체됐습니다.");
+      setHasSnapshot(true);
+      setMessage("백업을 가져왔습니다. 기존 데이터는 가져온 데이터로 교체됐고, 교체 전 상태로 되돌릴 수 있습니다.");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "가져오기에 실패했습니다.");
     }
+  }
+
+  function restoreSnapshot() {
+    const raw = localStorage.getItem(SNAPSHOT_KEY);
+    if (!raw) return;
+    if (!window.confirm("가져오기 전 상태로 되돌릴까요? 지금 데이터는 교체됩니다.")) return;
+    try {
+      const snapshot = parseImportedState(raw);
+      try {
+        localStorage.setItem(SNAPSHOT_KEY, exportState(state));
+      } catch { /* 무시 */ }
+      update(() => snapshot);
+      setMessage("가져오기 전 상태로 되돌렸습니다. 다시 누르면 방금 상태로 돌아갑니다.");
+    } catch {
+      setMessage("보관된 이전 상태를 읽지 못했습니다.");
+    }
+  }
+
+  function downloadTsv() {
+    const blob = new Blob([cardsToTsv(state.cards)], { type: "text/tab-separated-values" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `appraiser-study-cards-${new Date().toISOString().slice(0, 10)}.tsv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setMessage("암기 카드를 TSV로 내려받았습니다. Anki 등에서 앞면/뒷면/종류 열로 가져올 수 있습니다.");
   }
 
   return (
@@ -105,6 +150,14 @@ export default function BackupTab({
           <button className="ghost" onClick={() => fileRef.current?.click()}>
             JSON 가져오기 (기존 데이터 교체)
           </button>
+          {hasSnapshot && (
+            <button className="ghost" onClick={restoreSnapshot}>
+              가져오기 전 상태로 되돌리기
+            </button>
+          )}
+          <button className="ghost" onClick={downloadTsv} disabled={state.cards.length === 0}>
+            암기 카드 TSV 내보내기 (Anki용)
+          </button>
           <input
             ref={fileRef}
             type="file"
@@ -117,7 +170,7 @@ export default function BackupTab({
             }}
           />
         </div>
-        {message && <div className="banner">{message}</div>}
+        {message && <div className="banner" role="status">{message}</div>}
       </div>
 
       <div className="card">

@@ -72,3 +72,18 @@ export function buildTodayQueue(
   });
   return tasks;
 }
+
+/** 시험일까지 남은 일수. 오늘=0, 지났으면 음수, 날짜가 잘못되면 null. */
+export function daysUntil(dateKey: string | undefined, today: string): number | null {
+  if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return null;
+  const target = new Date(`${dateKey}T00:00:00`);
+  const base = new Date(`${today}T00:00:00`);
+  if (Number.isNaN(target.getTime()) || Number.isNaN(base.getTime())) return null;
+  return Math.round((target.getTime() - base.getTime()) / 86_400_000);
+}
+
+export function ddayLabel(days: number | null): string {
+  if (days === null) return "시험일 미설정";
+  if (days === 0) return "D-Day";
+  return days > 0 ? `D-${days}` : `D+${-days}`;
+}

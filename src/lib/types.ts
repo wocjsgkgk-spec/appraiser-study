@@ -23,6 +23,8 @@ export interface Question {
   explanation: string;
   source: "sample" | "user";
   createdAt: string;
+  /** 다시 볼 문제 표시 */
+  bookmarked?: boolean;
 }
 
 export interface Attempt {
@@ -174,6 +176,8 @@ export interface AppState {
   calcAttempts?: CalcAttemptRecord[];
   /** 법규 빈칸 학습 기록 */
   clozeAttempts?: ClozeAttemptRecord[];
+  /** 시험일 (yyyy-mm-dd). D-day 표시용, 미설정 가능 */
+  examDates?: { first?: string; second?: string };
 }
 
 export interface MockExamRecord {

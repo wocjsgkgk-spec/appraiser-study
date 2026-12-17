@@ -9,7 +9,7 @@ import {
 import { SUBJECTS_1, WRONG_REASONS, type AppState, type Question, type Subject1, type WrongReason } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 
-type Mode = "all" | "wrong" | Subject1;
+type Mode = "all" | "wrong" | "bookmark" | Subject1;
 
 export default function QuizTab({
   state,
@@ -21,6 +21,7 @@ export default function QuizTab({
   const [mode, setMode] = useState<Mode>("all");
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
+  const [pickedQuestionId, setPickedQuestionId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({
     subject: "민법" as Subject1,
@@ -34,18 +35,24 @@ export default function QuizTab({
     () => activeWrongQuestions(state.questions, state.wrongNotes),
     [state.questions, state.wrongNotes],
   );
+  const bookmarkQs = state.questions.filter((q) => q.bookmarked);
   const pool: Question[] =
     mode === "all"
       ? state.questions
       : mode === "wrong"
         ? wrongQs
-        : state.questions.filter((q) => q.subject === mode);
+        : mode === "bookmark"
+          ? bookmarkQs
+          : state.questions.filter((q) => q.subject === mode);
   const current = pool[Math.min(index, Math.max(0, pool.length - 1))];
+  // 오답 졸업 등으로 현재 문제가 바뀌면 이전 선택 표시가 새 문제에 남지 않게 한다.
+  const pickedForCurrent = picked !== null && pickedQuestionId === current?.id ? picked : null;
   const stats = subjectStats(state.attempts);
 
   function pick(choice: number) {
-    if (!current || picked !== null) return;
+    if (!current || pickedForCurrent !== null) return;
     setPicked(choice);
+    setPickedQuestionId(current.id);
     const correct = choice === current.answerIndex;
     const at = new Date().toISOString();
     update((s) => ({
@@ -60,6 +67,7 @@ export default function QuizTab({
 
   function next() {
     setPicked(null);
+    setPickedQuestionId(null);
     setIndex((i) => (pool.length === 0 ? 0 : (i + 1) % pool.length));
   }
 
@@ -89,11 +97,14 @@ export default function QuizTab({
     <section>
       <h2>1차 객관식</h2>
       <div className="row">
-        <button className="ghost" onClick={() => { setMode("all"); setIndex(0); setPicked(null); }}>
+        <button className="ghost" aria-pressed={mode === "all"} onClick={() => { setMode("all"); setIndex(0); setPicked(null); }}>
           전체 ({state.questions.length})
         </button>
-        <button className="ghost" onClick={() => { setMode("wrong"); setIndex(0); setPicked(null); }}>
+        <button className="ghost" aria-pressed={mode === "wrong"} onClick={() => { setMode("wrong"); setIndex(0); setPicked(null); }}>
           오답만 다시 풀기 ({wrongQs.length})
+        </button>
+        <button className="ghost" aria-pressed={mode === "bookmark"} onClick={() => { setMode("bookmark"); setIndex(0); setPicked(null); }}>
+          다시 볼 문제 ({bookmarkQs.length})
         </button>
         {SUBJECTS_1.map((s) => (
           <button key={s} className="ghost" onClick={() => { setMode(s); setIndex(0); setPicked(null); }}>
@@ -153,6 +164,36 @@ export default function QuizTab({
             <span className="badge">{current.subject}</span>
             {current.source === "sample" && <span className="badge">연습용 샘플(직접 작성)</span>}
             <span className="muted">{Math.min(index + 1, pool.length)} / {pool.length}</span>
+            <button
+              className="ghost"
+              aria-pressed={!!current.bookmarked}
+              onClick={() =>
+                update((s) => ({
+                  ...s,
+                  questions: s.questions.map((q) =>
+                    q.id === current.id ? { ...q, bookmarked: !q.bookmarked } : q,
+                  ),
+                }))
+              }
+            >
+              {current.bookmarked ? "다시 볼 문제 해제" : "다시 볼 문제로 표시"}
+            </button>
+            <button
+              className="ghost"
+              onClick={() => {
+                if (!window.confirm("이 문제를 삭제할까요? 풀이 기록은 성적에 남습니다.")) return;
+                update((s) => ({
+                  ...s,
+                  questions: s.questions.filter((q) => q.id !== current.id),
+                  wrongNotes: s.wrongNotes.filter((n) => n.questionId !== current.id),
+                }));
+                setPicked(null);
+                setPickedQuestionId(null);
+                setIndex(0);
+              }}
+            >
+              문제 삭제
+            </button>
           </div>
           <p style={{ fontSize: 16 }}>{current.stem}</p>
           {current.choices.map((c, i) => (
@@ -160,9 +201,9 @@ export default function QuizTab({
               key={i}
               className={
                 "choice" +
-                (picked !== null && i === current.answerIndex
+                (pickedForCurrent !== null && i === current.answerIndex
                   ? " correct"
-                  : picked === i
+                  : pickedForCurrent === i
                     ? " wrong"
                     : "")
               }
@@ -171,17 +212,17 @@ export default function QuizTab({
               {i + 1}. {c}
             </button>
           ))}
-          {picked !== null && (
+          {pickedForCurrent !== null && (
             <div>
               <p>
-                {picked === current.answerIndex ? (
+                {pickedForCurrent === current.answerIndex ? (
                   <span className="badge good">정답</span>
                 ) : (
                   <span className="badge danger">오답 — 오답 노트에 자동 수집됨</span>
                 )}
               </p>
               {current.explanation && <p className="muted">해설: {current.explanation}</p>}
-              {picked !== current.answerIndex && (
+              {pickedForCurrent !== current.answerIndex && (
                 <div className="row" style={{ marginBottom: 8 }}>
                   <span className="muted">틀린 이유:</span>
                   {WRONG_REASONS.map((r) => (
@@ -200,7 +241,9 @@ export default function QuizTab({
         <div className="card">
           {mode === "wrong"
             ? "졸업하지 않은 오답이 없습니다. 문제를 풀어 틀리면 여기에 모입니다."
-            : "등록된 문제가 없습니다. 기출 등록으로 추가하세요."}
+            : mode === "bookmark"
+              ? "다시 볼 문제로 표시한 문제가 없습니다. 문제 화면에서 표시할 수 있습니다."
+              : "등록된 문제가 없습니다. 기출 등록으로 추가하세요."}
         </div>
       )}
 

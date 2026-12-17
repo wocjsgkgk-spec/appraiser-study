@@ -116,3 +116,24 @@ th, td { border-bottom: 1px solid var(--line); padding: 7px 8px; text-align: lef
   main { padding: 12px; }
   h1 { font-size: 19px; }
 }
+
+/* 접근성·모바일 보강 (배치 4) */
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button { min-height: 40px; }
+nav.tabs button { min-height: 40px; }
+.choice { min-height: 44px; overflow-wrap: anywhere; }
+.card, .paragraph, .annotation { overflow-wrap: anywhere; }
+table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+thead, tbody { display: table; width: 100%; }
+td, th { overflow-wrap: anywhere; }
+input[type="checkbox"], input[type="radio"] { width: auto; min-height: 0; }
+@media (max-width: 640px) {
+  /* iOS에서 입력란 포커스 시 자동 확대 방지 */
+  input, select, textarea { font-size: 16px; }
+  .row > select, .row > input { max-width: 100% !important; }
+  .queue-item { flex-wrap: wrap; }
+  .flip-card { font-size: 16px; padding: 16px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ruleBasedGrade } from "@/lib/grading";
 import {
   answerVolume,
@@ -13,6 +13,9 @@ import GradeView from "./GradeView";
 import TimerBar from "./TimerBar";
 import { gradeEssayViaApi, uid, type Updater } from "./shared";
 import { useTimer } from "./useTimer";
+import { draftSavedLabel, parseMockDraft, type MockDraft } from "@/lib/draft";
+
+const MOCK_DRAFT_KEY = "appraiser-study-mock-draft-v1";
 
 interface MockResult {
   essay: EssayQuestion;
@@ -41,9 +44,50 @@ export default function EssayMock({
   const [error, setError] = useState("");
   const submitting = useRef(false);
 
+  const [savedDraft, setSavedDraft] = useState<MockDraft | null>(() =>
+    typeof window === "undefined" ? null : parseMockDraft(localStorage.getItem(MOCK_DRAFT_KEY)),
+  );
+
   const timer = useTimer(limitMinutes * 60, () => {
     if (autoSubmit) void submit();
   });
+
+  // 작성 중인 모의고사 답안을 임시저장한다.
+  useEffect(() => {
+    if (!picked) return;
+    if (!Object.values(answers).some((v) => v.trim())) return;
+    try {
+      localStorage.setItem(
+        MOCK_DRAFT_KEY,
+        JSON.stringify({
+          essayIds: picked.map((e) => e.id),
+          answers,
+          limitMinutes,
+          savedAt: new Date().toISOString(),
+        }),
+      );
+    } catch { /* 저장 실패 시에도 작성은 계속 */ }
+  }, [picked, answers, limitMinutes]);
+
+  function resumeDraft() {
+    if (!savedDraft) return;
+    const questions = savedDraft.essayIds
+      .map((id) => state.essays.find((e) => e.id === id))
+      .filter((e): e is EssayQuestion => !!e);
+    if (questions.length === 0) {
+      localStorage.removeItem(MOCK_DRAFT_KEY);
+      setSavedDraft(null);
+      return;
+    }
+    setLimitMinutes(savedDraft.limitMinutes);
+    setPicked(questions);
+    setAnswers(savedDraft.answers);
+    setCurrent(0);
+    setResults(null);
+    setError("임시저장된 답안을 불러왔습니다. 타이머는 처음부터 다시 시작합니다.");
+    timer.reset();
+    timer.start();
+  }
 
   function start() {
     const questions = pickEssayMock(state.essays, Date.now() % 100000);
@@ -53,6 +97,8 @@ export default function EssayMock({
     setCurrent(0);
     setResults(null);
     setError("");
+    localStorage.removeItem(MOCK_DRAFT_KEY);
+    setSavedDraft(null);
     timer.reset();
     timer.start();
   }
@@ -82,7 +128,7 @@ export default function EssayMock({
         ...s,
         answers: [
           ...s.answers,
-          ...graded.map((g) => ({
+          ...graded.filter((g) => g.text).map((g) => ({
             id: uid(),
             essayId: g.essay.id,
             text: g.text,
@@ -105,11 +151,13 @@ export default function EssayMock({
             essayIds: picked.map((e) => e.id),
             seconds,
             limitSeconds: limitMinutes * 60,
-            totalScore: graded.reduce((sum, g) => sum + g.grade.total, 0),
+            totalScore: Math.round(graded.reduce((sum, g) => sum + g.grade.total, 0) * 10) / 10,
             maxScore: graded.reduce((sum, g) => sum + g.grade.maxTotal, 0),
           },
         ],
       }));
+      localStorage.removeItem(MOCK_DRAFT_KEY);
+      setSavedDraft(null);
       setResults(graded);
       setPicked(null);
     } catch (e) {
@@ -138,6 +186,23 @@ export default function EssayMock({
   return (
     <div className="card">
       <h3>2차 모의고사 (과목별 1문항 · 시간 제한 · 제출 후 첨삭 채점)</h3>
+      {!picked && !results && savedDraft && (
+        <div className="banner" role="status">
+          제출하지 않은 모의고사 답안이 임시저장돼 있습니다
+          {savedDraft.savedAt && ` (${draftSavedLabel(savedDraft.savedAt)} 저장)`}.{" "}
+          <button className="primary" onClick={resumeDraft}>이어서 쓰기</button>{" "}
+          <button
+            className="ghost"
+            onClick={() => {
+              if (!window.confirm("임시저장된 모의고사 답안을 버릴까요?")) return;
+              localStorage.removeItem(MOCK_DRAFT_KEY);
+              setSavedDraft(null);
+            }}
+          >
+            버리기
+          </button>
+        </div>
+      )}
       {!picked && !results && (
         <>
           <p className="muted">
@@ -257,8 +322,14 @@ export default function EssayMock({
             <button
               className="ghost"
               onClick={() => {
+                if (
+                  Object.values(answers).some((v) => v.trim()) &&
+                  !window.confirm("모의고사를 중단할까요? 답안은 임시저장돼 이어서 쓸 수 있습니다.")
+                )
+                  return;
                 timer.pause();
                 setPicked(null);
+                setSavedDraft(parseMockDraft(localStorage.getItem(MOCK_DRAFT_KEY)));
               }}
               disabled={grading}
             >
@@ -273,7 +344,7 @@ export default function EssayMock({
           <p>
             <strong>
               모의고사 결과{" "}
-              {results.reduce((sum, r) => sum + r.grade.total, 0)} /{" "}
+              {Math.round(results.reduce((sum, r) => sum + r.grade.total, 0) * 10) / 10} /{" "}
               {results.reduce((sum, r) => sum + r.grade.maxTotal, 0)}점
             </strong>{" "}
             <span className="muted">

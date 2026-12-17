@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { todayKey } from "@/lib/cards";
 import { CALC_KIND_LABEL, type CalcKind } from "@/lib/calc";
 import { formatClock } from "@/lib/training";
-import { activityHeatmap, last7DaysActivity, pickMockQuestions, scoreMock, studyStreak, wrongReasonStats } from "@/lib/exam";
+import { activityHeatmap, essayAverageRate, last7DaysActivity, pickMockQuestions, scoreMock, studyStreak, wrongReasonStats } from "@/lib/exam";
 import { applyAttemptToWrongNotes, subjectStats } from "@/lib/quiz";
 import type { AppState, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
@@ -22,16 +22,11 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [seconds, setSeconds] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startedAt = useRef(0);
 
   useEffect(() => () => { if (timer.current) clearInterval(timer.current); }, []);
 
-  const essayAvg = useMemo(() => {
-    const graded = state.answers.filter((a) => a.grade);
-    if (graded.length === 0) return null;
-    return Math.round(
-      graded.reduce((sum, a) => sum + (a.grade!.total / a.grade!.maxTotal) * 100, 0) / graded.length,
-    );
-  }, [state.answers]);
+  const essayAvg = useMemo(() => essayAverageRate(state.answers), [state.answers]);
 
   const essayMocks = state.essayMocks ?? [];
   const calcAttempts = state.calcAttempts ?? [];
@@ -59,15 +54,21 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
     setExam(picked);
     setAnswers({});
     setSeconds(0);
+    startedAt.current = Date.now();
     if (timer.current) clearInterval(timer.current);
-    timer.current = setInterval(() => setSeconds((s) => s + 1), 1000);
+    // 숨긴 탭에서 interval이 늦어져도 실제 경과 시간을 쓴다.
+    timer.current = setInterval(
+      () => setSeconds(Math.floor((Date.now() - startedAt.current) / 1000)),
+      500,
+    );
   }
 
   function submitExam() {
     if (!exam) return;
     if (timer.current) clearInterval(timer.current);
     const at = new Date().toISOString();
-    const record = scoreMock(exam, answers, seconds, at, uid());
+    const elapsed = Math.max(seconds, Math.floor((Date.now() - startedAt.current) / 1000));
+    const record = scoreMock(exam, answers, elapsed, at, uid());
     update((s) => {
       let notes = s.wrongNotes;
       const attempts = exam.map((q) => {
@@ -113,7 +114,14 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
             <div key={c.date} title={`${c.date} · 활동 ${c.count}건`} style={{ aspectRatio: "1", borderRadius: 2, background: heatColors[c.level] }} />
           ))}
         </div>
-        <p className="muted">1차 풀이, 논술 답안, 계산·빈칸 연습, 오늘 큐 완료를 합산합니다. 칸이 진할수록 활동이 많습니다.</p>
+        <p className="muted">1차 풀이, 논술 답안, 계산·빈칸 연습, 오늘 큐 완료를 합산합니다. 칸이 진할수록 활동이 많습니다. 오늘 활동 {heatmap[heatmap.length - 1]?.count ?? 0}건.</p>
+        <div className="row" aria-hidden="true">
+          <span className="muted">적음</span>
+          {heatColors.map((c, i) => (
+            <span key={i} style={{ width: 12, height: 12, borderRadius: 2, background: c, display: "inline-block" }} />
+          ))}
+          <span className="muted">많음</span>
+        </div>
       </div>
 
       <div className="card">
@@ -196,6 +204,7 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
                   <label key={ci} style={{ display: "block" }}>
                     <input
                       type="radio"
+                      style={{ width: "auto" }}
                       name={q.id}
                       checked={answers[q.id] === ci}
                       onChange={() => setAnswers((a) => ({ ...a, [q.id]: ci }))}
@@ -205,7 +214,11 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
               </div>
             ))}
             <button className="primary" onClick={submitExam}>제출하고 채점</button>{" "}
-            <button className="ghost" onClick={() => { if (timer.current) clearInterval(timer.current); setExam(null); }}>취소</button>
+            <button className="ghost" onClick={() => {
+              if (Object.keys(answers).length > 0 && !window.confirm("모의고사를 취소할까요? 답한 내용은 기록되지 않습니다.")) return;
+              if (timer.current) clearInterval(timer.current);
+              setExam(null);
+            }}>취소</button>
           </>
         )}
       </div>

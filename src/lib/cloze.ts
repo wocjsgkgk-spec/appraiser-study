@@ -52,14 +52,16 @@ interface Candidate {
   word: string;
   start: number;
   score: number;
+  /** 본문에서 차지하는 길이 (숫자 표기는 공백 포함 길이가 답과 다를 수 있다) */
+  span: number;
 }
 
 function candidates(body: string): Candidate[] {
   const found = new Map<string, Candidate>();
-  const push = (word: string, start: number, score: number) => {
+  const push = (word: string, start: number, score: number, span = word.length) => {
     if (word.length < 2 || STOPWORDS.has(word)) return;
     const prev = found.get(word);
-    if (!prev || score > prev.score) found.set(word, { word, start, score });
+    if (!prev || score > prev.score) found.set(word, { word, start, score, span });
   };
 
   // 1) 핵심 용어 사전 매칭 (가장 높은 우선순위)
@@ -70,7 +72,7 @@ function candidates(body: string): Candidate[] {
   // 2) 숫자·기간·비율 (예: 3년, 40점, 100분의 60) — 암기 포인트
   const numRe = /\d+(?:[.,]\d+)?\s*(?:년|월|일|점|%|퍼센트|분의\s*\d+|배|원|㎡|미터)/g;
   for (const m of body.matchAll(numRe)) {
-    push(m[0].replace(/\s/g, ""), m.index ?? 0, 90);
+    push(m[0].replace(/\s/g, ""), m.index ?? 0, 90, m[0].length);
   }
   // 3) 일반 명사 후보: 한글 2~6자 토큰에서 조사 제거, 빈도·길이 가점
   const freq = new Map<string, number>();
@@ -107,7 +109,7 @@ export function makeCloze(body: string, blankCount = 5, seed = 1): ClozeExercise
   for (const c of pool) {
     if (chosen.length >= Math.max(1, blankCount)) break;
     const overlaps = chosen.some(
-      (o) => c.start < o.start + o.word.length && o.start < c.start + c.word.length,
+      (o) => c.start < o.start + o.span && o.start < c.start + c.span,
     );
     if (!overlaps) chosen.push(c);
   }
@@ -117,7 +119,7 @@ export function makeCloze(body: string, blankCount = 5, seed = 1): ClozeExercise
   let cursor = 0;
   const blanks: ClozeBlank[] = chosen.map((c, i) => {
     masked += text.slice(cursor, c.start) + `____(${i + 1})`;
-    cursor = c.start + c.word.length;
+    cursor = c.start + c.span;
     return { index: i, answer: c.word, start: c.start };
   });
   masked += text.slice(cursor);
@@ -136,10 +138,16 @@ export interface ClozeGrade {
   wrongAnswers: string[];
 }
 
+const TRAILING_PARTICLES = ["에서는", "에서", "으로", "에게", "까지", "부터", "은", "는", "이", "가", "을", "를", "의", "에", "와", "과", "도", "만", "로"];
+
 export function gradeCloze(exercise: ClozeExercise, inputs: string[]): ClozeGrade {
-  const results = exercise.blanks.map(
-    (b, i) => normalizeClozeAnswer(inputs[i] ?? "") === normalizeClozeAnswer(b.answer),
-  );
+  const results = exercise.blanks.map((b, i) => {
+    const input = normalizeClozeAnswer(inputs[i] ?? "");
+    const answer = normalizeClozeAnswer(b.answer);
+    if (input === answer) return true;
+    // 조사를 붙여 쓴 답(예: "공시지가를")도 정답으로 인정한다.
+    return TRAILING_PARTICLES.some((p) => input === answer + p);
+  });
   return {
     results,
     correct: results.filter(Boolean).length,
