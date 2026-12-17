@@ -290,10 +290,45 @@ export function parseImportedState(json: string): AppState {
     }))),
     completions,
     // 구버전 백업 호환: 나중에 추가된 목록은 없으면 빈 배열로 채운다.
-    mockExams: Array.isArray(raw.mockExams) ? raw.mockExams.filter(isRecord) as AppState["mockExams"] : [],
-    essayMocks: Array.isArray(raw.essayMocks) ? raw.essayMocks.filter(isRecord) as AppState["essayMocks"] : [],
-    calcAttempts: Array.isArray(raw.calcAttempts) ? raw.calcAttempts.filter(isRecord) as AppState["calcAttempts"] : [],
-    clozeAttempts: Array.isArray(raw.clozeAttempts) ? raw.clozeAttempts.filter(isRecord) as AppState["clozeAttempts"] : [],
+    mockExams: Array.isArray(raw.mockExams)
+      ? dedupeById(raw.mockExams.filter(isRecord).map((m) => ({
+          id: str(m.id), at: str(m.at),
+          total: Math.max(0, Math.floor(num(m.total))),
+          correct: Math.max(0, Math.floor(num(m.correct))),
+          seconds: Math.max(0, Math.floor(num(m.seconds))),
+          bySubject: Array.isArray(m.bySubject)
+            ? m.bySubject.filter(isRecord).map((b) => ({
+                subject: b.subject as AppState["attempts"][number]["subject"],
+                total: Math.max(0, Math.floor(num(b.total))),
+                correct: Math.max(0, Math.floor(num(b.correct))),
+              }))
+            : [],
+        })))
+      : [],
+    essayMocks: Array.isArray(raw.essayMocks)
+      ? dedupeById(raw.essayMocks.filter(isRecord).map((m) => ({
+          id: str(m.id), at: str(m.at),
+          essayIds: Array.isArray(m.essayIds) ? m.essayIds.filter((v): v is string => typeof v === "string") : [],
+          seconds: Math.max(0, Math.floor(num(m.seconds))),
+          limitSeconds: Math.max(0, Math.floor(num(m.limitSeconds))),
+          totalScore: num(m.totalScore), maxScore: Math.max(0, num(m.maxScore)),
+        })))
+      : [],
+    calcAttempts: Array.isArray(raw.calcAttempts)
+      ? dedupeById(raw.calcAttempts.filter(isRecord).map((c) => ({
+          id: str(c.id), at: str(c.at), kind: str(c.kind),
+          correctSteps: Math.max(0, Math.floor(num(c.correctSteps))),
+          totalSteps: Math.max(0, Math.floor(num(c.totalSteps))),
+          firstWrongStep: Math.floor(num(c.firstWrongStep, -1)),
+        })))
+      : [],
+    clozeAttempts: Array.isArray(raw.clozeAttempts)
+      ? dedupeById(raw.clozeAttempts.filter(isRecord).map((c) => ({
+          id: str(c.id), at: str(c.at), statuteId: str(c.statuteId),
+          correct: Math.max(0, Math.floor(num(c.correct))),
+          total: Math.max(0, Math.floor(num(c.total))),
+        })))
+      : [],
     examDates,
     studyGoals: isRecord(data.studyGoals)
       ? {

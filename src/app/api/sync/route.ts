@@ -1,0 +1,144 @@
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { AUTH_COOKIE, isAuthed } from "@/lib/auth";
+import {
+  MAX_SYNC_BYTES,
+  hasSyncConflict,
+  normalizeSupabaseUrl,
+  parseSyncRow,
+  validateSyncPayload,
+} from "@/lib/sync";
+
+/**
+ * 기기 간 동기화: AppState 전체를 Supabase 테이블 appraiser_state의
+ * id='main' 행 하나에 저장한다. 서비스롤 키는 서버에서만 쓰고
+ * 응답에 절대 포함하지 않는다. 설정 순서는 docs/supabase-schema.sql 참조.
+ */
+
+const SETUP_HINT =
+  "동기화가 설정되지 않았습니다. Supabase 프로젝트를 만들고 docs/supabase-schema.sql을 실행한 뒤, 환경변수 SUPABASE_URL과 SUPABASE_SERVICE_ROLE_KEY를 등록하세요. 그전까지는 JSON 백업으로 옮길 수 있습니다.";
+
+function json(body: unknown, status = 200) {
+  return NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+function supabaseConfig(): { url: string; key: string } | null {
+  const url = normalizeSupabaseUrl(process.env.SUPABASE_URL);
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
+  if (!url || !key) return null;
+  return { url, key };
+}
+
+function headers(key: string): Record<string, string> {
+  return {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+    "Content-Type": "application/json",
+  };
+}
+
+async function fetchRow(cfg: { url: string; key: string }) {
+  const res = await fetch(
+    `${cfg.url}/rest/v1/appraiser_state?id=eq.main&select=state,updated_at`,
+    { headers: headers(cfg.key), cache: "no-store" },
+  );
+  if (!res.ok) {
+    // 응답 본문은 그대로 내보내지 않는다(내부 정보 노출 방지). 상태 코드만 안내한다.
+    throw new Error(
+      res.status === 404
+        ? "Supabase에 appraiser_state 테이블이 없습니다. docs/supabase-schema.sql을 SQL Editor에서 실행하세요."
+        : `Supabase 조회 실패 (HTTP ${res.status}). SUPABASE_URL과 서비스롤 키를 확인하세요.`,
+    );
+  }
+  return parseSyncRow(await res.json());
+}
+
+export async function GET() {
+  const store = await cookies();
+  if (!isAuthed(store.get(AUTH_COOKIE)?.value)) {
+    return json({ error: "인증이 필요합니다." }, 401);
+  }
+  const cfg = supabaseConfig();
+  if (!cfg) return json({ error: SETUP_HINT }, 501);
+  try {
+    const row = await fetchRow(cfg);
+    if (!row) return json({ exists: false, updatedAt: null });
+    return json({ exists: true, state: row.state, updatedAt: row.updatedAt });
+  } catch (e) {
+    return json(
+      { error: e instanceof Error ? e.message : "동기화 조회 실패" },
+      502,
+    );
+  }
+}
+
+export async function PUT(req: Request) {
+  const store = await cookies();
+  if (!isAuthed(store.get(AUTH_COOKIE)?.value)) {
+    return json({ error: "인증이 필요합니다." }, 401);
+  }
+  const cfg = supabaseConfig();
+  if (!cfg) return json({ error: SETUP_HINT }, 501);
+
+  const raw = await req.text().catch(() => "");
+  if (new TextEncoder().encode(raw).length > MAX_SYNC_BYTES + 100_000) {
+    return json({ error: "동기화 데이터가 너무 큽니다. JSON 백업으로 옮기세요." }, 413);
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return json({ error: "JSON 형식이 아닙니다." }, 400);
+  }
+  const validated = validateSyncPayload(body);
+  if (!validated.ok) return json({ error: validated.error }, 400);
+  const { state, baseUpdatedAt, force } = validated.upload;
+
+  try {
+    if (!force && baseUpdatedAt) {
+      const current = await fetchRow(cfg);
+      if (current && hasSyncConflict(current.updatedAt, baseUpdatedAt)) {
+        return json(
+          {
+            error:
+              "다른 기기가 먼저 업로드했습니다. 서버 데이터를 먼저 다운로드하거나, 확인 후 덮어쓰세요.",
+            conflict: true,
+            serverUpdatedAt: current.updatedAt,
+          },
+          409,
+        );
+      }
+    }
+    const now = new Date().toISOString();
+    const res = await fetch(`${cfg.url}/rest/v1/appraiser_state?on_conflict=id`, {
+      method: "POST",
+      headers: {
+        ...headers(cfg.key),
+        Prefer: "resolution=merge-duplicates,return=representation",
+      },
+      body: JSON.stringify({ id: "main", state, updated_at: now }),
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      return json(
+        {
+          error:
+            res.status === 404
+              ? "Supabase에 appraiser_state 테이블이 없습니다. docs/supabase-schema.sql을 SQL Editor에서 실행하세요."
+              : `Supabase 저장 실패 (HTTP ${res.status}). SUPABASE_URL과 서비스롤 키를 확인하세요.`,
+        },
+        502,
+      );
+    }
+    const saved = parseSyncRow(await res.json().catch(() => null));
+    return json({ ok: true, updatedAt: saved?.updatedAt || now });
+  } catch (e) {
+    return json(
+      { error: e instanceof Error ? e.message : "동기화 저장 실패" },
+      502,
+    );
+  }
+}

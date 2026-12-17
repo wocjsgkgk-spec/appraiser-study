@@ -1,15 +1,33 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cardsToTsv, exportState, parseImportedState } from "@/lib/store";
 import { answersToCsv, cardsToCsv, parseCardsCsv, parseQuestionsCsv, questionsToCsv, studyLogsToCsv, wrongNotesToCsv } from "@/lib/csv";
 import { todayKey } from "@/lib/cards";
-
-const SNAPSHOT_KEY = "appraiser-study-pre-import-snapshot-v1";
 import { summarizeUsage } from "@/lib/usage";
+import { syncStateSummary } from "@/lib/sync";
+import { buildJarvisSummary, summaryToJson, summaryToMarkdown } from "@/lib/summary";
+import type { ConnectionStatus } from "@/lib/status";
 import { uid } from "./shared";
 import type { AppState } from "@/lib/types";
 import type { Updater } from "./shared";
+
+const SNAPSHOT_KEY = "appraiser-study-pre-import-snapshot-v1";
+const SYNC_BASE_KEY = "appraiser-study-sync-base-updated-at-v1";
+
+/** 연결 항목별 발급·등록 안내 (값은 화면에 표시하지 않는다) */
+const CONNECTION_GUIDE: Record<string, string> = {
+  APP_PASSWORD: "직접 정한 비밀번호를 Vercel 환경변수(로컬은 .env.local)에 APP_PASSWORD로 등록. 배포 시 필수.",
+  GEMINI_API_KEY: "Google AI Studio에서 발급해 GEMINI_API_KEY로 등록. 무료 한도 범위에서 먼저 쓰인다.",
+  ANTHROPIC_API_KEY: "Anthropic Console에서 발급해 ANTHROPIC_API_KEY로 등록.",
+  OPENAI_API_KEY: "OpenAI 플랫폼에서 발급해 OPENAI_API_KEY로 등록.",
+  GEMINI_MODEL: "선택. 비우면 기본 모델을 쓴다.",
+  ANTHROPIC_MODEL: "선택. 비우면 기본 모델을 쓴다.",
+  OPENAI_MODEL: "선택. 비우면 기본 모델을 쓴다.",
+  LAW_API_OC: "open.law.go.kr에서 Open API 이용 신청 후 인증값(OC)을 LAW_API_OC로 등록.",
+  SUPABASE_URL: "Supabase 프로젝트 Settings > API의 Project URL을 SUPABASE_URL로 등록.",
+  SUPABASE_SERVICE_ROLE_KEY: "같은 화면의 service_role 키를 SUPABASE_SERVICE_ROLE_KEY로 등록. 서버 전용, 코드·브라우저에 넣지 말 것. 먼저 docs/supabase-schema.sql 실행 필요.",
+};
 
 export default function BackupTab({
   state,
@@ -28,6 +46,167 @@ export default function BackupTab({
   const csvRef = useRef<HTMLInputElement>(null);
   const [csvKind, setCsvKind] = useState<"questions" | "cards">("questions");
   const usage = summarizeUsage(state.usage, new Date(), limits);
+  const [conn, setConn] = useState<ConnectionStatus | null>(null);
+  const [connError, setConnError] = useState("");
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncBase, setSyncBase] = useState<string | null>(
+    () => (typeof window !== "undefined" ? localStorage.getItem(SYNC_BASE_KEY) : null),
+  );
+
+  const loadStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/status", { cache: "no-store" });
+      const data = (await res.json()) as ConnectionStatus & { error?: string };
+      if (!res.ok) {
+        setConn(null);
+        setConnError(data.error ?? "연결 상태를 불러오지 못했습니다.");
+        return;
+      }
+      setConn(data);
+      setConnError("");
+    } catch {
+      setConnError("연결 상태를 불러오지 못했습니다.");
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/status", { cache: "no-store" })
+      .then(async (res) => {
+        const data = (await res.json()) as ConnectionStatus & { error?: string };
+        if (cancelled) return;
+        if (!res.ok) setConnError(data.error ?? "연결 상태를 불러오지 못했습니다.");
+        else setConn(data);
+      })
+      .catch(() => {
+        if (!cancelled) setConnError("연결 상태를 불러오지 못했습니다.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function rememberSyncBase(updatedAt: string | null) {
+    setSyncBase(updatedAt);
+    try {
+      if (updatedAt) localStorage.setItem(SYNC_BASE_KEY, updatedAt);
+      else localStorage.removeItem(SYNC_BASE_KEY);
+    } catch { /* 무시 */ }
+  }
+
+  async function syncUpload(force = false) {
+    setSyncBusy(true);
+    try {
+      const res = await fetch("/api/sync", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          state: JSON.parse(exportState(state)) as unknown,
+          baseUpdatedAt: syncBase,
+          force,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean; updatedAt?: string; error?: string;
+        conflict?: boolean; serverUpdatedAt?: string;
+      };
+      if (res.status === 409 && data.conflict) {
+        const when = data.serverUpdatedAt
+          ? new Date(data.serverUpdatedAt).toLocaleString("ko-KR")
+          : "알 수 없음";
+        if (
+          window.confirm(
+            `다른 기기가 먼저 업로드했습니다(서버 마지막 업로드: ${when}).\n지금 이 기기 데이터로 서버를 덮어쓸까요? 취소하면 먼저 다운로드해 확인하세요.`,
+          )
+        ) {
+          await syncUpload(true);
+        } else {
+          setMessage(`업로드를 취소했습니다. 서버 마지막 업로드: ${when}`);
+        }
+        return;
+      }
+      if (!res.ok) {
+        setMessage(data.error ?? "업로드에 실패했습니다.");
+        return;
+      }
+      rememberSyncBase(data.updatedAt ?? null);
+      setMessage(
+        `서버에 업로드했습니다${data.updatedAt ? ` (${new Date(data.updatedAt).toLocaleString("ko-KR")})` : ""}. 다른 기기에서 다운로드하면 이어서 쓸 수 있습니다.`,
+      );
+    } catch {
+      setMessage("업로드 중 오류가 발생했습니다.");
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function syncDownload() {
+    setSyncBusy(true);
+    try {
+      const res = await fetch("/api/sync", { cache: "no-store" });
+      const data = (await res.json()) as {
+        exists?: boolean; state?: unknown; updatedAt?: string | null; error?: string;
+      };
+      if (!res.ok) {
+        setMessage(data.error ?? "다운로드에 실패했습니다.");
+        return;
+      }
+      if (!data.exists || !data.state) {
+        setMessage("서버에 업로드된 데이터가 없습니다. 먼저 한 기기에서 업로드하세요.");
+        return;
+      }
+      const imported = parseImportedState(JSON.stringify(data.state));
+      const when = data.updatedAt
+        ? new Date(data.updatedAt).toLocaleString("ko-KR")
+        : "알 수 없음";
+      if (
+        !window.confirm(
+          `서버 데이터(마지막 업로드: ${when})\n${syncStateSummary(imported)}\n기존 데이터는 이 데이터로 교체됩니다. 교체 전 상태는 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
+        )
+      ) {
+        setMessage("다운로드를 취소했습니다.");
+        return;
+      }
+      try {
+        localStorage.setItem(SNAPSHOT_KEY, exportState(state));
+        setHasSnapshot(true);
+      } catch { /* 보관 실패 시에도 다운로드는 진행 */ }
+      update(() => imported);
+      rememberSyncBase(data.updatedAt ?? null);
+      setMessage("서버 데이터를 내려받아 적용했습니다. 교체 전 상태로 되돌릴 수도 있습니다.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "다운로드에 실패했습니다.");
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  function summaryText(kind: "md" | "json"): string {
+    const summary = buildJarvisSummary(state, todayKey(), new Date().toISOString());
+    return kind === "md" ? summaryToMarkdown(summary) : summaryToJson(summary);
+  }
+
+  async function copySummary() {
+    try {
+      await navigator.clipboard.writeText(summaryText("md"));
+      setMessage("자비스 요약(마크다운, 읽기 전용)을 복사했습니다.");
+    } catch {
+      setMessage("복사에 실패했습니다. 아래 미리보기에서 직접 복사하거나 파일로 내려받으세요.");
+    }
+  }
+
+  function downloadSummary(kind: "md" | "json") {
+    const blob = new Blob([summaryText(kind)], {
+      type: kind === "md" ? "text/markdown;charset=utf-8" : "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `appraiser-study-summary-${todayKey()}.${kind}`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setMessage("자비스 요약(읽기 전용)을 내려받았습니다. 복원용 백업이 아닙니다.");
+  }
 
   function download() {
     const blob = new Blob([exportState(state)], { type: "application/json" });
@@ -259,11 +438,107 @@ export default function BackupTab({
       </div>
 
       <div className="card">
+        <h3>연결 상태</h3>
+        <p className="muted">
+          서버 환경변수의 설정 여부만 보여줍니다. 키·비밀번호 값은 표시하지
+          않습니다. 등록 후에는 재배포(로컬은 서버 재시작)해야 반영됩니다.
+        </p>
+        {connError && <div className="banner danger" role="alert">{connError}</div>}
+        {conn ? (
+          <>
+            <table>
+              <tbody>
+                {conn.items.map((item) => (
+                  <tr key={item.key}>
+                    <td>
+                      {item.label}
+                      <br />
+                      <span className="muted">{CONNECTION_GUIDE[item.key] ?? ""}</span>
+                    </td>
+                    <td>
+                      <span className={`badge ${item.configured ? "good" : "danger"}`}>
+                        {item.configured ? "설정됨" : "미설정"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="muted">
+              AI 채점 우선순위: Gemini → Anthropic → OpenAI 순으로 키가 있는
+              첫 제공자를 씁니다.{" "}
+              {conn.aiProvider
+                ? `지금은 ${conn.aiProvider} 키가 있어 AI 채점을 시도하고, 호출이 실패하면 규칙 기반 자가 채점(참고용)으로 대체합니다.`
+                : "지금은 AI 키가 없어 규칙 기반 자가 채점(참고용)으로 동작합니다."}{" "}
+              키를 넣는 것은 본인 선택이며 과금은 자동으로 활성화되지 않습니다.
+              {!conn.gateEnabled &&
+                " 비밀번호 게이트가 꺼져 있으니 배포 환경이면 APP_PASSWORD를 꼭 설정하세요."}
+            </p>
+          </>
+        ) : (
+          !connError && <p className="muted">불러오는 중...</p>
+        )}
+        <div className="row">
+          <button className="ghost" onClick={() => void loadStatus()}>
+            연결 상태 새로고침
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>기기 간 동기화 (Supabase)</h3>
+        <p className="muted">
+          전체 데이터를 서버 한 곳에 올려 다른 기기에서 내려받는 방식입니다.
+          자동 동기화가 아니라 버튼을 누를 때만 오갑니다. 설정 순서: Supabase
+          프로젝트 생성 → docs/supabase-schema.sql 실행 → 환경변수
+          SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 등록 → 재배포.
+          {syncBase
+            ? ` 이 기기가 마지막으로 확인한 서버 업로드: ${new Date(syncBase).toLocaleString("ko-KR")}.`
+            : " 이 기기에서는 아직 동기화한 적이 없습니다."}{" "}
+          다른 기기가 먼저 올렸으면 업로드 전에 충돌을 알리고 서버 시각을
+          보여줍니다. 자필 답안 파일 본문은 동기화에도 포함되지 않습니다.
+        </p>
+        <div className="row">
+          <button className="primary" disabled={syncBusy} onClick={() => void syncUpload()}>
+            지금 업로드 (이 기기 → 서버)
+          </button>
+          <button className="ghost" disabled={syncBusy} onClick={() => void syncDownload()}>
+            지금 다운로드 (서버 → 이 기기, 기존 데이터 교체)
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>자비스 요약 내보내기</h3>
+        <p className="muted">
+          오늘 큐·진행률·과락위험·복습카드·최근 점수를 마크다운/JSON으로
+          만듭니다. 읽기 전용 요약이라 복원·가져오기는 할 수 없습니다(복원은
+          JSON 백업 사용).
+        </p>
+        <div className="row">
+          <button className="primary" onClick={() => void copySummary()}>
+            요약 마크다운 복사
+          </button>
+          <button className="ghost" onClick={() => downloadSummary("md")}>
+            요약 .md 내려받기
+          </button>
+          <button className="ghost" onClick={() => downloadSummary("json")}>
+            요약 .json 내려받기
+          </button>
+        </div>
+        <details>
+          <summary>요약 미리보기</summary>
+          <pre style={{ whiteSpace: "pre-wrap" }}>{summaryText("md")}</pre>
+        </details>
+      </div>
+
+      <div className="card">
         <h3>저장 방식 안내</h3>
         <p className="muted">
-          IndexedDB 저장 + JSON/CSV 백업입니다. 기기 간 동기화가 필요해지면
-          후속 단계에서 Supabase(별도 프로젝트, RLS로 소유자만 접근)로 옮기는
-          계획을 README에 적어 두었습니다.
+          기본 저장은 이 브라우저의 IndexedDB이고, JSON/CSV 백업과 위 Supabase
+          동기화(선택)를 함께 쓸 수 있습니다. 동기화를 켜도 자동 저장은
+          브라우저에 먼저 되므로, 기기를 바꿀 때는 업로드/다운로드를 눌러야
+          합니다.
         </p>
       </div>
     </section>

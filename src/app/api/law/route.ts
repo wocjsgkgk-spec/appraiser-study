@@ -1,15 +1,19 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE, isAuthed } from "@/lib/auth";
-import { searchLaws } from "@/lib/law";
+import { fetchLawArticles, isValidLawId, searchLaws } from "@/lib/law";
 
-/** GET /api/law?query=감정평가 — 국가법령정보 검색. LAW_API_OC 필요. */
+/**
+ * GET /api/law?query=감정평가 — 국가법령정보 검색.
+ * GET /api/law?lawId=123456 — 해당 법령 조문 목록 (lawService 상세).
+ * LAW_API_OC 필요, 인증 필요.
+ */
 export async function GET(req: Request) {
   const store = await cookies();
   if (!isAuthed(store.get(AUTH_COOKIE)?.value)) {
     return NextResponse.json({ error: "인증이 필요합니다." }, { status: 401 });
   }
-  const oc = process.env.LAW_API_OC ?? "";
+  const oc = (process.env.LAW_API_OC ?? "").trim();
   if (!oc) {
     return NextResponse.json(
       {
@@ -19,11 +23,26 @@ export async function GET(req: Request) {
       { status: 501 },
     );
   }
-  const query = new URL(req.url).searchParams.get("query") ?? "";
-  if (!query.trim()) {
-    return NextResponse.json({ error: "query가 필요합니다." }, { status: 400 });
-  }
+  const params = new URL(req.url).searchParams;
+  const lawId = params.get("lawId") ?? "";
   try {
+    if (lawId) {
+      if (!isValidLawId(lawId)) {
+        return NextResponse.json(
+          { error: "lawId 형식이 올바르지 않습니다." },
+          { status: 400 },
+        );
+      }
+      const articles = await fetchLawArticles(oc, lawId);
+      return NextResponse.json({ articles });
+    }
+    const query = params.get("query") ?? "";
+    if (!query.trim()) {
+      return NextResponse.json({ error: "query가 필요합니다." }, { status: 400 });
+    }
+    if (query.length > 200) {
+      return NextResponse.json({ error: "검색어가 너무 깁니다." }, { status: 400 });
+    }
     const hits = await searchLaws(oc, query.trim());
     return NextResponse.json({ hits });
   } catch (e) {

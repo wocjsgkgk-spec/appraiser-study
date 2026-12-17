@@ -19,6 +19,15 @@ interface LawHit {
   sourceUrl: string;
 }
 
+interface LawArticle {
+  lawName: string;
+  article: string;
+  title: string;
+  body: string;
+  promulgatedAt: string;
+  effectiveAt: string;
+}
+
 export default function LawTab({
   state,
   update,
@@ -28,7 +37,11 @@ export default function LawTab({
 }) {
   const [query, setQuery] = useState("감정평가 및 감정평가사에 관한 법률");
   const [hits, setHits] = useState<LawHit[]>([]);
+  const [articles, setArticles] = useState<LawArticle[]>([]);
+  const [articleHit, setArticleHit] = useState<LawHit | null>(null);
+  const [articleFilter, setArticleFilter] = useState("");
   const [message, setMessage] = useState("");
+  const formRef = useRef<HTMLDivElement>(null);
   const [clozeId, setClozeId] = useState<string | null>(null);
   const [form, setForm] = useState({
     lawName: "",
@@ -55,6 +68,79 @@ export default function LawTab({
     } catch {
       setMessage("조회 중 오류가 발생했습니다.");
     }
+  }
+
+  async function loadArticles(hit: LawHit) {
+    if (!hit.lawId) {
+      setMessage("이 검색 결과에는 법령 ID가 없어 조문을 가져올 수 없습니다. 원문 링크에서 확인해 직접 등록하세요.");
+      return;
+    }
+    setMessage(`${hit.lawName} 조문을 가져오는 중...`);
+    try {
+      const res = await fetch(`/api/law?lawId=${encodeURIComponent(hit.lawId)}`);
+      const data = (await res.json()) as { articles?: LawArticle[]; error?: string };
+      if (!res.ok) {
+        setArticles([]);
+        setArticleHit(null);
+        setMessage(data.error ?? "조문 조회 실패");
+        return;
+      }
+      setArticles(data.articles ?? []);
+      setArticleHit(hit);
+      setArticleFilter("");
+      setMessage(
+        data.articles?.length
+          ? `조문 ${data.articles.length}개를 가져왔습니다. 등록 폼에 채우거나 바로 등록하세요. 등록 전 원문과 대조하는 것이 좋습니다.`
+          : "조문을 찾지 못했습니다. 응답 형식이 다를 수 있으니 원문 링크에서 확인해 직접 등록하세요.",
+      );
+    } catch {
+      setMessage("조문 조회 중 오류가 발생했습니다.");
+    }
+  }
+
+  function fillForm(article: LawArticle) {
+    setForm({
+      lawName: article.lawName || articleHit?.lawName || "",
+      article: article.article,
+      body: article.body,
+      promulgatedAt: article.promulgatedAt,
+      effectiveAt: article.effectiveAt,
+      revisedAt: "",
+      sourceUrl: articleHit?.sourceUrl ?? "https://www.law.go.kr",
+    });
+    setMessage("아래 조문 등록 폼에 채웠습니다. 내용을 확인하고 등록하세요.");
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function registerArticle(article: LawArticle) {
+    const lawName = article.lawName || articleHit?.lawName || "";
+    if (
+      state.statutes.some(
+        (s) => s.lawName === lawName && s.article === article.article && s.body === article.body,
+      )
+    ) {
+      setMessage("이미 같은 조문이 등록돼 있습니다.");
+      return;
+    }
+    update((s) => ({
+      ...s,
+      statutes: [
+        ...s.statutes,
+        {
+          id: uid(),
+          lawName,
+          article: article.article,
+          body: article.body,
+          promulgatedAt: article.promulgatedAt,
+          effectiveAt: article.effectiveAt,
+          revisedAt: "",
+          sourceUrl: articleHit?.sourceUrl ?? "https://www.law.go.kr",
+          checkedAt: todayKey(),
+          needsCheck: false,
+        },
+      ],
+    }));
+    setMessage(`${lawName} ${article.article} 조문을 등록했습니다.`);
   }
 
   function addStatute() {
@@ -133,13 +219,54 @@ export default function LawTab({
         </div>
         {message && <div className="banner" role="status">{message}</div>}
         {hits.map((h) => (
-          <p key={h.lawId || h.lawName}>
-            <a href={h.sourceUrl} target="_blank" rel="noreferrer">{h.lawName}</a>{" "}
-            <span className="muted">
-              공포 {h.promulgatedAt || "-"} · 시행 {h.effectiveAt || "-"}
+          <div key={h.lawId || h.lawName} className="row">
+            <span>
+              <a href={h.sourceUrl} target="_blank" rel="noreferrer">{h.lawName}</a>{" "}
+              <span className="muted">
+                공포 {h.promulgatedAt || "-"} · 시행 {h.effectiveAt || "-"}
+              </span>
             </span>
-          </p>
+            <button className="ghost" onClick={() => void loadArticles(h)}>
+              조문 가져오기
+            </button>
+          </div>
         ))}
+        {articleHit && articles.length > 0 && (
+          <div>
+            <h4>{articleHit.lawName} 조문 {articles.length}개</h4>
+            <input
+              value={articleFilter}
+              onChange={(e) => setArticleFilter(e.target.value)}
+              placeholder="조문 번호·제목으로 좁히기 (예: 제2조, 정의)"
+              aria-label="조문 좁히기"
+            />
+            {articles
+              .filter(
+                (a) =>
+                  !articleFilter.trim() ||
+                  a.article.includes(articleFilter.trim()) ||
+                  a.body.includes(articleFilter.trim()),
+              )
+              .slice(0, 50)
+              .map((a) => (
+                <div key={`${a.article}-${a.body.slice(0, 40)}`} className="card card-accent">
+                  <strong>{a.article}</strong>
+                  <p className="muted" style={{ whiteSpace: "pre-wrap" }}>
+                    {a.body.length > 400 ? `${a.body.slice(0, 400)}…` : a.body}
+                  </p>
+                  <div className="row">
+                    <button className="ghost" onClick={() => fillForm(a)}>
+                      등록 폼에 채우기
+                    </button>
+                    <button className="primary" onClick={() => registerArticle(a)}>
+                      바로 등록
+                    </button>
+                  </div>
+                </div>
+              ))}
+            <p className="muted">목록은 최대 50개까지 보여줍니다. 좁히기 입력으로 원하는 조문을 찾으세요.</p>
+          </div>
+        )}
       </div>
 
       {state.statutes.map((st) => (
@@ -187,7 +314,7 @@ export default function LawTab({
         </div>
       ))}
 
-      <div className="card">
+      <div className="card" ref={formRef}>
         <h3>조문 직접 등록</h3>
         <label>법령명</label>
         <input value={form.lawName} onChange={(e) => setForm({ ...form, lawName: e.target.value })} />

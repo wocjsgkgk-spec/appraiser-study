@@ -4,7 +4,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 export const AUTH_COOKIE = "appraiser-auth";
 
 export function appPassword(): string {
-  return process.env.APP_PASSWORD ?? "";
+  return (process.env.APP_PASSWORD ?? "").trim();
 }
 
 export function gateEnabled(): boolean {

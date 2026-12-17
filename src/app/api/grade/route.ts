@@ -54,10 +54,10 @@ function extractJson(text: string): unknown {
 }
 
 async function callGemini(prompt: string): Promise<AiOutcome> {
-  const key = process.env.GEMINI_API_KEY ?? "";
-  const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+  const key = (process.env.GEMINI_API_KEY ?? "").trim();
+  const model = (process.env.GEMINI_MODEL ?? "").trim() || "gemini-2.0-flash";
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -81,8 +81,8 @@ async function callGemini(prompt: string): Promise<AiOutcome> {
 }
 
 async function callAnthropic(prompt: string): Promise<AiOutcome> {
-  const key = process.env.ANTHROPIC_API_KEY ?? "";
-  const model = process.env.ANTHROPIC_MODEL || "claude-sonnet-4-5";
+  const key = (process.env.ANTHROPIC_API_KEY ?? "").trim();
+  const model = (process.env.ANTHROPIC_MODEL ?? "").trim() || "claude-sonnet-4-5";
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -110,8 +110,8 @@ async function callAnthropic(prompt: string): Promise<AiOutcome> {
 }
 
 async function callOpenAi(prompt: string): Promise<AiOutcome> {
-  const key = process.env.OPENAI_API_KEY ?? "";
-  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
+  const key = (process.env.OPENAI_API_KEY ?? "").trim();
+  const model = (process.env.OPENAI_MODEL ?? "").trim() || "gpt-4o-mini";
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -167,9 +167,9 @@ export async function POST(req: Request) {
   const prompt = buildPrompt(essay, answerText);
 
   const providers: { name: string; key: string; call: () => Promise<AiOutcome> }[] = [
-    { name: "gemini", key: process.env.GEMINI_API_KEY ?? "", call: () => callGemini(prompt) },
-    { name: "anthropic", key: process.env.ANTHROPIC_API_KEY ?? "", call: () => callAnthropic(prompt) },
-    { name: "openai", key: process.env.OPENAI_API_KEY ?? "", call: () => callOpenAi(prompt) },
+    { name: "gemini", key: (process.env.GEMINI_API_KEY ?? "").trim(), call: () => callGemini(prompt) },
+    { name: "anthropic", key: (process.env.ANTHROPIC_API_KEY ?? "").trim(), call: () => callAnthropic(prompt) },
+    { name: "openai", key: (process.env.OPENAI_API_KEY ?? "").trim(), call: () => callOpenAi(prompt) },
   ];
   const chosen = providers.find((p) => p.key.length > 0);
 
