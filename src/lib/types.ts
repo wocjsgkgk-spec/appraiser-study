@@ -246,6 +246,8 @@ export interface AppState {
   studyLogs?: StudyLog[];
   /** 마지막 JSON 백업 내보내기 시각 (ISO) */
   lastBackupAt?: string;
+  /** 마지막 기기 간 동기화(업로드/다운로드) 시각 (ISO) */
+  lastSyncAt?: string;
   plan?: { targetYear?: number; restDays?: string };
 }
 

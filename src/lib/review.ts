@@ -3,6 +3,7 @@ import { localDateKey } from "./exam.ts";
 import { weeklyBalance } from "./planner.ts";
 import { subjectStats } from "./quiz.ts";
 import { weakRubrics } from "./analysis.ts";
+import { syncAgeDays } from "./ops.ts";
 
 export interface DataIssue { level: "warn" | "info"; title: string; detail: string; tab: string; }
 
@@ -23,6 +24,8 @@ export function dataQuality(state: AppState, today: string): DataIssue[] {
   if (!state.lastBackupAt) issues.push({ level: "warn", title: "백업 기록이 없습니다", detail: "데이터는 이 브라우저에만 있습니다. 백업 ZIP을 한 번 내려받아 두세요.", tab: "backup" });
   else if (daysBetween(localDateKey(state.lastBackupAt), today) > 14) issues.push({ level: "info", title: "마지막 백업이 14일을 넘었습니다", detail: "최근 학습 기록을 잃지 않게 백업을 다시 내려받으세요.", tab: "backup" });
   if (!state.examDates?.first && !state.examDates?.second) issues.push({ level: "info", title: "시험일이 설정되지 않았습니다", detail: "오늘 학습 탭에서 1차·2차 시험일을 넣으면 D-day와 캘린더 내보내기가 동작합니다.", tab: "today" });
+  const syncAge = syncAgeDays(state, today);
+  if (syncAge !== null && syncAge > 7) issues.push({ level: "info", title: `마지막 동기화가 ${syncAge}일 전입니다`, detail: "다른 기기와 데이터가 벌어졌을 수 있습니다. 백업 탭에서 업로드하거나 다운로드해 맞추세요.", tab: "backup" });
   const overdue = state.cards.filter((c) => c.dueDate < today).length;
   if (overdue >= 20) issues.push({ level: "info", title: `기한 지난 암기 카드 ${overdue}장`, detail: "한 번에 다 하지 말고 오늘 큐 분량부터 나눠 복습하세요.", tab: "cards" });
   return issues;

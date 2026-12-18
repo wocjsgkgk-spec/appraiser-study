@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { dueCards, reviewCard, todayKey } from "@/lib/cards";
+import { leechCards } from "@/lib/ops";
 import type { AppState, CardRating } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 
@@ -99,6 +100,13 @@ export default function CardsTab({
         <p><button className="primary" onClick={addCard}>등록</button></p>
       </div>
 
+      {leechCards(state.cards).length > 0 && (
+        <div className="card card-accent">
+          <h3>자주 잊는 카드 {leechCards(state.cards).length}장</h3>
+          <p className="muted">여러 번 잊어버린 카드입니다. 앞면을 더 쉽게 쪼개거나 예시를 붙여 다시 등록하면 기억에 남습니다.</p>
+          <ul>{leechCards(state.cards).map((c) => <li key={c.id}>{c.front} <span className="muted">({c.kind} · 잊음 {c.fsrs?.lapses ?? 0}회)</span></li>)}</ul>
+        </div>
+      )}
       <h3>카드 목록</h3>
       <div className="card">
         <table>

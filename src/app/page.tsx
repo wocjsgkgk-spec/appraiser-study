@@ -30,6 +30,7 @@ import { tinykeys } from "tinykeys";
 import { SHORTCUT_HINT, shortcutBindings } from "@/lib/shortcuts";
 import type { QueueTask } from "@/lib/queue";
 import { formatMinutes, nextUndoneTask, remainingMinutes } from "@/lib/ux";
+import { EXAM_PRESET_2027 } from "@/lib/ops";
 import type { AppState } from "@/lib/types";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
@@ -502,6 +503,12 @@ export default function Home() {
                   }
                 />
               </label>
+            </div>
+            <div className="row" style={{ marginTop: 8 }}>
+              <button type="button" className="ghost" onClick={() => update((s) => ({ ...s, examDates: { first: EXAM_PRESET_2027.first, second: EXAM_PRESET_2027.second } }))}>
+                2027 사전공고 일정 적용 (접수 {EXAM_PRESET_2027.applyStart}~{EXAM_PRESET_2027.applyEnd.slice(5)})
+              </button>
+              <span className="muted">{EXAM_PRESET_2027.note}</span>
             </div>
           </div>
           <div className="card">

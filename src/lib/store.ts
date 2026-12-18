@@ -347,6 +347,7 @@ export function parseImportedState(json: string): AppState {
         }))).filter((l) => l.date && l.minutes > 0)
       : [],
     lastBackupAt: typeof data.lastBackupAt === "string" && !Number.isNaN(Date.parse(data.lastBackupAt)) ? data.lastBackupAt : undefined,
+    lastSyncAt: typeof data.lastSyncAt === "string" && !Number.isNaN(Date.parse(data.lastSyncAt)) ? data.lastSyncAt : undefined,
     plan: isRecord(data.plan)
       ? { targetYear: num(data.plan.targetYear) >= 2026 && num(data.plan.targetYear) <= 2100 ? Math.floor(num(data.plan.targetYear)) : undefined,
           restDays: typeof data.plan.restDays === "string" ? data.plan.restDays.slice(0, 100) : undefined }

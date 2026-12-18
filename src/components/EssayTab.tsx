@@ -25,6 +25,7 @@ import {
 import { formatBytes, sortPageMemos } from "@/lib/handwriting";
 import { gradeVariance, missingToCards } from "@/lib/grading";
 import { todayKey } from "@/lib/cards";
+import { outlineScaffold } from "@/lib/ops";
 import {
   ANNOTATION_LABEL,
   AXIS_LABEL,
@@ -488,6 +489,14 @@ export default function EssayTab({
               {draftSavedAt && ` 임시저장됨 ${draftSavedLabel(draftSavedAt)} (탭을 옮기거나 새로고침해도 유지됩니다).`}
               {latest && !latest.grade ? " 아래에 샘플 답안이 있으니 복사해 채점해 보세요." : ""}
             </p>
+            <div className="row" style={{ marginBottom: 8 }}>
+              <button type="button" className="ghost" onClick={() => {
+                const scaffold = outlineScaffold(essay.title, essay.rubric);
+                if (answerText.trim() && !window.confirm("입력란 앞에 목차 틀을 붙일까요? 기존 답안은 아래에 남습니다.")) return;
+                applyAnswerText(answerText.trim() ? `${scaffold}\n\n${answerText}` : scaffold);
+              }}>채점기준 목차 틀 넣기</button>
+              <span className="muted">쟁점 누락을 막는 뼈대입니다. 자필로 쓸 때도 먼저 목차부터 잡으세요.</span>
+            </div>
             <textarea
               rows={12}
               aria-label="논술 답안"

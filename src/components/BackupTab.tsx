@@ -135,6 +135,7 @@ export default function BackupTab({
         return;
       }
       rememberSyncBase(data.updatedAt ?? null);
+      update((s) => ({ ...s, lastSyncAt: new Date().toISOString() }));
       setMessage(
         `서버에 업로드했습니다${data.updatedAt ? ` (${new Date(data.updatedAt).toLocaleString("ko-KR")})` : ""}. 다른 기기에서 다운로드하면 이어서 쓸 수 있습니다.`,
       );
@@ -176,7 +177,7 @@ export default function BackupTab({
         localStorage.setItem(SNAPSHOT_KEY, exportState(state));
         setHasSnapshot(true);
       } catch { /* 보관 실패 시에도 다운로드는 진행 */ }
-      update(() => imported);
+      update(() => ({ ...imported, lastSyncAt: new Date().toISOString() }));
       rememberSyncBase(data.updatedAt ?? null);
       setMessage("서버 데이터를 내려받아 적용했습니다. 교체 전 상태로 되돌릴 수도 있습니다.");
     } catch (e) {
