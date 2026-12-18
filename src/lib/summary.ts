@@ -7,6 +7,7 @@ import { dueCards } from "./cards.ts";
 import { buildTodayQueue, daysUntil } from "./queue.ts";
 import { activeWrongQuestions, subjectStats } from "./quiz.ts";
 import { readiness } from "./readiness.ts";
+import { nextMilestone, studyPhase } from "./schedule.ts";
 import type { AppState } from "./types.ts";
 
 export interface JarvisSummary {
@@ -15,6 +16,8 @@ export interface JarvisSummary {
   generatedAt: string;
   date: string;
   examDday: { first: number | null; second: number | null };
+  nextMilestone: { label: string; date: string; daysLeft: number; status: string } | null;
+  studyPhase: string | null;
   todayQueue: {
     total: number;
     done: number;
@@ -66,6 +69,11 @@ export function buildJarvisSummary(
       first: daysUntil(state.examDates?.first, today),
       second: daysUntil(state.examDates?.second, today),
     },
+    nextMilestone: (() => {
+      const m = nextMilestone(state.examDates, today);
+      return m ? { label: m.label, date: m.date, daysLeft: m.daysLeft, status: m.status } : null;
+    })(),
+    studyPhase: studyPhase(state.examDates, today)?.label ?? null,
     todayQueue: {
       total: queue.length,
       done,
@@ -128,6 +136,7 @@ export function summaryToMarkdown(s: JarvisSummary): string {
     "",
     `- 생성 시각: ${s.generatedAt}`,
     `- 시험일: 1차 ${ddayText(s.examDday.first)} · 2차 ${ddayText(s.examDday.second)}`,
+    `- 다음 일정: ${s.nextMilestone ? `${s.nextMilestone.label} ${s.nextMilestone.date} (${s.nextMilestone.status === "ongoing" ? "진행 중" : ddayText(s.nextMilestone.daysLeft)})` : "설정된 일정 없음"}${s.studyPhase ? ` · ${s.studyPhase}` : ""}`,
     `- 오늘 진행률: ${s.todayQueue.done}/${s.todayQueue.total}개 (${s.todayQueue.percent}%) · 오늘 공부 ${s.studyMinutesToday}분`,
     `- 준비도(참고): ${s.readiness.score ?? "기록 부족"} (1차 ${s.readiness.firstScore ?? "-"} · 2차 ${s.readiness.secondScore ?? "-"})`,
     `- 졸업 전 오답: ${s.activeWrongCount}문항 · 복습할 카드: ${s.dueCards.count}/${s.dueCards.totalCards}장`,

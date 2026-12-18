@@ -61,3 +61,14 @@ tesseract.js OCR은 한국어 자필 정확도와 번들 무게 때문에 보류
 | ical-generator | 11.1.5 | MIT | https://github.com/sebbo2002/ical-generator | 시험 일정 .ics 내보내기(종일 일정+30·7·1일 전 알림) | 별 859, 이슈 0, 2026-12-13 갱신 |
 
 검토 후 제외: decimal.js(MIT, 별 7,277)는 계산 연습이 이미 단계별 반올림 채점이라 도입 이득이 작아 보류. LangBot·Magnitude는 앞 항목 참조.
+
+## 검토 후 미도입: 일정·알림 후보 (2026-12-18, 배치 17)
+순차 조회로 라이선스·유지보수를 확인했으나, 기존 기능으로 충분해 코드·의존성을 가져오지 않았다.
+
+| 후보 | 라이선스 | 저장소 | 검사 | 미도입 이유 |
+|---|---|---|---|---|
+| date-fns | MIT | https://github.com/date-fns/date-fns | 별 36,668, 2026-12-16 갱신, TypeScript | D-day·마일스톤 날짜 연산은 네이티브 Date(UTC 기준 일수 계산)로 충분하고, 이미 테스트로 검증 중이다. 의존성 추가 이득 없음 |
+| react-day-picker | MIT | https://github.com/gpbl/react-day-picker | 별 6,866, 2026-12-18 갱신, 이슈 25 | 월간 달력 뷰는 일정 수가 적어 타임라인 목록으로 충분하고, date-fns 의존을 함께 끌고 온다. 첫 화면 과밀 방지 원칙과도 맞지 않음 |
+| workbox | MIT | https://github.com/GoogleChrome/workbox | 별 13,083, 2026-12-17 갱신 | 서비스워커는 오래된 화면이 남는 위험 때문에 이전 배치에서 의도적으로 제외했다. 푸시 알림은 VAPID 키·서버 구독 저장이 필요해 사용자 결정 전에는 활성화하지 않음 |
+
+대신 브라우저 내장 Notification API(권한 허용 시 앱을 열 때 알림)와 기존 ical-generator(.ics 캘린더 알림)로 알림을 제공한다. 코드 복사 없음.

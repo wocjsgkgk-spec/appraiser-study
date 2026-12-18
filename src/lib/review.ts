@@ -4,6 +4,7 @@ import { weeklyBalance } from "./planner.ts";
 import { subjectStats } from "./quiz.ts";
 import { weakRubrics } from "./analysis.ts";
 import { syncAgeDays } from "./ops.ts";
+import { scheduleIssues } from "./schedule.ts";
 
 export interface DataIssue { level: "warn" | "info"; title: string; detail: string; tab: string; }
 
@@ -23,7 +24,13 @@ export function dataQuality(state: AppState, today: string): DataIssue[] {
   if (stale > 0) issues.push({ level: "warn", title: `원문 확인이 필요한 조문 ${stale}개`, detail: "샘플 요약이거나 확인한 지 180일이 넘은 조문입니다. 채점 근거로 쓰기 전에 원문과 대조하세요.", tab: "law" });
   if (!state.lastBackupAt) issues.push({ level: "warn", title: "백업 기록이 없습니다", detail: "데이터는 이 브라우저에만 있습니다. 백업 ZIP을 한 번 내려받아 두세요.", tab: "backup" });
   else if (daysBetween(localDateKey(state.lastBackupAt), today) > 14) issues.push({ level: "info", title: "마지막 백업이 14일을 넘었습니다", detail: "최근 학습 기록을 잃지 않게 백업을 다시 내려받으세요.", tab: "backup" });
-  if (!state.examDates?.first && !state.examDates?.second) issues.push({ level: "info", title: "시험일이 설정되지 않았습니다", detail: "오늘 학습 탭에서 1차·2차 시험일을 넣으면 D-day와 캘린더 내보내기가 동작합니다.", tab: "today" });
+  if (!state.examDates?.first && !state.examDates?.second) issues.push({ level: "info", title: "시험일이 설정되지 않았습니다", detail: "오늘 학습 탭에서 접수·1차·2차 일정을 넣으면 D-day와 캘린더 내보내기가 동작합니다.", tab: "today" });
+  for (const issue of scheduleIssues(state.examDates)) {
+    issues.push({ level: "warn", title: "시험 일정 날짜 순서 확인", detail: issue, tab: "today" });
+  }
+  if ((state.examDates?.first || state.examDates?.second) && !state.examDates?.applyStart) {
+    issues.push({ level: "info", title: "접수 일정이 비어 있습니다", detail: "원서 접수 시작·종료일을 넣으면 접수 D-day와 큐 알림이 동작합니다.", tab: "today" });
+  }
   const syncAge = syncAgeDays(state, today);
   if (syncAge !== null && syncAge > 7) issues.push({ level: "info", title: `마지막 동기화가 ${syncAge}일 전입니다`, detail: "다른 기기와 데이터가 벌어졌을 수 있습니다. 백업 탭에서 업로드하거나 다운로드해 맞추세요.", tab: "backup" });
   const overdue = state.cards.filter((c) => c.dueDate < today).length;

@@ -1374,3 +1374,16 @@ input:user-invalid,select:user-invalid,textarea:user-invalid{border-color:var(--
   .skeleton-hero{height:250px}
   .skeleton-grid{grid-template-columns:repeat(2,1fr)}
 }
+
+/* 시험 일정 마일스톤 (배치 17) */
+.schedule-phase{margin:10px 0 4px}
+.milestone-list{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
+.milestone{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.milestone .milestone-label{font-weight:700;flex:1 1 160px}
+.milestone strong{font-variant-numeric:tabular-nums}
+.milestone.past{opacity:.55}
+.milestone.today,.milestone.ongoing{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 12%,var(--surface))}
+.milestone.done .milestone-label{text-decoration:line-through}
+.milestone-check{display:inline-flex;align-items:center;gap:8px;margin:0;cursor:pointer}
+.milestone-check input{width:22px;height:22px}
+@media (max-width:720px){.milestone{gap:8px}.milestone .ghost{min-height:44px}}

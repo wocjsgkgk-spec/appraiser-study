@@ -246,13 +246,26 @@ export function parseImportedState(json: string): AppState {
     })),
   );
 
+  const dateKeyOrUndef = (v: unknown) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(str(v)) ? str(v) : undefined;
   const examDates = isRecord(data.examDates)
     ? {
-        first: /^\d{4}-\d{2}-\d{2}$/.test(str(data.examDates.first))
-          ? str(data.examDates.first)
+        first: dateKeyOrUndef(data.examDates.first),
+        second: dateKeyOrUndef(data.examDates.second),
+        applyStart: dateKeyOrUndef(data.examDates.applyStart),
+        applyEnd: dateKeyOrUndef(data.examDates.applyEnd),
+        milestones: Array.isArray(data.examDates.milestones)
+          ? dedupeById(
+              data.examDates.milestones.filter(isRecord).map((m) => ({
+                id: str(m.id),
+                label: str(m.label).slice(0, 60),
+                date: dateKeyOrUndef(m.date) ?? "",
+                done: m.done === true,
+              })),
+            ).filter((m) => m.label && m.date).slice(0, 50)
           : undefined,
-        second: /^\d{4}-\d{2}-\d{2}$/.test(str(data.examDates.second))
-          ? str(data.examDates.second)
+        remindDays: [1, 3, 7, 14, 30].includes(Math.floor(num(data.examDates.remindDays)))
+          ? Math.floor(num(data.examDates.remindDays))
           : undefined,
       }
     : undefined;

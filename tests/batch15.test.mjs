@@ -26,7 +26,7 @@ test("데이터 점검: 갖춰진 상태에서는 경고가 없다", () => {
   const s = { ...base,
     questions:[{id:"q1",subject:"민법",stem:"s",choices:["a"],answerIndex:0,explanation:"해설",source:"user",createdAt:"2026-12-01"}],
     essays:[{id:"e1",subject:"감정평가이론",title:"t",prompt:"p",rubric:[],modelAnswer:"모범",source:"user",createdAt:"2026-12-01"}],
-    examDates:{first:"2027-04-03"}, lastBackupAt:"2026-12-18T09:00:00",
+    examDates:{first:"2027-04-03",applyStart:"2027-02-01",applyEnd:"2027-02-05"}, lastBackupAt:"2026-12-18T09:00:00",
   };
   assert.equal(dataQuality(s, "2026-12-18").length, 0);
 });

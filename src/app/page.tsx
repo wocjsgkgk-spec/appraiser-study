@@ -30,7 +30,8 @@ import { tinykeys } from "tinykeys";
 import { SHORTCUT_HINT, shortcutBindings } from "@/lib/shortcuts";
 import type { QueueTask } from "@/lib/queue";
 import { formatMinutes, nextUndoneTask, remainingMinutes } from "@/lib/ux";
-import { EXAM_PRESET_2027 } from "@/lib/ops";
+import ScheduleCard from "@/components/ScheduleCard";
+import { nextMilestone } from "@/lib/schedule";
 import type { AppState } from "@/lib/types";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
@@ -388,7 +389,7 @@ export default function Home() {
           <h2 className="sr-only">오늘 학습 큐 ({today})</h2>
           <div className="study-hero">
             <div className="study-hero-copy">
-              <p className="study-eyebrow">오늘의 공부 · {today}</p>
+              <p className="study-eyebrow">오늘의 공부 · {today}{(() => { const m = nextMilestone(state.examDates, today); return m ? ` · 다음 일정 ${m.label} ${m.status === "ongoing" ? "진행 중" : ddayLabel(m.daysLeft)}` : ""; })()}</p>
               <h2 className="study-hero-title">{focusHeadline(doneCount, queue.length)}</h2>
               <label className="study-goal-label" htmlFor="focus-goal">오늘 한 줄 목표</label>
               <input id="focus-goal" className="study-goal-input" value={focusGoal} maxLength={80}
@@ -473,44 +474,7 @@ export default function Home() {
               </div>
             </SortableContext>
           </DndContext>
-          <div className="card card-accent">
-            <div className="row" style={{ justifyContent: "space-between" }}>
-              <strong>시험일 D-day</strong>
-              <span className="muted">응시 연도 공고(Q-Net)로 날짜를 확인해 넣으세요.</span>
-            </div>
-            <div className="row">
-              <label style={{ margin: 0 }}>
-                1차 {ddayLabel(daysUntil(state.examDates?.first, today))}{" "}
-                <input
-                  type="date"
-                  style={{ width: "auto" }}
-                  value={state.examDates?.first ?? ""}
-                  aria-label="1차 시험일"
-                  onChange={(e) =>
-                    update((s) => ({ ...s, examDates: { ...s.examDates, first: e.target.value || undefined } }))
-                  }
-                />
-              </label>
-              <label style={{ margin: 0 }}>
-                2차 {ddayLabel(daysUntil(state.examDates?.second, today))}{" "}
-                <input
-                  type="date"
-                  style={{ width: "auto" }}
-                  value={state.examDates?.second ?? ""}
-                  aria-label="2차 시험일"
-                  onChange={(e) =>
-                    update((s) => ({ ...s, examDates: { ...s.examDates, second: e.target.value || undefined } }))
-                  }
-                />
-              </label>
-            </div>
-            <div className="row" style={{ marginTop: 8 }}>
-              <button type="button" className="ghost" onClick={() => update((s) => ({ ...s, examDates: { first: EXAM_PRESET_2027.first, second: EXAM_PRESET_2027.second } }))}>
-                2027 사전공고 일정 적용 (접수 {EXAM_PRESET_2027.applyStart}~{EXAM_PRESET_2027.applyEnd.slice(5)})
-              </button>
-              <span className="muted">{EXAM_PRESET_2027.note}</span>
-            </div>
-          </div>
+          <ScheduleCard state={state} today={today} update={update} />
           <div className="card">
             <h3>통합 검색 (초성 가능, 예: ㄱㅈㅍㄱ)</h3>
             <input

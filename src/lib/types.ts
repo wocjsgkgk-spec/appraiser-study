@@ -238,8 +238,8 @@ export interface AppState {
   calcAttempts?: CalcAttemptRecord[];
   /** 법규 빈칸 학습 기록 */
   clozeAttempts?: ClozeAttemptRecord[];
-  /** 시험일 (yyyy-mm-dd). D-day 표시용, 미설정 가능 */
-  examDates?: { first?: string; second?: string };
+  /** 시험 일정 (yyyy-mm-dd). D-day·마일스톤·캘린더 내보내기용, 미설정 가능 */
+  examDates?: ExamDates;
   studyGoals?: { weeklyFirst?: number; weeklySecond?: number; dailyMinutes?: number };
   queueOrder?: string[];
   englishScore?: { test?: string; score?: number; target?: number; expiresAt?: string };
@@ -249,6 +249,26 @@ export interface AppState {
   /** 마지막 기기 간 동기화(업로드/다운로드) 시각 (ISO) */
   lastSyncAt?: string;
   plan?: { targetYear?: number; restDays?: string };
+}
+
+/** 사용자가 직접 넣는 일정(합격자 발표, 영어 성적 제출 마감 등) */
+export interface ExamMilestone {
+  id: string;
+  label: string;
+  date: string; // yyyy-mm-dd
+  done?: boolean;
+}
+
+export interface ExamDates {
+  first?: string;
+  second?: string;
+  /** 원서 접수 시작일 */
+  applyStart?: string;
+  /** 원서 접수 종료일 */
+  applyEnd?: string;
+  milestones?: ExamMilestone[];
+  /** 앱을 열 때 알릴 기준(일 전). 기본 7 */
+  remindDays?: number;
 }
 
 export interface StudyLog {

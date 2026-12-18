@@ -2,12 +2,13 @@ import type { AppState } from "./types.ts";
 import { applyQueueOrder } from "./analysis.ts";
 import { englishDaysLeft } from "./planner.ts";
 import { subjectStats } from "./quiz.ts";
+import { daysUntilDate, dueReminders } from "./schedule.ts";
 
 export interface QueueTask {
   id: string;
   title: string;
   detail: string;
-  tab: "quiz" | "essay" | "calc" | "cards" | "law" | "stats" | "backup";
+  tab: "today" | "quiz" | "essay" | "calc" | "cards" | "law" | "stats" | "backup";
   done: boolean;
   /** 예상 소요 시간(분) */
   minutes: number;
@@ -113,6 +114,21 @@ export function buildTodayQueue(
       });
     }
   }
+  // 접수·시험 등 가까운 일정은 큐 맨 앞에 경고 과제로 올린다 (알림 기준일 이내)
+  const remindDays = state.examDates?.remindDays ?? 7;
+  for (const m of dueReminders(state.examDates, today, remindDays)) {
+    const when = m.status === "ongoing"
+      ? `진행 중, ${m.endDate}까지`
+      : m.daysLeft === 0 ? "오늘입니다" : `${m.daysLeft}일 남았습니다`;
+    tasks.unshift({
+      id: `milestone-${m.id}`,
+      title: `${m.label} ${m.status === "ongoing" ? "진행 중" : m.daysLeft === 0 ? "오늘" : `D-${m.daysLeft}`}`,
+      detail: `${m.date}${m.endDate ? `~${m.endDate}` : ""} · ${when}. 공고로 최종 확인하세요.`,
+      tab: "today",
+      done: done.has(`milestone-${m.id}`),
+      minutes: 5,
+    });
+  }
   // 어제 큐에 있었지만 완료하지 못한 과제는 이월 표시 (하루 분량 상한은 예상 시간 합으로 확인)
   const yesterday = new Date(`${today}T00:00:00`);
   yesterday.setDate(yesterday.getDate() - 1);
@@ -127,11 +143,7 @@ export function buildTodayQueue(
 
 /** 시험일까지 남은 일수. 오늘=0, 지났으면 음수, 날짜가 잘못되면 null. */
 export function daysUntil(dateKey: string | undefined, today: string): number | null {
-  if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return null;
-  const target = new Date(`${dateKey}T00:00:00`);
-  const base = new Date(`${today}T00:00:00`);
-  if (Number.isNaN(target.getTime()) || Number.isNaN(base.getTime())) return null;
-  return Math.round((target.getTime() - base.getTime()) / 86_400_000);
+  return daysUntilDate(dateKey, today);
 }
 
 export function ddayLabel(days: number | null): string {

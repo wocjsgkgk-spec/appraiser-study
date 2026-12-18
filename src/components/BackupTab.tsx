@@ -333,9 +333,12 @@ export default function BackupTab({
     const ics = buildExamCalendar({
       first: state.examDates?.first,
       second: state.examDates?.second,
+      applyStart: state.examDates?.applyStart,
+      applyEnd: state.examDates?.applyEnd,
+      milestones: state.examDates?.milestones,
     });
     if (!ics) {
-      setMessage("시험일이 설정되지 않았습니다. 오늘 학습 탭에서 1차·2차 시험일을 먼저 정하세요.");
+      setMessage("시험 일정이 설정되지 않았습니다. 오늘 학습 탭에서 접수·시험일을 먼저 정하세요.");
       return;
     }
     saveBlob(new Blob([ics], { type: "text/calendar;charset=utf-8" }), "appraiser-exam.ics");

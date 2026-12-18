@@ -43,6 +43,9 @@ export function buildZipBundle(files: BundleFile[]): Uint8Array {
 export interface ExamCalendarInput {
   first?: string; // YYYY-MM-DD
   second?: string;
+  applyStart?: string;
+  applyEnd?: string;
+  milestones?: { label: string; date: string; done?: boolean }[];
   /** 알림 시점(일 전). 기본 30·7·1일 전 */
   remindDaysBefore?: number[];
 }
@@ -63,19 +66,35 @@ function parseDateKey(key: string | undefined): Date | null {
  * 유효한 시험일이 하나도 없으면 null.
  */
 export function buildExamCalendar(input: ExamCalendarInput): string | null {
-  const events: { label: string; date: Date }[] = [];
+  const events: { label: string; date: Date; endDate?: Date }[] = [];
+  const applyStart = parseDateKey(input.applyStart);
+  const applyEnd = parseDateKey(input.applyEnd);
+  if (applyStart) {
+    events.push({
+      label: "감정평가사 원서 접수",
+      date: applyStart,
+      // 종료일이 시작일보다 빠르면 하루짜리 일정으로 둔다.
+      endDate: applyEnd && applyEnd >= applyStart ? applyEnd : undefined,
+    });
+  }
   const first = parseDateKey(input.first);
   const second = parseDateKey(input.second);
   if (first) events.push({ label: "감정평가사 1차 시험", date: first });
   if (second) events.push({ label: "감정평가사 2차 시험", date: second });
+  for (const m of input.milestones ?? []) {
+    const date = parseDateKey(m.date);
+    if (date && m.label.trim() && !m.done) {
+      events.push({ label: m.label.trim().slice(0, 80), date });
+    }
+  }
   if (events.length === 0) return null;
 
   const remind = (input.remindDaysBefore ?? [30, 7, 1]).filter(
     (d) => Number.isFinite(d) && d > 0,
   );
   const cal = ical({ name: "감정평가사 시험 일정", prodId: "//appraiser-study//exam//KO" });
-  for (const { label, date } of events) {
-    const end = new Date(date.getTime() + 24 * 60 * 60 * 1000);
+  for (const { label, date, endDate } of events) {
+    const end = new Date((endDate ?? date).getTime() + 24 * 60 * 60 * 1000);
     const event = cal.createEvent({
       start: date,
       end,
