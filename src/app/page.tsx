@@ -461,7 +461,7 @@ export default function Home() {
           )}
           <DndContext sensors={dndSensors} onDragEnd={onQueueDragEnd}>
             <SortableContext items={queue.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-              <div ref={queueRef}>
+              <div ref={queueRef} className="queue-list">
                 {queue.map((task) => (
                   <SortableQueueItem key={task.id} task={task}
                     onGo={() => goTab(task.tab)}
@@ -474,6 +474,7 @@ export default function Home() {
               </div>
             </SortableContext>
           </DndContext>
+          <div className="today-panels">
           <ScheduleCard state={state} today={today} update={update} />
           <div className="card">
             <h3>통합 검색 (초성 가능, 예: ㄱㅈㅍㄱ)</h3>
@@ -515,6 +516,7 @@ export default function Home() {
                 ))}
               </MobileSheet>
             )}
+          </div>
           </div>
           <p className="muted">
             완료 {doneCount} / {queue.length}개 ·

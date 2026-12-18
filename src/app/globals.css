@@ -1387,3 +1387,137 @@ input:user-invalid,select:user-invalid,textarea:user-invalid{border-color:var(--
 .milestone-check{display:inline-flex;align-items:center;gap:8px;margin:0;cursor:pointer}
 .milestone-check input{width:22px;height:22px}
 @media (max-width:720px){.milestone{gap:8px}.milestone .ghost{min-height:44px}}
+
+/* ============================================================
+   배치 18 — 화면 채움·배치 재점검
+   문제: 넓은 화면에서 본문이 912px로 좁고 사이드바가 본문과
+   떨어져 양옆이 비어 보였고, 모바일은 하단 여백이 이중이었다.
+   해결: 셸(1480px) 기준으로 헤더·사이드바·본문·푸터를 정렬하고
+   본문을 넓히되, 큐·패널은 2열 그리드로 나눠 과밀을 피한다.
+   ============================================================ */
+:root{
+  --shell-width:1480px;
+  --sidebar-width:236px;
+  --shell-gutter:32px;
+  --content-width:1160px;
+}
+main{
+  max-width:var(--content-width);
+  min-height:calc(100dvh - var(--header-height) - 54px);
+  padding:26px var(--shell-gutter) 44px;
+}
+.app-header-inner{max-width:var(--shell-width);padding-inline:var(--shell-gutter)}
+.app-footer{
+  max-width:var(--shell-width);
+  padding:18px var(--shell-gutter) 26px;
+  text-align:left;
+}
+.study-hero{min-height:248px;padding:40px 42px;margin:16px 0 18px}
+.study-hero-title{font-size:clamp(30px,3.4vw,44px);max-width:760px}
+.study-goal-input{max-width:680px}
+.study-ring{width:168px;height:168px}
+.study-ring span{font-size:38px}
+.stat{min-height:118px;display:flex;flex-direction:column;justify-content:center}
+.queue-list{display:grid;gap:14px;margin:14px 0}
+.queue-list .queue-item{margin:0;height:100%}
+.today-panels{display:grid;gap:14px;margin:14px 0;align-items:start}
+.today-panels>.card{margin:0}
+.auth-card{width:min(440px,100%);margin-top:56px}
+.skeleton-hero{height:248px}
+.flip-card{max-width:880px;margin-inline:auto}
+
+/* 데스크톱: 사이드바를 셸 왼쪽 끝에 붙이고 본문을 넓힌다 */
+@media (min-width:1180px){
+  main{
+    max-width:var(--shell-width);
+    padding:32px var(--shell-gutter) 56px
+      calc(var(--shell-gutter) + var(--sidebar-width) + var(--shell-gutter));
+  }
+  .app-footer{
+    padding-left:calc(var(--shell-gutter) + var(--sidebar-width) + var(--shell-gutter));
+  }
+  nav.tabs{
+    position:fixed;
+    left:max(var(--shell-gutter),calc(50vw - (var(--shell-width) / 2) + var(--shell-gutter)));
+    top:calc(var(--header-height) + 24px);
+    width:var(--sidebar-width);
+    max-height:calc(100dvh - var(--header-height) - 48px);
+    overflow-y:auto;
+    flex-direction:column;align-items:stretch;
+    border-radius:28px;padding:14px;gap:6px;z-index:45;
+    background:color-mix(in srgb,var(--surface) 92%,transparent);
+    backdrop-filter:blur(14px) saturate(1.3);box-shadow:var(--shadow-md);
+  }
+  nav.tabs button{
+    justify-content:flex-start;flex:none;min-height:52px;
+    padding:12px 16px;font-size:15px;border-radius:18px;
+  }
+  nav.tabs button svg{width:21px;height:21px}
+  .nav-hint{display:block}
+  .stat-grid{grid-template-columns:repeat(4,1fr);gap:14px}
+  .skeleton-grid{grid-template-columns:repeat(4,1fr)}
+}
+
+/* 넓은 화면: 큐와 일정·검색 패널을 2열로 나눠 가로를 채운다 */
+@media (min-width:1400px){
+  .queue-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .today-panels{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+  .today-panels>.card{height:100%}
+}
+
+/* 태블릿·중간 너비: 사이드바 대신 상단 고정 탭으로 본문을 전폭 사용 */
+@media (min-width:721px) and (max-width:1179px){
+  main{padding:22px 24px 44px}
+  .app-header-inner{padding-inline:24px}
+  .app-footer{padding-inline:24px}
+  nav.tabs{
+    position:sticky;top:calc(var(--header-height) + 12px);z-index:35;
+    width:auto;max-height:none;flex-direction:row;align-items:center;
+    overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;
+    border-radius:999px;padding:6px;gap:4px;margin:4px 0 14px;
+  }
+  nav.tabs button{
+    flex:1 0 auto;justify-content:center;min-height:var(--tap-target);
+    padding:8px 14px;font-size:14px;border-radius:999px;scroll-snap-align:center;
+  }
+  .nav-hint{display:none}
+  .study-hero{padding:32px}
+  .study-ring{width:136px;height:136px}
+  .stat-grid{grid-template-columns:repeat(2,1fr)}
+}
+@media (min-width:900px) and (max-width:1179px){
+  .stat-grid{grid-template-columns:repeat(4,1fr)}
+  .skeleton-grid{grid-template-columns:repeat(4,1fr)}
+}
+
+/* 모바일: 히어로를 2열로 채우고 하단 여백은 푸터에서 한 번만 확보 */
+@media (max-width:720px){
+  main{padding:14px 14px 28px;min-height:calc(100dvh - var(--header-height) - 120px)}
+  .app-header-inner{padding-inline:14px}
+  .app-footer{padding:16px 14px calc(104px + env(safe-area-inset-bottom,0px))}
+  .study-hero{
+    display:grid;grid-template-columns:minmax(0,1fr) auto;
+    align-items:start;gap:16px;min-height:0;
+    padding:24px 20px;border-radius:26px;margin:10px 0 14px;
+  }
+  .study-hero-copy{display:contents}
+  .study-eyebrow{grid-column:1/-1;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+  .study-hero-title{grid-column:1;font-size:25px;margin-bottom:4px}
+  .study-goal-label,.study-goal-input,.hero-next,.hero-done{grid-column:1/-1}
+  .study-goal-input{max-width:none}
+  .hero-next{width:100%;justify-content:center;text-align:center}
+  .study-ring{grid-column:2;grid-row:2;width:104px;height:104px;align-self:start;margin:0}
+  .study-ring span{font-size:25px}
+  .stat{min-height:104px;padding:16px}
+  .queue-list{gap:10px}
+  .today-panels{gap:10px}
+  .card{padding:18px}
+  nav.tabs{left:10px;right:10px}
+  .skeleton-hero{height:224px}
+  .auth-card{margin-top:28px}
+}
+img,canvas{max-width:100%}
+.search-hit{flex-wrap:wrap}
+.search-hit>span{min-width:0;overflow-wrap:anywhere}
+.milestone .milestone-label{min-width:0;overflow-wrap:anywhere}
+.row>*{min-width:0}
