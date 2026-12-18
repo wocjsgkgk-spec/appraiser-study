@@ -27,9 +27,9 @@ export interface ConnectionStatus {
 
 const DEFINITIONS: { key: string; label: string; optional: boolean }[] = [
   { key: "APP_PASSWORD", label: "비밀번호 게이트", optional: false },
-  { key: "LOCAL_AI_BASE_URL", label: "로컬 AI 주소 (Magnitude 등, AI 1순위)", optional: true },
-  { key: "LOCAL_AI_MODEL", label: "로컬 AI 모델명", optional: true },
-  { key: "LOCAL_AI_API_KEY", label: "로컬 AI 키 (선택)", optional: true },
+  { key: "LOCAL_AI_BASE_URL", label: "서버 경유 로컬 AI 주소 (터널·자체 호스팅, 선택)", optional: true },
+  { key: "LOCAL_AI_MODEL", label: "서버 경유 로컬 AI 모델명 (선택)", optional: true },
+  { key: "LOCAL_AI_API_KEY", label: "서버 경유 로컬 AI 키 (선택)", optional: true },
   { key: "GEMINI_API_KEY", label: "Gemini API 키 (AI 채점 2순위)", optional: true },
   { key: "ANTHROPIC_API_KEY", label: "Anthropic API 키 (AI 채점 3순위)", optional: true },
   { key: "OPENAI_API_KEY", label: "OpenAI API 키 (AI 채점 4순위)", optional: true },

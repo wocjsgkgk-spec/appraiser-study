@@ -20,8 +20,8 @@ const SYNC_BASE_KEY = "appraiser-study-sync-base-updated-at-v1";
 /** 연결 항목별 발급·등록 안내 (값은 화면에 표시하지 않는다) */
 const CONNECTION_GUIDE: Record<string, string> = {
   APP_PASSWORD: "직접 정한 비밀번호를 Vercel 환경변수(로컬은 .env.local)에 APP_PASSWORD로 등록. 배포 시 필수.",
-  LOCAL_AI_BASE_URL: "Magnitude 등 로컬 AI의 OpenAI 호환 주소. 예: http://localhost:포트 (자체 호스팅·터널에서만 동작, Vercel 서버는 내 PC localhost에 닿지 못함).",
-  LOCAL_AI_MODEL: "로컬 AI에 불러온 모델명. 주소와 함께 있어야 1순위로 쓴다.",
+  LOCAL_AI_BASE_URL: "서버 경유 로컬 AI 주소(선택). Vercel 서버는 내 PC localhost에 닿지 못하므로 터널·자체 호스팅 주소일 때만 동작. 같은 PC에서는 튜터 탭의 무료 로컬 LLM 패널(브라우저 직접 연결)을 쓰세요.",
+  LOCAL_AI_MODEL: "서버 경유 로컬 AI 모델명. 주소와 함께 있어야 서버 AI 1순위로 쓴다.",
   LOCAL_AI_API_KEY: "선택. 로컬 AI가 키를 요구할 때만 등록.",
   GEMINI_API_KEY: "Google AI Studio에서 발급해 GEMINI_API_KEY로 등록. 무료 한도 범위에서 먼저 쓰인다.",
   ANTHROPIC_API_KEY: "Anthropic Console에서 발급해 ANTHROPIC_API_KEY로 등록.",
