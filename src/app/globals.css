@@ -1301,3 +1301,76 @@ nav.tabs button.active{background:linear-gradient(135deg,var(--accent),#123f31);
   .stat .stat-value{font-size:26px}
   .app-footer{padding-bottom:calc(118px + env(safe-area-inset-bottom,0px))}
 }
+
+/* ============================================================
+   UI/UX 재점검 배치 — 내비게이션·첫 화면·빈 상태·로딩
+   ============================================================ */
+.tab-label-short{display:none}
+.nav-hint{display:none}
+.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:26px 0 4px}
+.section-head h3{margin:0;font-size:20px}
+.search-meta{justify-content:space-between;margin-top:10px}
+.hero-next{
+  margin-top:16px;display:inline-flex;align-items:center;gap:8px;min-height:48px;
+  padding:12px 20px;border-radius:999px;border:1px solid rgba(233,207,143,.75);
+  background:rgba(255,255,255,.14);color:#fff;font-weight:700;cursor:pointer;
+  transition:background var(--transition),transform var(--transition);
+}
+.hero-next:hover{background:rgba(255,255,255,.24)}
+.hero-next:active{transform:translateY(1px)}
+.hero-done{margin-top:16px;color:#dcefe4;font-weight:600}
+.queue-item{align-items:center}
+.queue-item:has(input:checked){opacity:.72}
+.queue-item .drag-handle{min-width:44px;min-height:44px;border-radius:12px}
+.queue-item input[type="checkbox"]{width:26px;height:26px}
+.card .card{margin:10px 0;padding:16px 18px;border-radius:18px;background:var(--surface-muted);box-shadow:none}
+input:user-invalid,select:user-invalid,textarea:user-invalid{border-color:var(--danger)}
+.empty-state strong{display:block;font-size:17px;color:var(--text);margin-bottom:6px}
+.empty-state .row{margin-top:14px}
+
+/* 로딩 스켈레톤 */
+.skeleton-hero,.skeleton-card{
+  border-radius:26px;border:1px solid var(--line);
+  background:linear-gradient(100deg,var(--surface-muted) 40%,var(--surface-hover) 50%,var(--surface-muted) 60%);
+  background-size:200% 100%;animation:skeleton-shimmer 1.4s ease-in-out infinite;
+}
+.skeleton-hero{height:210px;margin:18px 0 20px}
+.skeleton-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.skeleton-card{height:118px}
+.skeleton-wide{height:150px;margin-top:14px}
+@keyframes skeleton-shimmer{from{background-position:180% 0}to{background-position:-20% 0}}
+@media (prefers-reduced-motion:reduce){.skeleton-hero,.skeleton-card{animation:none}}
+
+/* 태블릿: 탭 바를 헤더 아래 고정 */
+@media (min-width:721px) and (max-width:1023px){
+  nav.tabs{position:sticky;top:calc(var(--header-height) + 10px);z-index:35;scroll-snap-type:x proximity}
+  nav.tabs button{scroll-snap-align:center}
+  .stat-grid{grid-template-columns:repeat(2,1fr)}
+}
+
+/* 데스크톱 사이드바: 높이 제한 + 단축키 안내 */
+@media (min-width:1024px){
+  nav.tabs{max-height:calc(100dvh - 132px);overflow-y:auto}
+  .nav-hint{display:block;margin:10px 6px 2px;font-size:12px;line-height:1.55;color:var(--muted)}
+}
+
+/* 모바일: 짧은 라벨 + 스냅 스크롤 독, 헤더 압축, 큐 버튼 전폭 */
+@media (max-width:720px){
+  .tab-label-full{display:none}
+  .tab-label-short{display:inline}
+  nav.tabs{scroll-snap-type:x proximity;scroll-padding-inline:16px}
+  nav.tabs button{flex:0 0 62px;scroll-snap-align:center;font-size:12px}
+  .app-header-inner{flex-wrap:nowrap;padding-inline:14px}
+  .brand{min-width:0}
+  .brand-title{overflow:hidden;text-overflow:ellipsis}
+  .header-ddays{flex:none;flex-wrap:nowrap}
+  .dday-chip{padding:3px 8px}
+  .queue-item{gap:10px}
+  .queue-item .queue-body{flex:1 1 calc(100% - 110px)}
+  .queue-item > button.ghost:last-child{flex:1 1 100%;min-height:48px}
+  .hero-next{width:100%;justify-content:center}
+  .section-head{gap:4px}
+  .section-head .muted{flex-basis:100%}
+  .skeleton-hero{height:250px}
+  .skeleton-grid{grid-template-columns:repeat(2,1fr)}
+}

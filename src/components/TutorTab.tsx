@@ -140,7 +140,7 @@ export default function TutorTab({
           />
         </label>
         <div className="row">
-          <button onClick={() => void ask()} disabled={busy || !question.trim()}>
+          <button className="primary" aria-busy={busy} onClick={() => void ask()} disabled={busy || !question.trim()}>
             {busy ? "답변 중..." : "질문하기"}
           </button>
           <span className="muted">근거 자료 {snippets.length}건 등록됨</span>

@@ -29,6 +29,7 @@ import { reorderIds } from "@/lib/analysis";
 import { tinykeys } from "tinykeys";
 import { SHORTCUT_HINT, shortcutBindings } from "@/lib/shortcuts";
 import type { QueueTask } from "@/lib/queue";
+import { formatMinutes, nextUndoneTask, remainingMinutes } from "@/lib/ux";
 import type { AppState } from "@/lib/types";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
@@ -52,16 +53,16 @@ function TabIcon({ d }: { d: string }) {
   );
 }
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "today", label: "오늘 학습", icon: "M4 5h16M4 5v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V5M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1M8 2v4M16 2v4M9 15l2 2 4-4" },
-  { id: "quiz", label: "1차 퀴즈", icon: "M9 6h11M9 12h11M9 18h11M4 5l1 1 2-2M4 11l1 1 2-2M4 17l1 1 2-2" },
-  { id: "essay", label: "2차 첨삭 채점", icon: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" },
-  { id: "calc", label: "계산 연습", icon: "M6 2h12a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM8 6h8M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 19h.01M12 19h.01M15.5 19h.01" },
-  { id: "cards", label: "암기 카드", icon: "M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5M3 18l9 5 9-5" },
-  { id: "law", label: "법령", icon: "M12 3v18M5 21h14M12 6l-5 0M12 6l5 0M7 6l-2.5 6a3.5 3.5 0 0 0 5 0L7 6ZM17 6l-2.5 6a3.5 3.5 0 0 0 5 0L17 6Z" },
-  { id: "tutor", label: "AI 튜터", icon: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5" },
-  { id: "stats", label: "성적·모의고사", icon: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
-  { id: "backup", label: "백업·사용량", icon: "M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8M3 8l2-5h14l2 5H3ZM10 12h4" },
+const TABS: { id: Tab; label: string; short: string; icon: string }[] = [
+  { id: "today", label: "오늘 학습", short: "오늘", icon: "M4 5h16M4 5v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V5M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1M8 2v4M16 2v4M9 15l2 2 4-4" },
+  { id: "quiz", label: "1차 퀴즈", short: "1차", icon: "M9 6h11M9 12h11M9 18h11M4 5l1 1 2-2M4 11l1 1 2-2M4 17l1 1 2-2" },
+  { id: "essay", label: "2차 첨삭 채점", short: "2차", icon: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" },
+  { id: "calc", label: "계산 연습", short: "계산", icon: "M6 2h12a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM8 6h8M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 19h.01M12 19h.01M15.5 19h.01" },
+  { id: "cards", label: "암기 카드", short: "카드", icon: "M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5M3 18l9 5 9-5" },
+  { id: "law", label: "법령", short: "법령", icon: "M12 3v18M5 21h14M12 6l-5 0M12 6l5 0M7 6l-2.5 6a3.5 3.5 0 0 0 5 0L7 6ZM17 6l-2.5 6a3.5 3.5 0 0 0 5 0L17 6Z" },
+  { id: "tutor", label: "AI 튜터", short: "튜터", icon: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5" },
+  { id: "stats", label: "성적·모의고사", short: "성적", icon: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
+  { id: "backup", label: "백업·사용량", short: "백업", icon: "M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8M3 8l2-5h14l2 5H3ZM10 12h4" },
 ];
 
 /** 앱 헤더: 브랜드 + 시험 D-day 칩 */
@@ -141,6 +142,8 @@ export default function Home() {
   } | null>(null);
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [focusGoal, setFocusGoal] = useState(() => {
     try { return normalizeFocusGoal(localStorage.getItem(focusGoalKey(todayKey()))); } catch { return ""; }
@@ -155,6 +158,21 @@ export default function Home() {
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+
+  const goTab = useCallback((next: Tab) => {
+    setTab((prev) => {
+      if (prev !== next && typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    navRef.current
+      ?.querySelector<HTMLElement>("[aria-current='page']")
+      ?.scrollIntoView({ block: "nearest", inline: "center", behavior: "auto" });
+  }, [tab]);
 
   useEffect(() => {
     fetch("/api/auth")
@@ -246,9 +264,11 @@ export default function Home() {
     prevQueueDone.current = done;
   }, [queue]);
 
-  useEffect(() => tinykeys(window, shortcutBindings((t) => setTab(t))), []);
+  useEffect(() => tinykeys(window, shortcutBindings((t) => goTab(t))), [goTab]);
 
   async function login() {
+    if (authBusy || !password) return;
+    setAuthBusy(true);
     try {
       const res = await fetch("/api/auth", {
         method: "POST",
@@ -263,6 +283,8 @@ export default function Home() {
       }
     } catch {
       setAuthError("서버에 연결하지 못했습니다. 잠시 후 다시 시도하세요.");
+    } finally {
+      setAuthBusy(false);
     }
   }
 
@@ -270,8 +292,14 @@ export default function Home() {
     return (
       <>
         <AppHeader />
-        <main>
-          <p className="loading-note" role="status">불러오는 중...</p>
+        <main aria-busy="true">
+          <p className="sr-only" role="status">학습 데이터를 불러오는 중입니다.</p>
+          <div className="skeleton-hero" aria-hidden="true" />
+          <div className="skeleton-grid" aria-hidden="true">
+            <div className="skeleton-card" /><div className="skeleton-card" />
+            <div className="skeleton-card" /><div className="skeleton-card" />
+          </div>
+          <div className="skeleton-card skeleton-wide" aria-hidden="true" />
         </main>
       </>
     );
@@ -295,8 +323,8 @@ export default function Home() {
               onKeyDown={(e) => e.key === "Enter" && void login()}
             />
             {authError && <div className="banner danger" role="alert">{authError}</div>}
-            <button className="primary" onClick={() => void login()}>
-              들어가기
+            <button className="primary" disabled={authBusy || !password} aria-busy={authBusy} onClick={() => void login()}>
+              {authBusy ? "확인 중..." : "들어가기"}
             </button>
           </div>
         </main>
@@ -338,19 +366,20 @@ export default function Home() {
           있습니다. 배포할 때는 반드시 설정하세요.
         </div>
       )}
-      <nav className="tabs" aria-label="학습 메뉴" title={SHORTCUT_HINT}>
+      <nav ref={navRef} className="tabs" aria-label="학습 메뉴" title={SHORTCUT_HINT}>
         {TABS.map((t) => (
           <button
             key={t.id}
             className={tab === t.id ? "active" : ""}
             aria-pressed={tab === t.id}
             aria-current={tab === t.id ? "page" : undefined}
-            onClick={() => setTab(t.id)}
+            onClick={() => goTab(t.id)}
           >
             <TabIcon d={t.icon} />
-            <span>{t.label}</span>
+            <span className="tab-label-full">{t.label}</span><span className="tab-label-short" aria-hidden="true">{t.short}</span>
           </button>
         ))}
+        <p className="nav-hint">{SHORTCUT_HINT}</p>
       </nav>
 
       {tab === "today" && (
@@ -364,6 +393,13 @@ export default function Home() {
               <input id="focus-goal" className="study-goal-input" value={focusGoal} maxLength={80}
                 placeholder="예: 민법 오답 20개와 논술 1문항 첨삭"
                 onChange={(e) => { const v = normalizeFocusGoal(e.target.value); setFocusGoal(e.target.value); try { localStorage.setItem(focusGoalKey(today), v); } catch { /* 무시 */ } }} />
+              {nextUndoneTask(queue) ? (
+                <button type="button" className="hero-next" onClick={() => goTab(nextUndoneTask(queue)!.tab)}>
+                  다음 할 일 바로 시작: {nextUndoneTask(queue)!.title} →
+                </button>
+              ) : queue.length > 0 ? (
+                <p className="hero-done">오늘 큐를 모두 마쳤습니다. 가볍게 복습만 남겨 두세요.</p>
+              ) : null}
             </div>
             <div className="study-ring" role="img" aria-label={`오늘 진행률 ${queuePercent}%`}
               style={{ background: `conic-gradient(var(--gold) ${queuePercent * 3.6}deg, rgba(255,255,255,.18) 0deg)` }}>
@@ -372,19 +408,12 @@ export default function Home() {
           </div>
           <div className="stat-grid">
             <div className="stat">
-              <div className="stat-label">오늘 진행률</div>
-              <div className="stat-value">{queuePercent}%</div>
-              <div
-                className="progress"
-                role="progressbar"
-                aria-label="오늘 학습 큐 진행률"
-                aria-valuenow={queuePercent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <div className="progress-fill" style={{ width: `${queuePercent}%` }} />
+              <div className="stat-label">남은 예상 시간</div>
+              <div className="stat-value">{formatMinutes(remainingMinutes(queue))}</div>
+              <div className="stat-detail">
+                완료 {doneCount} / {queue.length}개
+                {state.studyGoals?.dailyMinutes ? ` · 하루 목표 ${state.studyGoals.dailyMinutes}분` : ""}
               </div>
-              <div className="stat-detail">완료 {doneCount} / {queue.length}개</div>
             </div>
             <div className="stat">
               <div className="stat-label">복습할 암기 카드</div>
@@ -414,6 +443,35 @@ export default function Home() {
               {" "}— 오늘 큐에서 이 과목을 우선하세요.
             </div>
           )}
+          <div className="section-head">
+            <h3>오늘 큐</h3>
+            <span className="muted">⠿ 손잡이를 끌거나 키보드로 순서를 조정할 수 있습니다{queue.some((t) => t.carriedOver) ? " · 어제 과제는 이월로 표시됩니다" : ""}</span>
+          </div>
+          {queue.length === 0 && (
+            <div className="card empty-state">
+              <strong>오늘 큐가 비어 있습니다.</strong>
+              <p className="muted">암기 카드 복습이나 1차 오답 다시 풀기부터 가볍게 시작해 보세요.</p>
+              <div className="row" style={{ justifyContent: "center" }}>
+                <button className="primary" onClick={() => goTab("cards")}>암기 카드로 가기</button>
+                <button className="ghost" onClick={() => goTab("quiz")}>1차 퀴즈로 가기</button>
+              </div>
+            </div>
+          )}
+          <DndContext sensors={dndSensors} onDragEnd={onQueueDragEnd}>
+            <SortableContext items={queue.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+              <div ref={queueRef}>
+                {queue.map((task) => (
+                  <SortableQueueItem key={task.id} task={task}
+                    onGo={() => goTab(task.tab)}
+                    onToggle={(checked) => update((s) => {
+                      const done = new Set(s.completions[today] ?? []);
+                      if (checked) done.add(task.id); else done.delete(task.id);
+                      return { ...s, completions: { ...s.completions, [today]: [...done] } };
+                    })} />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
           <div className="card card-accent">
             <div className="row" style={{ justifyContent: "space-between" }}>
               <strong>시험일 D-day</strong>
@@ -446,27 +504,6 @@ export default function Home() {
               </label>
             </div>
           </div>
-          <p className="muted">
-            ⠿ 손잡이를 끌거나 키보드로 오늘 큐 순서를 조정할 수 있습니다. 순서는 저장됩니다.
-            오늘 큐 예상 시간 합계 약 {queue.filter((t) => !t.done).reduce((s, t) => s + t.minutes, 0)}분
-            {state.studyGoals?.dailyMinutes ? ` (하루 목표 ${state.studyGoals.dailyMinutes}분)` : ""}.
-            {queue.some((t) => t.carriedOver) && " 어제 못 끝낸 과제는 이월로 표시됩니다."}
-          </p>
-          <DndContext sensors={dndSensors} onDragEnd={onQueueDragEnd}>
-            <SortableContext items={queue.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-              <div ref={queueRef}>
-                {queue.map((task) => (
-                  <SortableQueueItem key={task.id} task={task}
-                    onGo={() => setTab(task.tab)}
-                    onToggle={(checked) => update((s) => {
-                      const done = new Set(s.completions[today] ?? []);
-                      if (checked) done.add(task.id); else done.delete(task.id);
-                      return { ...s, completions: { ...s.completions, [today]: [...done] } };
-                    })} />
-                ))}
-              </div>
-            </SortableContext>
-          </DndContext>
           <div className="card">
             <h3>통합 검색 (초성 가능, 예: ㄱㅈㅍㄱ)</h3>
             <input
@@ -476,8 +513,13 @@ export default function Home() {
               aria-label="통합 검색"
               style={{ width: "100%" }}
             />
-            {searchQuery.trim() && searchHits.length === 0 && (
-              <p className="muted">검색 결과가 없습니다.</p>
+            {searchQuery.trim() && (
+              <div className="row search-meta">
+                <span className="muted" role="status">
+                  {searchHits.length > 0 ? `${searchHits.length}건 찾았습니다.` : "검색 결과가 없습니다. 초성이나 다른 단어로 시도해 보세요."}
+                </span>
+                <button type="button" className="ghost" onClick={() => setSearchQuery("")}>검색 지우기</button>
+              </div>
             )}
             <div ref={searchRef}>
             {searchHits.map((hit, i) => (
@@ -486,7 +528,7 @@ export default function Home() {
                 <button
                   className="ghost"
                   aria-label={`${hit.title}으로 이동`}
-                  onClick={() => setTab(hit.tab)}
+                  onClick={() => goTab(hit.tab)}
                 >
                   이동
                 </button>
