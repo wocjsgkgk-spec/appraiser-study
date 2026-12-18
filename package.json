@@ -6,7 +6,9 @@
     "canvas-confetti": "1.9.4",
     "diff": "9.0.0",
     "es-hangul": "2.4.0",
+    "fflate": "0.8.4",
     "fuse.js": "7.5.0",
+    "ical-generator": "11.1.5",
     "idb": "8.0.4",
     "katex": "0.19.1",
     "marked": "18.4.2",
@@ -15,6 +17,7 @@
     "pdfjs-dist": "6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "tinykeys": "4.0.1",
     "ts-fsrs": "6.0.1",
     "uplot": "1.6.32",
     "vaul": "1.1.2"

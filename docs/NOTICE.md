@@ -50,3 +50,14 @@ tesseract.js OCR은 한국어 자필 정확도와 번들 무게 때문에 보류
 ## 검토 후 코드 미복사: LangBot / Magnitude (2026-12-18)
 - LangBot: https://github.com/langbot-app/LangBot — Apache-2.0, Python 중심의 채팅 플랫폼(Discord·Slack·Telegram 등) AI 에이전트·지식베이스 서버. 별 25,584, 커밋 6,794, 릴리스 226(2026-12-18 조회). 라이선스는 허용적이나 별도 서버·채팅 플랫폼 연동이 전제라 Next.js/Vercel 학습 앱에 코드를 벤더링하면 런타임과 운영 부담이 맞지 않는다. 대신 지식베이스 대화 개념만 앱 안에 재구현했다(AI 튜터 탭: 등록 조문·카드·문제 근거 검색, 출처 표기, 근거 없으면 없다고 표시). 코드 복사 없음.
 - Magnitude: https://github.com/magnitudedev/magnitude — Apache-2.0, GPU·RAM·SSD에 모델을 나눠 올리는 로컬 추론 엔진(Rust/TypeScript, 데스크톱·CLI). 별 21,770, 커밋 4,224, 릴리스 131(2026-12-18 조회). 라이선스는 허용적이나 네이티브 추론 엔진이라 웹 앱에 벤더링할 수 없다. 대신 OpenAI 호환 API 연동만 구현했다(LOCAL_AI_BASE_URL·LOCAL_AI_MODEL, AI 1순위, 메타데이터 주소 차단). Vercel 서버는 사용자 PC localhost에 닿지 못하므로 자체 호스팅·터널에서 동작한다. 코드 복사 없음.
+
+## 벤더링 배치 (2026-12-18, 무결점 선별)
+모두 npm 버전 고정 의존성, 런타임 의존성 0. 2026-12-18 순차 조회로 라이선스·유지보수·크기를 검사했다.
+
+| 패키지 | 버전 | 라이선스 | 저장소 | 용도 | 검사 |
+|---|---|---|---|---|---|
+| fflate | 0.8.4 | MIT | https://github.com/101arrowz/fflate | 백업 ZIP 묶음(복원 JSON+CSV+요약) | 별 3,137, 2026-12-17 갱신, TypeScript |
+| tinykeys | 4.0.1 | MIT | https://github.com/jamiebuilds/tinykeys | Alt+1~9 탭 이동 단축키(입력 중 자동 무시) | 별 4,109, 2026-12-15 갱신, 약 1KB |
+| ical-generator | 11.1.5 | MIT | https://github.com/sebbo2002/ical-generator | 시험 일정 .ics 내보내기(종일 일정+30·7·1일 전 알림) | 별 859, 이슈 0, 2026-12-13 갱신 |
+
+검토 후 제외: decimal.js(MIT, 별 7,277)는 계산 연습이 이미 단계별 반올림 채점이라 도입 이득이 작아 보류. LangBot·Magnitude는 앞 항목 참조.

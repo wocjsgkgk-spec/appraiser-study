@@ -7,6 +7,8 @@ import { todayKey } from "@/lib/cards";
 import { summarizeUsage } from "@/lib/usage";
 import { syncStateSummary } from "@/lib/sync";
 import { buildJarvisSummary, summaryToJson, summaryToMarkdown } from "@/lib/summary";
+// fflate 0.8.4 · ical-generator 11.1.5 (MIT, 버전 고정) — ZIP 묶음·캘린더 내보내기
+import { buildExamCalendar, buildZipBundle } from "@/lib/bundle";
 import type { ConnectionStatus } from "@/lib/status";
 import { uid } from "./shared";
 import type { AppState } from "@/lib/types";
@@ -291,6 +293,54 @@ export default function BackupTab({
     setMessage("CSV 파일을 내려받았습니다.");
   }
 
+  function saveBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  /** 복원용 JSON + 각종 CSV + 요약을 ZIP 하나로 묶어 내려받는다. */
+  function downloadZip() {
+    const day = todayKey();
+    const zip = buildZipBundle([
+      { name: `backup-${day}.json`, text: exportState(state) },
+      { name: `questions-${day}.csv`, text: questionsToCsv(state.questions) },
+      { name: `cards-${day}.csv`, text: cardsToCsv(state.cards) },
+      { name: `cards-${day}.tsv`, text: cardsToTsv(state.cards) },
+      { name: `wrong-notes-${day}.csv`, text: wrongNotesToCsv(state.questions, state.wrongNotes) },
+      {
+        name: `answers-${day}.csv`,
+        text: answersToCsv(state.answers, (id) => state.essays.find((e) => e.id === id)?.title ?? "(삭제된 문항)"),
+      },
+      { name: `study-logs-${day}.csv`, text: studyLogsToCsv(state.studyLogs ?? []) },
+      { name: `summary-${day}.md`, text: summaryText("md") },
+      {
+        name: "README.txt",
+        text: "복원은 backup-*.json을 앱의 JSON 가져오기로 하세요. CSV·요약은 열람용입니다.\n자필 답안 파일 본문은 포함되지 않습니다.\n",
+      },
+    ]);
+    saveBlob(new Blob([zip as BlobPart], { type: "application/zip" }), `appraiser-study-backup-${day}.zip`);
+    update((s) => ({ ...s, lastBackupAt: new Date().toISOString() }));
+    setMessage("백업 ZIP을 내려받았습니다. 복원은 안의 backup JSON으로 하세요.");
+  }
+
+  /** 시험일을 휴대폰·PC 캘린더에 넣을 수 있는 .ics로 내려받는다. */
+  function downloadCalendar() {
+    const ics = buildExamCalendar({
+      first: state.examDates?.first,
+      second: state.examDates?.second,
+    });
+    if (!ics) {
+      setMessage("시험일이 설정되지 않았습니다. 오늘 학습 탭에서 1차·2차 시험일을 먼저 정하세요.");
+      return;
+    }
+    saveBlob(new Blob([ics], { type: "text/calendar;charset=utf-8" }), "appraiser-exam.ics");
+    setMessage("시험 일정 .ics를 내려받았습니다. 캘린더 앱에서 열면 30·7·1일 전 알림과 함께 등록됩니다.");
+  }
+
   async function importCsv(file: File) {
     try {
       const text = await file.text();
@@ -380,7 +430,9 @@ export default function BackupTab({
           백업되며, 원본 파일은 따로 보관하세요.
         </p>
         <div className="row">
-          <button className="primary" onClick={download}>JSON 내보내기</button>
+          <button className="primary" onClick={downloadZip}>백업 ZIP 한 번에 내보내기</button>
+          <button className="ghost" onClick={download}>JSON 내보내기</button>
+          <button className="ghost" onClick={downloadCalendar}>시험 일정 캘린더(.ics) 내보내기</button>
           <button className="ghost" onClick={() => fileRef.current?.click()}>
             JSON 가져오기 (기존 데이터 교체)
           </button>

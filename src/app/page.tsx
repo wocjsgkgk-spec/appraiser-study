@@ -25,6 +25,9 @@ import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type 
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { reorderIds } from "@/lib/analysis";
+// tinykeys 4.0.1 (MIT, https://github.com/jamiebuilds/tinykeys) 버전 고정 — Alt+숫자 탭 이동
+import { tinykeys } from "tinykeys";
+import { SHORTCUT_HINT, shortcutBindings } from "@/lib/shortcuts";
 import type { QueueTask } from "@/lib/queue";
 import type { AppState } from "@/lib/types";
 
@@ -243,6 +246,8 @@ export default function Home() {
     prevQueueDone.current = done;
   }, [queue]);
 
+  useEffect(() => tinykeys(window, shortcutBindings((t) => setTab(t))), []);
+
   async function login() {
     try {
       const res = await fetch("/api/auth", {
@@ -333,7 +338,7 @@ export default function Home() {
           있습니다. 배포할 때는 반드시 설정하세요.
         </div>
       )}
-      <nav className="tabs" aria-label="학습 메뉴">
+      <nav className="tabs" aria-label="학습 메뉴" title={SHORTCUT_HINT}>
         {TABS.map((t) => (
           <button
             key={t.id}
