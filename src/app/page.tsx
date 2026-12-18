@@ -558,7 +558,7 @@ export default function Home() {
       {tab === "cards" && <CardsTab state={state} update={update} />}
       {tab === "law" && <LawTab state={state} update={update} />}
       {tab === "tutor" && <TutorTab state={state} update={update} />}
-      {tab === "stats" && <StatsTab state={state} update={update} />}
+      {tab === "stats" && <StatsTab state={state} update={update} go={(t) => setTab(t as Tab)} />}
       {tab === "backup" && (
         <BackupTab state={state} update={update} limits={auth.limits} />
       )}

@@ -10,11 +10,13 @@ import { axisRates, weakRubrics } from "@/lib/analysis";
 import { celebrate } from "@/lib/celebrate";
 import { englishStatus, studySummary, weeklyBalance } from "@/lib/planner";
 import { readiness } from "@/lib/readiness";
+import { dataQuality, weeklyReview } from "@/lib/review";
 import { applyAttemptToWrongNotes, subjectStats } from "@/lib/quiz";
 import type { AppState, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 
-export default function StatsTab({ state, update }: { state: AppState; update: Updater }) {
+export default function StatsTab({ state, update, go }: { state: AppState; update: Updater; go?: (tab: string) => void }) {
+  const [copied, setCopied] = useState(false);
   const stats = subjectStats(state.attempts);
   const activity = last7DaysActivity(state, todayKey());
   const reasons = wrongReasonStats(state.wrongNotes);
@@ -112,6 +114,33 @@ export default function StatsTab({ state, update }: { state: AppState; update: U
             <p>1차 {r.firstScore === null ? "기록 없음" : `${r.firstScore}점`} · 2차 {r.secondScore === null ? "기록 없음" : `${r.secondScore}점`}{r.weakestSubject ? ` · 가장 약한 과목 ${r.weakestSubject}` : ""}</p>
             <p className="muted">{r.recommendation}</p>
             <p className="muted">{r.sampleNote}</p>
+          </div>
+        );
+      })()}
+
+      {(() => {
+        const review = weeklyReview(state, todayKey());
+        const issues = dataQuality(state, todayKey());
+        return (
+          <div className="card">
+            <h3>주간 회고·다음 주 집중</h3>
+            <ul>{review.focus.map((f) => <li key={f}>{f}</li>)}</ul>
+            <div className="row">
+              <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(review.markdown); setCopied(true); } catch { setCopied(false); } }}>
+                {copied ? "복사됨" : "회고 마크다운 복사"}
+              </button>
+            </div>
+            <h3>데이터 점검</h3>
+            {issues.length === 0 ? <p className="muted">점검 항목이 없습니다. 데이터가 잘 갖춰져 있습니다.</p> : (
+              <ul>
+                {issues.map((i) => (
+                  <li key={i.title}>
+                    <strong>{i.level === "warn" ? "⚠ " : ""}{i.title}</strong> — {i.detail}{" "}
+                    {go && <button type="button" onClick={() => go(i.tab)}>바로 가기</button>}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         );
       })()}
