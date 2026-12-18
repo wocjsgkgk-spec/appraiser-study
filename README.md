@@ -46,9 +46,11 @@ npm run build
 | 변수 | 용도 |
 |---|---|
 | `APP_PASSWORD` | 단일 사용자 비밀번호. 비우면 로컬 개발 모드 |
-| `GEMINI_API_KEY` | AI 채점 1순위(무료 우선) |
-| `ANTHROPIC_API_KEY` | AI 채점 2순위 |
-| `OPENAI_API_KEY` | AI 채점 3순위 |
+| `LOCAL_AI_BASE_URL` / `LOCAL_AI_MODEL` | 로컬 AI(Magnitude 등 OpenAI 호환) 주소·모델, AI 1순위. 자체 호스팅·터널에서 동작(Vercel은 내 PC localhost 도달 불가) |
+| `LOCAL_AI_API_KEY` | 로컬 AI 키(선택) |
+| `GEMINI_API_KEY` | AI 채점 2순위(무료 우선) |
+| `ANTHROPIC_API_KEY` | AI 채점 3순위 |
+| `OPENAI_API_KEY` | AI 채점 4순위 |
 | `GEMINI_MODEL` / `ANTHROPIC_MODEL` / `OPENAI_MODEL` | 모델명(선택, 비우면 기본값) |
 | `AI_FREE_DAILY_CALL_LIMIT` | 무료 한도 추정: 하루 호출 수 (기본 100) |
 | `AI_FREE_MONTHLY_TOKEN_LIMIT` | 무료 한도 추정: 월 토큰 (기본 1,000,000) |
@@ -122,3 +124,8 @@ AI 키를 넣는 것은 사용자의 선택이며, 과금은 자동으로 활성
 - 위 환경변수 실제 등록 여부 결정·실행 (키 발급 포함). 등록 전까지는 규칙 기반 채점·직접 조문 등록·JSON 백업으로 동작한다.
 - 실제 기출·모범답안 데이터 입력(본인 입력), 샘플 조문 3개를 원문으로 교체.
 - 손글씨 OCR은 미구현(자필은 뷰어+첨삭 메모+수동 텍스트 입력 방식 유지).
+
+## 배치 12 (2026-12-18): LangBot·Magnitude 검사와 개념 연동
+- 두 저장소 모두 Apache-2.0이고 활발히 유지되지만, LangBot은 Python 채팅 플랫폼 서버, Magnitude는 네이티브 로컬 추론 엔진이라 코드를 벤더링하지 않았다. 근거는 docs/NOTICE.md.
+- **AI 튜터 탭**: 등록 조문·암기 카드·1차/2차 문제를 근거로 질문에 답하고 출처 번호를 붙인다. 근거가 없으면 없다고 말하며, AI 미연결 시 등록 자료 원문을 보여준다.
+- **로컬 AI 연동**: Magnitude 등 OpenAI 호환 엔드포인트를 AI 1순위로 시도하고 실패하면 Gemini → Anthropic → OpenAI로 넘어간다. 채점과 튜터 공통.

@@ -1,0 +1,178 @@
+/**
+ * AI 제공자 호출 (서버 전용).
+ * 순서: 로컬 AI(Magnitude 등 OpenAI 호환, 무료·기기 내) -> Gemini -> Anthropic -> OpenAI.
+ * 로컬 AI는 LOCAL_AI_BASE_URL과 LOCAL_AI_MODEL이 모두 있을 때만 시도한다.
+ * 배포 서버(Vercel)는 사용자 PC의 localhost에 닿지 못하므로, 로컬 AI는
+ * 자체 호스팅이나 터널 주소일 때 동작한다. 실패하면 다음 제공자로 넘어간다.
+ */
+import { localAiChatUrl, normalizeLocalAiBaseUrl } from "./tutor";
+
+export interface AiOutcome {
+  provider: string;
+  text: string;
+  tokensIn: number;
+  tokensOut: number;
+}
+
+const TIMEOUT_MS = 60_000;
+
+function env(name: string): string {
+  return (process.env[name] ?? "").trim();
+}
+
+async function callLocal(prompt: string, jsonMode: boolean): Promise<AiOutcome> {
+  const base = normalizeLocalAiBaseUrl(env("LOCAL_AI_BASE_URL"));
+  const model = env("LOCAL_AI_MODEL");
+  if (!base || !model) throw new Error("로컬 AI 주소·모델 미설정");
+  const key = env("LOCAL_AI_API_KEY");
+  const res = await fetch(localAiChatUrl(base), {
+    method: "POST",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers: {
+      "Content-Type": "application/json",
+      ...(key ? { Authorization: `Bearer ${key}` } : {}),
+    },
+    body: JSON.stringify({
+      model,
+      ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+  if (!res.ok) throw new Error(`로컬 AI HTTP ${res.status}`);
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  };
+  return {
+    provider: "local",
+    text: data.choices?.[0]?.message?.content ?? "",
+    tokensIn: data.usage?.prompt_tokens ?? 0,
+    tokensOut: data.usage?.completion_tokens ?? 0,
+  };
+}
+
+async function callGemini(prompt: string, jsonMode: boolean): Promise<AiOutcome> {
+  const model = env("GEMINI_MODEL") || "gemini-2.0-flash";
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    {
+      method: "POST",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env("GEMINI_API_KEY") },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        ...(jsonMode ? { generationConfig: { responseMimeType: "application/json" } } : {}),
+      }),
+    },
+  );
+  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+  const data = (await res.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+  };
+  return {
+    provider: "gemini",
+    text: data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "",
+    tokensIn: data.usageMetadata?.promptTokenCount ?? 0,
+    tokensOut: data.usageMetadata?.candidatesTokenCount ?? 0,
+  };
+}
+
+async function callAnthropic(prompt: string): Promise<AiOutcome> {
+  const model = env("ANTHROPIC_MODEL") || "claude-sonnet-4-5";
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": env("ANTHROPIC_API_KEY"),
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 4096,
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+  if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}`);
+  const data = (await res.json()) as {
+    content?: { type: string; text?: string }[];
+    usage?: { input_tokens?: number; output_tokens?: number };
+  };
+  return {
+    provider: "anthropic",
+    text: (data.content ?? []).map((c) => c.text ?? "").join(""),
+    tokensIn: data.usage?.input_tokens ?? 0,
+    tokensOut: data.usage?.output_tokens ?? 0,
+  };
+}
+
+async function callOpenAi(prompt: string, jsonMode: boolean): Promise<AiOutcome> {
+  const model = env("OPENAI_MODEL") || "gpt-4o-mini";
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${env("OPENAI_API_KEY")}`,
+    },
+    body: JSON.stringify({
+      model,
+      ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+  if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
+  const data = (await res.json()) as {
+    choices?: { message?: { content?: string } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number };
+  };
+  return {
+    provider: "openai",
+    text: data.choices?.[0]?.message?.content ?? "",
+    tokensIn: data.usage?.prompt_tokens ?? 0,
+    tokensOut: data.usage?.completion_tokens ?? 0,
+  };
+}
+
+export interface ProviderAttempt {
+  name: string;
+  configured: boolean;
+  call: (prompt: string, jsonMode: boolean) => Promise<AiOutcome>;
+}
+
+export function aiProviders(): ProviderAttempt[] {
+  return [
+    {
+      name: "local",
+      configured:
+        normalizeLocalAiBaseUrl(env("LOCAL_AI_BASE_URL")) !== null &&
+        env("LOCAL_AI_MODEL").length > 0,
+      call: callLocal,
+    },
+    { name: "gemini", configured: env("GEMINI_API_KEY").length > 0, call: callGemini },
+    { name: "anthropic", configured: env("ANTHROPIC_API_KEY").length > 0, call: (p) => callAnthropic(p) },
+    { name: "openai", configured: env("OPENAI_API_KEY").length > 0, call: callOpenAi },
+  ];
+}
+
+/** 설정된 제공자를 순서대로 시도한다. 전부 실패하면 마지막 오류를 던진다. */
+export async function callAi(prompt: string, jsonMode: boolean): Promise<AiOutcome> {
+  const configured = aiProviders().filter((p) => p.configured);
+  if (configured.length === 0) throw new Error("AI 제공자 미설정");
+  let lastError: unknown = null;
+  for (const provider of configured) {
+    try {
+      const outcome = await provider.call(prompt, jsonMode);
+      if (outcome.text.trim()) return outcome;
+      lastError = new Error(`${provider.name} 빈 응답`);
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("AI 호출 실패");
+}
+
+export function hasAiProvider(): boolean {
+  return aiProviders().some((p) => p.configured);
+}

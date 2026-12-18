@@ -18,6 +18,9 @@ const SYNC_BASE_KEY = "appraiser-study-sync-base-updated-at-v1";
 /** 연결 항목별 발급·등록 안내 (값은 화면에 표시하지 않는다) */
 const CONNECTION_GUIDE: Record<string, string> = {
   APP_PASSWORD: "직접 정한 비밀번호를 Vercel 환경변수(로컬은 .env.local)에 APP_PASSWORD로 등록. 배포 시 필수.",
+  LOCAL_AI_BASE_URL: "Magnitude 등 로컬 AI의 OpenAI 호환 주소. 예: http://localhost:포트 (자체 호스팅·터널에서만 동작, Vercel 서버는 내 PC localhost에 닿지 못함).",
+  LOCAL_AI_MODEL: "로컬 AI에 불러온 모델명. 주소와 함께 있어야 1순위로 쓴다.",
+  LOCAL_AI_API_KEY: "선택. 로컬 AI가 키를 요구할 때만 등록.",
   GEMINI_API_KEY: "Google AI Studio에서 발급해 GEMINI_API_KEY로 등록. 무료 한도 범위에서 먼저 쓰인다.",
   ANTHROPIC_API_KEY: "Anthropic Console에서 발급해 ANTHROPIC_API_KEY로 등록.",
   OPENAI_API_KEY: "OpenAI 플랫폼에서 발급해 OPENAI_API_KEY로 등록.",
@@ -465,10 +468,10 @@ export default function BackupTab({
               </tbody>
             </table>
             <p className="muted">
-              AI 채점 우선순위: Gemini → Anthropic → OpenAI 순으로 키가 있는
+              AI 우선순위: 로컬 AI → Gemini → Anthropic → OpenAI 순으로 설정된
               첫 제공자를 씁니다.{" "}
               {conn.aiProvider
-                ? `지금은 ${conn.aiProvider} 키가 있어 AI 채점을 시도하고, 호출이 실패하면 규칙 기반 자가 채점(참고용)으로 대체합니다.`
+                ? `지금은 ${conn.aiProvider}가 설정돼 AI 채점·튜터를 시도하고, 호출이 실패하면 다음 제공자나 규칙 기반 자가 채점(참고용)으로 대체합니다.`
                 : "지금은 AI 키가 없어 규칙 기반 자가 채점(참고용)으로 동작합니다."}{" "}
               키를 넣는 것은 본인 선택이며 과금은 자동으로 활성화되지 않습니다.
               {!conn.gateEnabled &&

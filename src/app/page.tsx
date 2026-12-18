@@ -8,6 +8,7 @@ import EssayTab from "@/components/EssayTab";
 import LawTab from "@/components/LawTab";
 import QuizTab from "@/components/QuizTab";
 import StatsTab from "@/components/StatsTab";
+import TutorTab from "@/components/TutorTab";
 import { dueCards, todayKey } from "@/lib/cards";
 import { buildTodayQueue, daysUntil, ddayLabel } from "@/lib/queue";
 import { activeWrongQuestions, subjectStats } from "@/lib/quiz";
@@ -28,7 +29,7 @@ import type { QueueTask } from "@/lib/queue";
 import type { AppState } from "@/lib/types";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
-type Tab = "today" | "quiz" | "essay" | "calc" | "cards" | "law" | "stats" | "backup";
+type Tab = "today" | "quiz" | "essay" | "calc" | "cards" | "law" | "tutor" | "stats" | "backup";
 
 /** 탭 아이콘 (인라인 SVG, stroke=currentColor) */
 function TabIcon({ d }: { d: string }) {
@@ -55,6 +56,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "calc", label: "계산 연습", icon: "M6 2h12a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM8 6h8M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 19h.01M12 19h.01M15.5 19h.01" },
   { id: "cards", label: "암기 카드", icon: "M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5M3 18l9 5 9-5" },
   { id: "law", label: "법령", icon: "M12 3v18M5 21h14M12 6l-5 0M12 6l5 0M7 6l-2.5 6a3.5 3.5 0 0 0 5 0L7 6ZM17 6l-2.5 6a3.5 3.5 0 0 0 5 0L17 6Z" },
+  { id: "tutor", label: "AI 튜터", icon: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5" },
   { id: "stats", label: "성적·모의고사", icon: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
   { id: "backup", label: "백업·사용량", icon: "M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8M3 8l2-5h14l2 5H3ZM10 12h4" },
 ];
@@ -508,6 +510,7 @@ export default function Home() {
       {tab === "calc" && <CalcTab state={state} update={update} />}
       {tab === "cards" && <CardsTab state={state} update={update} />}
       {tab === "law" && <LawTab state={state} update={update} />}
+      {tab === "tutor" && <TutorTab state={state} update={update} />}
       {tab === "stats" && <StatsTab state={state} update={update} />}
       {tab === "backup" && (
         <BackupTab state={state} update={update} limits={auth.limits} />

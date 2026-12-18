@@ -19,7 +19,7 @@ export interface ConnectionStatus {
   /** 비밀번호 게이트가 켜져 있는지 */
   gateEnabled: boolean;
   /** AI 채점에 실제로 쓰일 제공자 (우선순위 순 첫 번째 키). 없으면 null = 규칙 기반 */
-  aiProvider: "gemini" | "anthropic" | "openai" | null;
+  aiProvider: "local" | "gemini" | "anthropic" | "openai" | null;
   lawConfigured: boolean;
   /** Supabase 동기화에 필요한 두 값이 모두 있는지 */
   syncConfigured: boolean;
@@ -27,9 +27,12 @@ export interface ConnectionStatus {
 
 const DEFINITIONS: { key: string; label: string; optional: boolean }[] = [
   { key: "APP_PASSWORD", label: "비밀번호 게이트", optional: false },
-  { key: "GEMINI_API_KEY", label: "Gemini API 키 (AI 채점 1순위)", optional: true },
-  { key: "ANTHROPIC_API_KEY", label: "Anthropic API 키 (AI 채점 2순위)", optional: true },
-  { key: "OPENAI_API_KEY", label: "OpenAI API 키 (AI 채점 3순위)", optional: true },
+  { key: "LOCAL_AI_BASE_URL", label: "로컬 AI 주소 (Magnitude 등, AI 1순위)", optional: true },
+  { key: "LOCAL_AI_MODEL", label: "로컬 AI 모델명", optional: true },
+  { key: "LOCAL_AI_API_KEY", label: "로컬 AI 키 (선택)", optional: true },
+  { key: "GEMINI_API_KEY", label: "Gemini API 키 (AI 채점 2순위)", optional: true },
+  { key: "ANTHROPIC_API_KEY", label: "Anthropic API 키 (AI 채점 3순위)", optional: true },
+  { key: "OPENAI_API_KEY", label: "OpenAI API 키 (AI 채점 4순위)", optional: true },
   { key: "GEMINI_MODEL", label: "Gemini 모델명 (선택)", optional: true },
   { key: "ANTHROPIC_MODEL", label: "Anthropic 모델명 (선택)", optional: true },
   { key: "OPENAI_MODEL", label: "OpenAI 모델명 (선택)", optional: true },
@@ -56,7 +59,10 @@ export function connectionStatus(
     ...d,
     configured: isConfigured(env, d.key),
   }));
-  const aiProvider = isConfigured(env, "GEMINI_API_KEY")
+  const aiProvider =
+    isConfigured(env, "LOCAL_AI_BASE_URL") && isConfigured(env, "LOCAL_AI_MODEL")
+      ? ("local" as const)
+      : isConfigured(env, "GEMINI_API_KEY")
     ? ("gemini" as const)
     : isConfigured(env, "ANTHROPIC_API_KEY")
       ? ("anthropic" as const)
