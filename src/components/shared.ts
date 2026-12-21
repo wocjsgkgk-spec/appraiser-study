@@ -1,4 +1,5 @@
 import type { AppState, EssayQuestion, GradeResult } from "@/lib/types";
+import type { PromptVariantId } from "@/lib/promptLab";
 
 export type Updater = (fn: (s: AppState) => AppState) => void;
 
@@ -26,11 +27,12 @@ export interface GradeResponse {
 export async function gradeEssayViaApi(
   essay: EssayQuestion,
   answerText: string,
+  variant: PromptVariantId = "balanced",
 ): Promise<GradeResponse> {
   const res = await fetch("/api/grade", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ essay, answerText }),
+    body: JSON.stringify({ essay, answerText, variant }),
   });
   const data = (await res.json()) as {
     grade?: GradeResult;

@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE, isAuthed } from "@/lib/auth";
-import { normalizeAiGrade, ruleBasedGrade, splitParagraphs } from "@/lib/grading";
+import { normalizeAiGrade, ruleBasedGrade } from "@/lib/grading";
+import { buildGradePrompt, normalizePromptVariant } from "@/lib/promptLab";
 import type { EssayQuestion } from "@/lib/types";
 import { callAi, hasAiProvider } from "@/lib/aiCall";
 
@@ -11,30 +12,6 @@ import { callAi, hasAiProvider } from "@/lib/aiCall";
  * 키가 없거나 호출이 실패하면 규칙 기반 자가 채점으로 대체하고 참고용으로 표시한다.
  * 과금은 자동 활성화되지 않는다. 키를 넣는 것은 사용자의 선택이다.
  */
-
-function buildPrompt(essay: EssayQuestion, answerText: string): string {
-  const paragraphs = splitParagraphs(answerText)
-    .map((p, i) => `[문단 ${i}] ${p}`)
-    .join("\n\n");
-  const rubric = essay.rubric
-    .map(
-      (r) =>
-        `- rubricId=${r.id}, 항목=${r.name}, 배점=${r.maxScore}, 축=${r.axis === "law" ? "법령 근거" : "AI 판단"}, 키워드=${r.keywords.join("/")}${r.legalBasis ? `, 근거=${r.legalBasis}` : ""}`,
-    )
-    .join("\n");
-  return [
-    "당신은 감정평가사 2차 논술 답안 채점자입니다. 아래 채점기준표로 항목별 채점하세요.",
-    "규칙: 법령 근거 항목은 근거 조문을 제시할 수 있을 때만 감점하고, 제시할 수 없으면 needsCheck=true로 표시하세요. 근거 없는 감점은 금지합니다.",
-    "반드시 아래 JSON만 출력하세요(설명 문장 금지).",
-    '{"items":[{"rubricId":"r1","score":0,"reason":"근거","legalBasis":"조문","missingKeywords":[]}],"annotations":[{"paragraphIndex":0,"kind":"good|missing|law-error|structure|suggestion","axis":"law|ai","text":"첨삭","suggestion":"개선 문장","scoreImpact":0,"needsCheck":false}],"summary":"총평"}',
-    "",
-    `문제: ${essay.title}\n${essay.prompt}`,
-    "",
-    `채점기준표:\n${rubric}`,
-    "",
-    `답안(문단 번호 포함):\n${paragraphs}`,
-  ].join("\n");
-}
 
 function extractJson(text: string): unknown {
   const start = text.indexOf("{");
@@ -55,6 +32,7 @@ export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as {
     essay?: EssayQuestion;
     answerText?: string;
+    variant?: string;
   } | null;
   if (!body?.essay || typeof body.answerText !== "string" || !body.answerText.trim()) {
     return NextResponse.json(
@@ -74,7 +52,7 @@ export async function POST(req: Request) {
     );
   }
   const { essay, answerText } = body;
-  const prompt = buildPrompt(essay, answerText);
+  const prompt = buildGradePrompt(essay, answerText, normalizePromptVariant(body.variant));
 
   if (!hasAiProvider()) {
     return NextResponse.json({

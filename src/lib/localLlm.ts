@@ -48,6 +48,14 @@ export const LOCAL_LLM_PRESETS: LocalLlmPreset[] = [
     modelHint: "서버에 올린 모델명",
   },
   {
+    id: "ds4",
+    label: "ds4 / DwarfStar (고사양 로컬, 선택)",
+    baseUrl: "http://localhost:8000",
+    guide:
+      "antirez/ds4는 DeepSeek 등 대형 모델을 Metal·CUDA·ROCm에서 돌리는 네이티브 엔진입니다. 64GB 이상 메모리급 하드웨어와 베타 품질이 전제라 일반 PC에는 Ollama가 맞습니다. ds4-server를 실행한 뒤 주소가 다르면 직접 고치세요.",
+    modelHint: "ds4-server에 올린 모델명",
+  },
+  {
     id: "custom",
     label: "직접 입력 (터널·자체 호스팅 포함)",
     baseUrl: "",

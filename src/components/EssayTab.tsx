@@ -24,6 +24,7 @@ import {
 } from "@/lib/types";
 import { formatBytes, sortPageMemos } from "@/lib/handwriting";
 import { gradeVariance, missingToCards } from "@/lib/grading";
+import { PROMPT_VARIANTS, type PromptVariantId } from "@/lib/promptLab";
 import { todayKey } from "@/lib/cards";
 import { outlineScaffold } from "@/lib/ops";
 import {
@@ -56,6 +57,7 @@ export default function EssayTab({
     return draft && draft.essayId === (state.essays[0]?.id ?? "") ? draft.text : "";
   });
   const [grading, setGrading] = useState(false);
+  const [promptVariant, setPromptVariant] = useState<PromptVariantId>("balanced");
   const [note, setNote] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({
@@ -138,7 +140,7 @@ export default function EssayTab({
     const timed = seconds > 0;
     if (timed) timer.pause();
     try {
-      const data = await gradeEssayViaApi(essay, text);
+      const data = await gradeEssayViaApi(essay, text, promptVariant);
       const usage = data.usage;
       const recordId = uid();
       update((s) => ({
@@ -520,6 +522,19 @@ export default function EssayTab({
                 </p>
               );
             })()}
+            <div className="row">
+              <label>
+                채점 프롬프트 실험
+                <select value={promptVariant} onChange={(e) => setPromptVariant(e.target.value as PromptVariantId)}>
+                  {PROMPT_VARIANTS.map((v) => (
+                    <option key={v.id} value={v.id}>{v.label}</option>
+                  ))}
+                </select>
+              </label>
+              <span className="muted">
+                {PROMPT_VARIANTS.find((v) => v.id === promptVariant)?.description} 같은 답안을 다른 변형으로 재채점하면 편차를 비교할 수 있습니다.
+              </span>
+            </div>
             <button className="primary" onClick={() => void grade()} disabled={grading || !answerText.trim()}>
               {grading
                 ? "채점 중..."

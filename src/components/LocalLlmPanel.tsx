@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Markdown from "@/components/Markdown";
 import {
   LOCAL_LLM_PRESETS,
@@ -15,6 +15,21 @@ import {
   type LocalLlmSettings,
   type LocalTaskId,
 } from "@/lib/localLlm";
+import {
+  BATCH_MAX_INPUT_CHARS,
+  BATCH_TASKS,
+  buildBatchPrompt,
+  classificationAgreement,
+  mergeBatchResults,
+  parseClassifyRows,
+  splitBulkText,
+  type BatchTaskId,
+} from "@/lib/batchAi";
+import {
+  PROMPT_VARIANTS,
+  applyVariantToPrompt,
+  type PromptVariantId,
+} from "@/lib/promptLab";
 
 /**
  * 무료 로컬 LLM 패널.
@@ -39,6 +54,13 @@ export default function LocalLlmPanel({
   const [taskId, setTaskId] = useState<LocalTaskId>("summarize");
   const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
+  const [batchTaskId, setBatchTaskId] = useState<BatchTaskId>("classify");
+  const [batchInput, setBatchInput] = useState("");
+  const [batchOutput, setBatchOutput] = useState("");
+  const [batchProgress, setBatchProgress] = useState("");
+  const [variant, setVariant] = useState<PromptVariantId>("balanced");
+  const [stability, setStability] = useState("");
+  const stopRef = useRef(false);
 
   const preset =
     LOCAL_LLM_PRESETS.find((p) => p.id === settings.presetId) ??
@@ -96,7 +118,7 @@ export default function LocalLlmPanel({
     try {
       const outcome = await callBrowserLocalLlm(
         settings,
-        buildLocalTaskPrompt(taskId, input),
+        applyVariantToPrompt(buildLocalTaskPrompt(taskId, input), variant),
       );
       setOutput(outcome.text);
       onUsage?.(outcome.tokensIn, outcome.tokensOut);
@@ -109,6 +131,88 @@ export default function LocalLlmPanel({
     } finally {
       setBusy(false);
     }
+  }
+
+  const batchTask = BATCH_TASKS.find((t) => t.id === batchTaskId) ?? BATCH_TASKS[0];
+  const batchChunks = splitBulkText(batchInput);
+
+  async function runBatch() {
+    if (busy || batchChunks.length === 0) return;
+    setBusy(true);
+    stopRef.current = false;
+    setStatus("");
+    const results: (string | null)[] = [];
+    try {
+      for (let i = 0; i < batchChunks.length; i += 1) {
+        if (stopRef.current) break;
+        setBatchProgress(`조각 ${i + 1}/${batchChunks.length} 처리 중...`);
+        try {
+          const outcome = await callBrowserLocalLlm(
+            settings,
+            applyVariantToPrompt(
+              buildBatchPrompt(batchTaskId, batchChunks[i], i, batchChunks.length),
+              variant,
+            ),
+          );
+          results.push(outcome.text);
+          onUsage?.(outcome.tokensIn, outcome.tokensOut);
+        } catch {
+          results.push(null);
+        }
+        setBatchOutput(mergeBatchResults(batchTaskId, results));
+      }
+      const failed = results.filter((r) => !r).length;
+      setBatchProgress(
+        stopRef.current
+          ? `중단했습니다. ${results.length}/${batchChunks.length}조각까지 처리했고 결과는 아래에 남겼습니다.`
+          : `완료: ${results.length}조각 처리${failed ? `, 실패 ${failed}조각` : ""}. 결과는 초벌·초안입니다.`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 같은 첫 조각을 기본/근거 강화 변형으로 분류해 과목 일치율을 잰다. */
+  async function runStability() {
+    if (busy || batchChunks.length === 0) return;
+    setBusy(true);
+    setStability("안정성 실험 중... 같은 조각을 두 변형으로 분류합니다.");
+    try {
+      const chunk = batchChunks[0];
+      const base = buildBatchPrompt("classify", chunk, 0, 1);
+      const a = await callBrowserLocalLlm(settings, base);
+      onUsage?.(a.tokensIn, a.tokensOut);
+      const b = await callBrowserLocalLlm(
+        settings,
+        applyVariantToPrompt(base, "evidence"),
+      );
+      onUsage?.(b.tokensIn, b.tokensOut);
+      const agreement = classificationAgreement(
+        parseClassifyRows(a.text),
+        parseClassifyRows(b.text),
+      );
+      setStability(
+        agreement
+          ? `프롬프트 실험 결과: 비교 ${agreement.compared}건 중 과목 일치 ${agreement.agreed}건 (${Math.round(agreement.ratio * 100)}%). 낮으면 분류를 그대로 믿지 말고 항목을 직접 확인하세요.`
+          : "분류 표 형식을 읽지 못해 일치율을 계산하지 못했습니다. 모델이 표 형식을 지키는지 확인하세요.",
+      );
+    } catch (e) {
+      setStability(
+        e instanceof Error ? `${e.message} 연결 테스트부터 확인하세요.` : "안정성 실험에 실패했습니다.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function downloadBatch() {
+    const blob = new Blob([batchOutput], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = batchTaskId === "classify" ? "초벌분류-초안.md" : "문서요약-초안.md";
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -213,6 +317,15 @@ export default function LocalLlmPanel({
         </select>
       </label>
       <label>
+        프롬프트 실험 변형
+        <select value={variant} onChange={(e) => setVariant(e.target.value as PromptVariantId)}>
+          {PROMPT_VARIANTS.map((v) => (
+            <option key={v.id} value={v.id}>{v.label}</option>
+          ))}
+        </select>
+      </label>
+      <p className="muted">{PROMPT_VARIANTS.find((v) => v.id === variant)?.description}</p>
+      <label>
         입력
         <textarea
           value={input}
@@ -244,6 +357,68 @@ export default function LocalLlmPanel({
           <p className="muted">
             초안이므로 조문·수치는 원문으로 확인한 뒤 카드·답안에 반영하세요.
           </p>
+        </div>
+      )}
+      <h4>대량 초벌 분류·긴 문서 요약</h4>
+      <p className="muted">
+        기출·판례를 대량으로 붙여 넣으면 조각으로 나눠 로컬 LLM이 순서대로
+        초벌 분류하거나 요약합니다. 결과는 초안이라 과목·단원은 직접 확인한
+        뒤 등록하세요. 채점 근거로 쓰지 않습니다.
+      </p>
+      <label>
+        대량 작업
+        <select value={batchTaskId} onChange={(e) => setBatchTaskId(e.target.value as BatchTaskId)}>
+          {BATCH_TASKS.map((t) => (
+            <option key={t.id} value={t.id}>{t.label}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        대량 입력
+        <textarea
+          value={batchInput}
+          onChange={(e) => setBatchInput(e.target.value)}
+          placeholder={batchTask.placeholder}
+          rows={6}
+          maxLength={BATCH_MAX_INPUT_CHARS}
+        />
+      </label>
+      <p className="muted">
+        {batchInput.length.toLocaleString()}자 · {batchChunks.length}조각으로 나눠 처리합니다.
+      </p>
+      <div className="row">
+        <button
+          className="primary"
+          aria-busy={busy}
+          disabled={busy || batchChunks.length === 0 || !settings.model.trim()}
+          onClick={() => void runBatch()}
+        >
+          대량 처리 실행 (무료)
+        </button>
+        {busy && (
+          <button className="ghost" onClick={() => { stopRef.current = true; }}>
+            중단 (처리한 조각은 남김)
+          </button>
+        )}
+        <button
+          className="ghost"
+          disabled={busy || batchChunks.length === 0 || !settings.model.trim()}
+          onClick={() => void runStability()}
+        >
+          프롬프트 안정성 실험
+        </button>
+        {batchOutput && (
+          <button className="ghost" onClick={downloadBatch}>
+            결과 .md 내려받기
+          </button>
+        )}
+      </div>
+      {batchProgress && <div className="banner" role="status">{batchProgress}</div>}
+      {stability && <div className="banner" role="status">{stability}</div>}
+      {batchOutput && (
+        <div aria-live="polite">
+          <h4>대량 처리 결과 <span className="badge">초벌·초안</span></h4>
+          <Markdown text={batchOutput} />
         </div>
       )}
     </div>

@@ -72,3 +72,7 @@ tesseract.js OCR은 한국어 자필 정확도와 번들 무게 때문에 보류
 | workbox | MIT | https://github.com/GoogleChrome/workbox | 별 13,083, 2026-12-17 갱신 | 서비스워커는 오래된 화면이 남는 위험 때문에 이전 배치에서 의도적으로 제외했다. 푸시 알림은 VAPID 키·서버 구독 저장이 필요해 사용자 결정 전에는 활성화하지 않음 |
 
 대신 브라우저 내장 Notification API(권한 허용 시 앱을 열 때 알림)와 기존 ical-generator(.ics 캘린더 알림)로 알림을 제공한다. 코드 복사 없음.
+
+## 검토 후 코드 미복사: ds4 / harness2 (2026-12-21, 배치 20)
+- antirez/ds4: https://github.com/antirez/ds4 — MIT, 별 25,045, 커밋 1,192, 릴리스 0(2026-12-21 조회). DeepSeek 등 대형 모델을 Metal·CUDA·ROCm에서 돌리는 C 네이티브 추론 엔진으로, 64GB 이상 메모리급 하드웨어와 베타 품질이 전제다. Next.js/Vercel 앱에 코드를 벤더링할 수 없어 복사하지 않았다. 대신 로컬 대형 모델로 대량 문서를 초벌 처리하는 개념을 앱에 맞게 구현했다(대량 기출·판례 초벌 분류, 긴 문서 요약, 조각 순차 처리·중단·부분 결과 보존). ds4-server를 쓰는 경우를 위해 로컬 LLM 프리셋에 ds4 항목만 추가했다.
+- google-research/harness2: https://github.com/google-research/harness2 — Apache-2.0, 별 30,905, 커밋 21, 릴리스 0(2026-12-21 조회). Python 연구 프레임워크로 Vertex AI 비용과 제한 없는 네트워크 접근을 전제해 학습 앱에 벤더링하면 과금·보안 원칙과 맞지 않는다. 대신 프롬프트·구성 실험 개념만 구현했다(채점 프롬프트 변형 3종, 작은 작업·분류 변형 적용, 같은 조각 두 변형 분류 일치율로 안정성 측정). 코드 복사 없음.
