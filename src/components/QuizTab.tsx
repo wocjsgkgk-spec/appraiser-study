@@ -103,6 +103,29 @@ export default function QuizTab({
     setIndex((i) => (pool.length === 0 ? 0 : (i + 1) % pool.length));
   }
 
+  function prev() {
+    setPicked(null);
+    setPickedQuestionId(null);
+    setConfidence("sure");
+    setIndex((i) => (pool.length === 0 ? 0 : (i - 1 + pool.length) % pool.length));
+  }
+
+  // 키보드: 1~5 보기 선택, Enter 다음 문제 (입력 중에는 무시)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (pickedForCurrent === null && ["1", "2", "3", "4", "5"].includes(e.key)) {
+        pick(Number(e.key) - 1);
+      } else if (pickedForCurrent !== null && e.key === "Enter") {
+        next();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   function startEdit(q: Question) {
     setEditingId(q.id);
     setForm({
@@ -297,6 +320,9 @@ export default function QuizTab({
           {current.choices.map((c, i) => (
             <button
               key={i}
+              type="button"
+              disabled={pickedForCurrent !== null}
+              aria-label={`${i + 1}번 보기${pickedForCurrent !== null && i === current.answerIndex ? " (정답)" : pickedForCurrent === i ? " (내 선택, 오답)" : ""}`}
               className={
                 "choice" +
                 (pickedForCurrent !== null && i === current.answerIndex
@@ -311,7 +337,7 @@ export default function QuizTab({
             </button>
           ))}
           {pickedForCurrent !== null && (
-            <div>
+            <div role="status">
               <p>
                 {pickedForCurrent === current.answerIndex ? (
                   confidence === "sure"
@@ -326,15 +352,28 @@ export default function QuizTab({
               {pickedForCurrent !== current.answerIndex && (
                 <div className="row" style={{ marginBottom: 8 }}>
                   <span className="muted">틀린 이유:</span>
-                  {WRONG_REASONS.map((r) => (
-                    <button key={r} className="ghost" onClick={() => update((s) => ({
-                      ...s,
-                      wrongNotes: s.wrongNotes.map((n) => n.questionId === current.id ? { ...n, reason: r as WrongReason } : n),
-                    }))}>{r}</button>
-                  ))}
+                  {WRONG_REASONS.map((r) => {
+                    const selected = state.wrongNotes.find((n) => n.questionId === current.id)?.reason === r;
+                    return (
+                      <button key={r} type="button" className={selected ? "primary" : "ghost"} aria-pressed={selected} onClick={() => update((s) => ({
+                        ...s,
+                        wrongNotes: s.wrongNotes.map((n) => n.questionId === current.id ? { ...n, reason: r as WrongReason } : n),
+                      }))}>{r}</button>
+                    );
+                  })}
                 </div>
               )}
-              <button className="primary" onClick={next}>다음 문제</button>
+              <div className="row">
+                <button className="ghost" onClick={prev}>이전 문제</button>
+                <button className="primary" onClick={next}>다음 문제 (Enter)</button>
+              </div>
+            </div>
+          )}
+          {pickedForCurrent === null && pool.length > 1 && (
+            <div className="row" style={{ marginTop: 8 }}>
+              <button className="ghost" onClick={prev}>이전 문제</button>
+              <button className="ghost" onClick={next}>건너뛰기</button>
+              <span className="muted">키보드 1~5로 보기를 고를 수 있습니다.</span>
             </div>
           )}
         </div>

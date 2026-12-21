@@ -64,7 +64,7 @@ test("오늘 큐 생성: 오답·카드가 있을 때만 해당 과제 포함, �
   const queue = buildTodayQueue(state, "2026-12-17", { wrongCount: 2, dueCardCount: 3 });
   assert.deepEqual(
     queue.map((t) => t.id),
-    ["wrong-review", "card-review", "essay-1", "quiz-10", "calc-1", "law-check"],
+    ["wrong-review", "card-review", "essay-1", "quiz-10", "calc-1", "law-check", "backup-due"], // 배치 27: 백업 미실시 경고
   );
   state.completions["2026-12-17"] = ["essay-1"];
   const queue2 = buildTodayQueue(state, "2026-12-17", { wrongCount: 0, dueCardCount: 0 });

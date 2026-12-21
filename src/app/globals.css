@@ -1689,3 +1689,117 @@ html[data-density="compact"] .card{padding:12px}
 html[data-density="compact"] main{gap:10px}
 html[data-density="compact"] .queue-item{padding:8px 12px}
 @media (max-width:640px){.badge-grid{grid-template-columns:1fr 1fr}}
+
+/* ============================================================
+   배치 27 — 세밀 점검: 테마 완성·모바일 헤더·첫 화면 위계
+   ============================================================ */
+/* 강제 테마가 OS 설정과 무관하게 동작하도록 변수 전체를 다시 정의한다.
+   기존에는 강제 라이트가 다크 OS에서 먹지 않았고 강제 다크는 구 팔레트였다. */
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f6f1e7;--bg-subtle:#ede4d3;--surface:#fffdf8;--surface-raised:#ffffff;
+  --surface-muted:#f3ecdd;--surface-hover:#ece1cb;
+  --text:#1a211c;--text-secondary:#3d4a42;--muted:#5f6d63;--text-inverse:#ffffff;
+  --line:#e2d7bf;--line-strong:#cbbd97;
+  --accent:#0e6b4f;--accent-strong:#0a4f3a;--accent-soft:#dcefe4;--accent-contrast:#ffffff;
+  --gold:#9a6a0d;--gold-soft:#f7ead0;--gold-line:#e3c98a;
+  --good:#1c6b3c;--good-soft:#e4f3e9;--good-line:#a9d6ba;
+  --danger:#b3261e;--danger-soft:#fdecea;--danger-line:#f0b8b3;
+  --warn:#8a5a00;--warn-bg:#fdf3e0;--warn-line:#ecd9ae;
+  --info:#0e6b4f;--info-soft:#dcefe4;
+  --focus-ring:0 0 0 3px rgba(14,107,79,.32);
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#111713;--bg-subtle:#182019;--surface:#1b241e;--surface-raised:#222e26;
+  --surface-muted:#18211b;--surface-hover:#28362c;
+  --text:#eef2ea;--text-secondary:#c3cec2;--muted:#9fb0a0;--text-inverse:#ffffff;
+  --line:#314237;--line-strong:#46594b;
+  --accent:#57c79b;--accent-strong:#8adbb9;--accent-soft:#173528;--accent-contrast:#0c2018;
+  --gold:#e3b959;--gold-soft:#38300f;--gold-line:#6f5c22;
+  --good:#6fd598;--good-soft:#15301f;--good-line:#2c5c3d;
+  --danger:#ff9d94;--danger-soft:#3a1a17;--danger-line:#6e322c;
+  --warn:#f0c169;--warn-bg:#33270e;--warn-line:#6b551f;
+  --info:#57c79b;--info-soft:#173528;
+  --focus-ring:0 0 0 3px rgba(87,199,155,.4);
+}
+
+/* 건너뛰기 링크 */
+.skip-link{
+  position:fixed;left:12px;top:-60px;z-index:100;padding:10px 16px;border-radius:999px;
+  background:var(--accent);color:var(--accent-contrast);font-weight:700;
+  transition:top var(--transition);
+}
+.skip-link:focus{top:12px;color:var(--accent-contrast)}
+
+/* 브랜드 축약은 모바일에서만 */
+.brand-title-short{display:none}
+
+/* 접이식 그룹(오늘 화면 보조 패널) */
+.today-group{
+  margin:14px 0;border:1px solid var(--line);border-radius:var(--radius-lg);
+  background:color-mix(in srgb,var(--surface) 72%,transparent);
+}
+.today-group>summary{
+  display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;
+  min-height:56px;padding:16px 22px;cursor:pointer;list-style:none;
+  font-size:17px;font-weight:800;letter-spacing:-.01em;border-radius:var(--radius-lg);
+}
+.today-group>summary::-webkit-details-marker{display:none}
+.today-group>summary::after{
+  content:"펼치기";flex:none;font-size:12.5px;font-weight:700;color:var(--accent);
+  border:1px solid var(--line-strong);border-radius:999px;padding:4px 12px;
+}
+.today-group[open]>summary::after{content:"접기"}
+.today-group>summary:hover{background:var(--surface-hover)}
+.today-group>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.today-group>*:not(summary){margin-inline:14px}
+.today-group>*:not(summary):last-child{margin-bottom:14px}
+.today-group .today-panels{margin-top:0}
+
+/* 히어로 슬림화: 제목·목표·다음 할 일이 첫 화면에 들어오게 */
+.study-hero{min-height:0;padding:30px 36px}
+.study-hero-title{font-size:clamp(27px,3vw,38px);margin-bottom:14px;text-wrap:balance}
+.study-ring{width:132px;height:132px}
+.study-ring span{font-size:31px}
+.cockpit-strip{margin-top:18px}
+.cockpit-metric{padding:12px 14px}
+.cockpit-metric strong{font-size:21px}
+
+/* 모바일 헤더 한 줄 압축 */
+@media (max-width:720px){
+  .app-header-inner{flex-wrap:nowrap;gap:8px;padding:8px 12px;min-height:56px}
+  .brand{gap:8px;flex:0 1 auto}
+  .brand-title-full{display:none}
+  .brand-title-short{display:inline}
+  .brand-title{font-size:16px;white-space:nowrap}
+  .brand-mark{width:32px;height:32px;border-radius:10px}
+  .header-actions{order:0;width:auto;flex:none;gap:6px;margin-left:auto}
+  .header-actions button,.palette-trigger,.theme-toggle{
+    min-width:44px;min-height:44px;padding:6px 10px;white-space:nowrap;
+    display:inline-flex;align-items:center;justify-content:center;
+  }
+  .header-btn-label{display:none}
+  .palette-trigger{font-size:0}
+  .palette-trigger::before{content:"⌘K";font-size:13px;font-weight:700}
+  .header-ddays{display:none}
+  .study-hero{padding:22px 20px}
+  .study-hero-title{font-size:24px;line-height:1.3}
+  .study-ring{width:92px;height:92px}
+  .study-ring span{font-size:22px}
+  .cockpit-metric strong{font-size:19px}
+  .today-group>summary{padding:14px 16px;font-size:16px}
+  .today-group>*:not(summary){margin-inline:8px}
+  /* 집중 타이머: 실행 중이 아니면 작게, 독과 겹치지 않게 */
+  .focus-timer{right:12px;bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+  .focus-timer-pill{min-height:46px;padding:7px 14px}
+  .focus-timer-pill-label{display:none}
+  .focus-timer-pill strong{font-size:16px}
+}
+/* 중간 너비에서도 헤더 버튼 줄바꿈 방지 */
+@media (min-width:721px) and (max-width:1100px){
+  .brand-subtitle{display:none}
+  .header-actions button{white-space:nowrap}
+}
+.study-hero-title{word-break:keep-all}
+.cockpit-detail{word-break:keep-all}

@@ -20,12 +20,20 @@ export function useTimer(limitSeconds: number, onFinish?: () => void) {
 
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => {
+    const tick = () => {
       if (startedAt.current !== null) {
         setElapsed(accumulated.current + (Date.now() - startedAt.current) / 1000);
       }
-    }, 250);
-    return () => clearInterval(id);
+    };
+    const id = setInterval(tick, 250);
+    // 숨은 탭에서는 interval이 최대 1분까지 늦어져 자동 제출이 밀린다.
+    // 탭으로 돌아오는 즉시 경과를 다시 계산해 종료를 판정한다(배치 27).
+    const onVisible = () => { if (!document.hidden) tick(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [running]);
 
   const state: TimerState = timerState(limitSeconds, elapsed);

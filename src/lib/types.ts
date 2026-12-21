@@ -93,6 +93,8 @@ export interface GradeItem {
   reason: string;
   legalBasis?: string;
   missingKeywords: string[];
+  /** 법령 근거 항목인데 근거 조문을 제시할 수 없어 확인이 필요한 경우 */
+  needsCheck?: boolean;
   /** 사용자 조정 점수. 있으면 최종 점수는 이 값을 쓴다 */
   adjustedScore?: number;
   adjustReason?: string;

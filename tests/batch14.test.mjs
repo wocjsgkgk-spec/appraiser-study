@@ -28,7 +28,7 @@ test("레이아웃 회귀: 히어로가 통계보다 먼저, D-day 카드는 큐
   const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
   assert.ok(page.indexOf("study-hero") < page.indexOf("cockpit-strip"));
   assert.ok(page.indexOf("오늘 큐") < page.indexOf("<ScheduleCard"));
-  assert.ok(page.indexOf("<ScheduleCard") < page.indexOf("통합 검색"));
+  assert.ok(page.indexOf("<ScheduleCard") < page.indexOf("통합 검색 (초성 가능"));
   assert.match(page, /tab-label-short/);
   assert.match(css, /@media \(max-width:720px\)[\s\S]*\.tab-label-full\{display:none\}/);
   assert.match(css, /scroll-snap-type:x proximity/);

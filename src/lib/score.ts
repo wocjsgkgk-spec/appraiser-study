@@ -10,7 +10,8 @@ export function effectiveItemScore(item: GradeItem): number {
   if (typeof item.adjustedScore === "number" && Number.isFinite(item.adjustedScore)) {
     return Math.max(0, Math.min(item.maxScore, item.adjustedScore));
   }
-  return Number.isFinite(item.score) ? item.score : 0;
+  if (!Number.isFinite(item.score)) return 0;
+  return Math.max(0, Math.min(Math.max(0, item.maxScore), item.score));
 }
 
 /** 조정 점수를 반영한 최종 총점. 항목이 없으면 저장된 총점을 쓴다. */

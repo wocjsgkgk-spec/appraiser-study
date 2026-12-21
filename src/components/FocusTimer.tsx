@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { todayKey } from "@/lib/cards";
 import { celebrate } from "@/lib/celebrate";
 import {
   createPomodoro,
   formatPomodoroClock,
   isPomodoroComplete,
+  pomodoroCompletion,
   normalizePomodoro,
   pausePomodoro,
   pomodoroProgress,
@@ -56,21 +56,36 @@ export default function FocusTimer({ update }: { update: Updater }) {
   useEffect(() => {
     if (!timer.running) return;
     const id = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(id);
+    // 숨은 탭에서는 interval이 늦어진다. 돌아오는 즉시 현재 시각으로 판정한다.
+    const onVisible = () => { if (!document.hidden) setNow(Date.now()); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [timer.running]);
 
   // 완료 감지: 같은 세션을 두 번 기록하지 않는다.
+  // 기록 날짜는 종료 예정일 기준, 오래 지난 세션은 기록 없이 만료 안내만 한다(배치 27).
+  /* eslint-disable react-hooks/set-state-in-effect -- 타이머 만료 반응 */
   useEffect(() => {
+    // 타이머 만료는 외부 시간 경과에 대한 반응이라 이펙트에서 상태를 정리한다.
     if (!isPomodoroComplete(timer, now)) return;
     if (timer.endsAt !== null && loggedEndsAt.current === timer.endsAt) return;
     loggedEndsAt.current = timer.endsAt;
-    const log = pomodoroStudyLog(timer, todayKey(), uid());
-    update((s) => ({ ...s, studyLogs: [...(s.studyLogs ?? []), log] }));
-    setNotice(`집중 ${timer.durationMinutes}분 완료 — 공부 시간 기록에 반영했습니다. 잠깐 쉬세요.`);
+    const completion = pomodoroCompletion(timer, now);
+    if (completion.action === "log") {
+      const log = pomodoroStudyLog(timer, completion.logDateKey, uid());
+      update((s) => ({ ...s, studyLogs: [...(s.studyLogs ?? []), log] }));
+      setNotice(`집중 ${timer.durationMinutes}분 완료 — 공부 시간 기록에 반영했습니다. 잠깐 쉬세요.`);
+      void celebrate();
+    } else {
+      setNotice("이전 집중 타이머가 이미 끝나 있어 기록하지 않았습니다. 새로 시작하세요.");
+    }
     setTimer((t) => ({ ...resetPomodoro(t), remainingSeconds: t.durationMinutes * 60 }));
     setOpen(true);
-    void celebrate();
   }, [timer, now, update]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const remaining = pomodoroRemainingSeconds(timer, now);
   const progress = Math.round(pomodoroProgress(timer, now) * 100);
@@ -82,7 +97,7 @@ export default function FocusTimer({ update }: { update: Updater }) {
         type="button"
         className="focus-timer-pill"
         aria-expanded={open}
-        aria-label={timer.running ? `집중 타이머 실행 중, 남은 시간 ${formatPomodoroClock(remaining)}` : "집중 타이머 열기"}
+        aria-label={timer.running ? `집중 타이머 실행 중, 남은 시간 ${formatPomodoroClock(remaining)}` : started ? `집중 타이머 일시정지, 남은 시간 ${formatPomodoroClock(remaining)}` : "집중 타이머 열기"}
         onClick={() => setOpen((v) => !v)}
       >
         <span aria-hidden="true">◷</span>
@@ -90,7 +105,8 @@ export default function FocusTimer({ update }: { update: Updater }) {
         <span className="focus-timer-pill-label">{timer.running ? "집중 중" : started ? "일시정지" : "집중 타이머"}</span>
       </button>
       {open && (
-        <div className="focus-timer-panel" role="group" aria-label="집중 타이머">
+        <div className="focus-timer-panel" role="group" aria-label="집중 타이머"
+          onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
           <div className="row" style={{ justifyContent: "space-between" }}>
             <strong>집중 타이머</strong>
             <button type="button" className="ghost focus-timer-close" aria-label="집중 타이머 닫기" onClick={() => setOpen(false)}>닫기</button>

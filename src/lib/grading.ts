@@ -51,6 +51,9 @@ export function ruleBasedGrade(
           : `핵심 키워드 ${rubric.keywords.length}개 중 ${found.length}개 포함 (${found.join(", ") || "없음"})`,
       legalBasis: rubric.legalBasis,
       missingKeywords: missing,
+      // 법령 근거를 제시할 수 없는 법령 축 항목은 감점 확정으로 보지 않고
+      // 확인 필요로 표시한다(근거 없는 감점 금지 원칙).
+      needsCheck: rubric.axis === "law" && !rubric.legalBasis ? true : undefined,
     });
 
     if (missing.length > 0) {
@@ -60,7 +63,8 @@ export function ruleBasedGrade(
         axis: rubric.axis,
         text: `「${rubric.name}」에서 빠진 키워드: ${missing.join(", ")}`,
         suggestion: `이 쟁점을 다루는 문단을 추가하고 ${missing[0]} 등을 명시하세요.`,
-        scoreImpact: -(rubric.maxScore - score),
+        // 근거 조문이 없으면 감점 폭을 확정 수치로 표시하지 않는다.
+        scoreImpact: rubric.axis === "law" && !rubric.legalBasis ? 0 : -(rubric.maxScore - score),
         needsCheck: rubric.axis === "law" && !rubric.legalBasis,
       });
     } else if (rubric.keywords.length > 0) {
@@ -159,6 +163,12 @@ export function normalizeAiGrade(
       missingKeywords: Array.isArray(found?.missingKeywords)
         ? found.missingKeywords.filter((k): k is string => typeof k === "string")
         : [],
+      needsCheck:
+        rubric.axis === "law" &&
+        !(typeof found?.legalBasis === "string" && found.legalBasis.trim()) &&
+        !rubric.legalBasis
+          ? true
+          : undefined,
     };
   });
   const rawAnnotations = Array.isArray(obj.annotations) ? obj.annotations : [];
@@ -175,7 +185,7 @@ export function normalizeAiGrade(
       axis: (a.axis === "law" ? "law" : "ai") as Annotation["axis"],
       text: typeof a.text === "string" ? a.text.slice(0, 1000) : "",
       suggestion: typeof a.suggestion === "string" ? a.suggestion : undefined,
-      scoreImpact: typeof a.scoreImpact === "number" && Number.isFinite(a.scoreImpact) ? a.scoreImpact : 0,
+      scoreImpact: typeof a.scoreImpact === "number" && Number.isFinite(a.scoreImpact) ? Math.max(-100, Math.min(100, a.scoreImpact)) : 0,
       needsCheck: a.needsCheck === true,
     }))
     .filter((a) => a.text.length > 0);

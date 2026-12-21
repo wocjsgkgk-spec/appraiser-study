@@ -32,14 +32,14 @@ export interface SearchHit {
   tab: "quiz" | "essay" | "law" | "cards";
 }
 
-interface IndexedHit extends SearchHit { text: string }
+interface IndexedHit extends SearchHit { text: string; id: string }
 
 function allHits(state: AppState): IndexedHit[] {
   return [
-    ...state.questions.map((q) => ({ kind: "1차 문제" as const, title: q.stem, detail: q.subject, tab: "quiz" as const, text: `${q.subject} ${q.stem} ${q.explanation}` })),
-    ...state.essays.map((e) => ({ kind: "2차 문항" as const, title: e.title, detail: e.subject, tab: "essay" as const, text: `${e.subject} ${e.title} ${e.prompt}` })),
-    ...state.statutes.map((s) => ({ kind: "법령 조문" as const, title: `${s.lawName} ${s.article}`, detail: s.body.slice(0, 80), tab: "law" as const, text: `${s.lawName} ${s.article} ${s.body}` })),
-    ...state.cards.map((c) => ({ kind: "암기 카드" as const, title: c.front, detail: c.back.slice(0, 80), tab: "cards" as const, text: `${c.front} ${c.back}` })),
+    ...state.questions.map((q) => ({ id: q.id, kind: "1차 문제" as const, title: q.stem, detail: q.subject, tab: "quiz" as const, text: `${q.subject} ${q.stem} ${q.explanation}` })),
+    ...state.essays.map((e) => ({ id: e.id, kind: "2차 문항" as const, title: e.title, detail: e.subject, tab: "essay" as const, text: `${e.subject} ${e.title} ${e.prompt}` })),
+    ...state.statutes.map((s) => ({ id: s.id, kind: "법령 조문" as const, title: `${s.lawName} ${s.article}`, detail: s.body.slice(0, 80), tab: "law" as const, text: `${s.lawName} ${s.article} ${s.body}` })),
+    ...state.cards.map((c) => ({ id: c.id, kind: "암기 카드" as const, title: c.front, detail: c.back.slice(0, 80), tab: "cards" as const, text: `${c.front} ${c.back}` })),
   ];
 }
 
@@ -52,11 +52,11 @@ export function searchAll(state: AppState, query: string, limit = 20): SearchHit
   if (!q) return [];
   const indexed = allHits(state);
   const exact = indexed.filter((h) => matchesQuery(h.text, q));
-  const seen = new Set(exact.map((h) => `${h.kind}:${h.title}`));
+  const seen = new Set(exact.map((h) => `${h.kind}:${h.id}`));
   let fuzzy: IndexedHit[] = [];
   if (!isChoseongQuery(q) && q.length >= 2) {
     const fuse = new Fuse(indexed, { keys: ["title", "text"], threshold: 0.35, ignoreLocation: true, minMatchCharLength: 2 });
-    fuzzy = fuse.search(q).map((r) => r.item).filter((h) => !seen.has(`${h.kind}:${h.title}`));
+    fuzzy = fuse.search(q).map((r) => r.item).filter((h) => !seen.has(`${h.kind}:${h.id}`));
   }
   return [...exact, ...fuzzy].slice(0, limit).map((h) => ({ kind: h.kind, title: h.title, detail: h.detail, tab: h.tab }));
 }

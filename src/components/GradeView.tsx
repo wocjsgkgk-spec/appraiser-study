@@ -219,6 +219,7 @@ export default function GradeView({
                     <td>
                       {i.reason}
                       {i.legalBasis && <div className="muted">근거: {i.legalBasis}</div>}
+                      {i.needsCheck && <div><span className="badge danger">확인 필요</span> <span className="muted">근거 조문을 제시할 수 없어 감점을 확정하지 않은 항목입니다. 원문을 대조해 조정하세요.</span></div>}
                       {i.missingKeywords.length > 0 && (
                         <div className="muted">빠진 키워드: {i.missingKeywords.join(", ")}</div>
                       )}

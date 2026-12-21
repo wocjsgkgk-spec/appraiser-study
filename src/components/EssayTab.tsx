@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { answerVolume, ESSAY_TIME_PRESETS, formatClock } from "@/lib/training";
-import { draftSavedLabel, parseEssayDraft } from "@/lib/draft";
+import { draftSavedLabel, parseEssayDraftMap, upsertEssayDraft } from "@/lib/draft";
 
 const DRAFT_KEY = "appraiser-study-essay-draft-v1";
 import EssayMock from "./EssayMock";
@@ -53,9 +53,10 @@ export default function EssayTab({
   const [essayId, setEssayId] = useState(state.essays[0]?.id ?? "");
   const [answerText, setAnswerText] = useState(() => {
     if (typeof window === "undefined") return "";
-    const draft = parseEssayDraft(localStorage.getItem(DRAFT_KEY));
-    return draft && draft.essayId === (state.essays[0]?.id ?? "") ? draft.text : "";
+    const map = parseEssayDraftMap(localStorage.getItem(DRAFT_KEY));
+    return map[state.essays[0]?.id ?? ""]?.text ?? "";
   });
+  const [draftError, setDraftError] = useState("");
   const [grading, setGrading] = useState(false);
   const [promptVariant, setPromptVariant] = useState<PromptVariantId>("balanced");
   const [note, setNote] = useState("");
@@ -88,42 +89,43 @@ export default function EssayTab({
 
   const [draftSavedAt, setDraftSavedAt] = useState(() => {
     if (typeof window === "undefined") return "";
-    const draft = parseEssayDraft(localStorage.getItem(DRAFT_KEY));
-    return draft && draft.essayId === (state.essays[0]?.id ?? "") ? draft.savedAt : "";
+    const map = parseEssayDraftMap(localStorage.getItem(DRAFT_KEY));
+    return map[state.essays[0]?.id ?? ""]?.savedAt ?? "";
   });
   const [viewAnswerId, setViewAnswerId] = useState<string | null>(null);
 
   const essay = state.essays.find((e) => e.id === essayId) ?? state.essays[0];
 
-  /** 답안 입력 + 임시저장 (탭 이동·새로고침에도 유지) */
+  /** 답안 입력 + 문항별 임시저장 (탭 이동·새로고침·문항 전환에도 유지, 배치 27) */
   function applyAnswerText(text: string) {
     setAnswerText(text);
     if (!essay) return;
-    if (!text.trim()) {
-      localStorage.removeItem(DRAFT_KEY);
-      setDraftSavedAt("");
-      return;
-    }
     const savedAt = new Date().toISOString();
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ essayId: essay.id, text, savedAt }));
-      setDraftSavedAt(savedAt);
-    } catch { /* 저장 실패 시에도 작성은 계속 */ }
+      const map = upsertEssayDraft(
+        parseEssayDraftMap(localStorage.getItem(DRAFT_KEY)),
+        essay.id,
+        text,
+        savedAt,
+      );
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(map));
+      setDraftSavedAt(text.trim() ? savedAt : "");
+      setDraftError("");
+    } catch {
+      // 저장 실패를 숨기지 않는다. 작성은 계속하되 백업을 권한다.
+      setDraftError("임시저장에 실패했습니다(브라우저 공간 부족 등). 답안을 복사해 따로 보관하세요.");
+    }
   }
 
-  /** 문항 전환 시 그 문항의 임시저장 답안을 복원한다. */
+  /** 문항 전환 시 그 문항의 임시저장 답안을 복원한다. 다른 문항 초안은 남는다. */
   function switchEssay(id: string) {
     setEssayId(id);
     setViewAnswerId(null);
     setMemoEditing(null);
-    const draft = parseEssayDraft(localStorage.getItem(DRAFT_KEY));
-    if (draft && draft.essayId === id) {
-      setAnswerText(draft.text);
-      setDraftSavedAt(draft.savedAt);
-    } else {
-      setAnswerText("");
-      setDraftSavedAt("");
-    }
+    const draft = parseEssayDraftMap(localStorage.getItem(DRAFT_KEY))[id];
+    setAnswerText(draft?.text ?? "");
+    setDraftSavedAt(draft?.savedAt ?? "");
+    setDraftError("");
   }
   const myAnswers = essay
     ? state.answers.filter((a) => a.essayId === essay.id)
@@ -182,7 +184,15 @@ export default function EssayTab({
           : s.usage,
       }));
       if (!handwritten) {
-        localStorage.removeItem(DRAFT_KEY);
+        try {
+          const map = upsertEssayDraft(
+            parseEssayDraftMap(localStorage.getItem(DRAFT_KEY)),
+            essay.id,
+            "",
+            new Date().toISOString(),
+          );
+          localStorage.setItem(DRAFT_KEY, JSON.stringify(map));
+        } catch { /* 채점 기록이 이미 저장됐으므로 초안 정리 실패는 무시 */ }
         setDraftSavedAt("");
       } else {
         // 채점 후에도 페이지 위에서 메모를 이어 붙여 이 기록에 저장할 수 있게 한다.
@@ -488,7 +498,8 @@ export default function EssayTab({
               <h3>컴퓨터 작성</h3>
               <p className="muted">
               문단은 빈 줄로 구분하세요. 첨삭은 문단 단위로 붙습니다.
-              {draftSavedAt && ` 임시저장됨 ${draftSavedLabel(draftSavedAt)} (탭을 옮기거나 새로고침해도 유지됩니다).`}
+              {draftSavedAt && ` 임시저장됨 ${draftSavedLabel(draftSavedAt)} (문항별로 보관돼 탭·문항을 옮겨도 유지됩니다).`}
+              {draftError && <span className="badge danger" role="alert">{draftError}</span>}
               {latest && !latest.grade ? " 아래에 샘플 답안이 있으니 복사해 채점해 보세요." : ""}
             </p>
             <div className="row" style={{ marginBottom: 8 }}>

@@ -176,13 +176,14 @@ export default function BackupTab({
         setMessage("다운로드를 취소했습니다.");
         return;
       }
-      try {
-        localStorage.setItem(SNAPSHOT_KEY, exportState(state));
-        setHasSnapshot(true);
-      } catch { /* 보관 실패 시에도 다운로드는 진행 */ }
+      const snapshotOk = saveSnapshot();
       update(() => ({ ...imported, lastSyncAt: new Date().toISOString() }));
       rememberSyncBase(data.updatedAt ?? null);
-      setMessage("서버 데이터를 내려받아 적용했습니다. 교체 전 상태로 되돌릴 수도 있습니다.");
+      setMessage(
+        snapshotOk
+          ? "서버 데이터를 내려받아 적용했습니다. 교체 전 상태로 되돌릴 수도 있습니다."
+          : "서버 데이터를 내려받아 적용했습니다. 다만 교체 전 상태를 보관하지 못해 되돌리기는 할 수 없습니다.",
+      );
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "다운로드에 실패했습니다.");
     } finally {
@@ -222,15 +223,30 @@ export default function BackupTab({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `appraiser-study-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `appraiser-study-backup-${todayKey()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     update((s) => ({ ...s, lastBackupAt: new Date().toISOString() }));
     setMessage("백업 파일을 내려받았습니다. 안전한 곳에 보관하세요.");
   }
 
+  /** 교체 전 상태 보관. 성공 여부를 돌려줘 안내 문구를 정직하게 만든다. */
+  function saveSnapshot(): boolean {
+    try {
+      localStorage.setItem(SNAPSHOT_KEY, exportState(state));
+      setHasSnapshot(true);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function importFile(file: File) {
     try {
+      if (file.size > 20 * 1024 * 1024) {
+        setMessage("백업 파일이 20MB를 넘어 가져오지 않았습니다. 이 앱에서 내보낸 JSON인지 확인하세요.");
+        return;
+      }
       const text = await file.text();
       const imported = parseImportedState(text);
       const summary = `문제 ${imported.questions.length}개 · 답안 ${imported.answers.length}건 · 카드 ${imported.cards.length}장 · 조문 ${imported.statutes.length}개`;
@@ -242,12 +258,13 @@ export default function BackupTab({
         setMessage("가져오기를 취소했습니다.");
         return;
       }
-      try {
-        localStorage.setItem(SNAPSHOT_KEY, exportState(state));
-      } catch { /* 보관 실패 시에도 가져오기는 진행 */ }
+      const snapshotOk = saveSnapshot();
       update(() => imported);
-      setHasSnapshot(true);
-      setMessage("백업을 가져왔습니다. 기존 데이터는 가져온 데이터로 교체됐고, 교체 전 상태로 되돌릴 수 있습니다.");
+      setMessage(
+        snapshotOk
+          ? "백업을 가져왔습니다. 기존 데이터는 가져온 데이터로 교체됐고, 교체 전 상태로 되돌릴 수 있습니다."
+          : "백업을 가져왔습니다. 다만 교체 전 상태를 보관하지 못해(브라우저 공간 부족 등) 되돌리기는 할 수 없습니다.",
+      );
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "가져오기에 실패했습니다.");
     }
@@ -259,11 +276,13 @@ export default function BackupTab({
     if (!window.confirm("가져오기 전 상태로 되돌릴까요? 지금 데이터는 교체됩니다.")) return;
     try {
       const snapshot = parseImportedState(raw);
-      try {
-        localStorage.setItem(SNAPSHOT_KEY, exportState(state));
-      } catch { /* 무시 */ }
+      const snapshotOk = saveSnapshot();
       update(() => snapshot);
-      setMessage("가져오기 전 상태로 되돌렸습니다. 다시 누르면 방금 상태로 돌아갑니다.");
+      setMessage(
+        snapshotOk
+          ? "가져오기 전 상태로 되돌렸습니다. 다시 누르면 방금 상태로 돌아갑니다."
+          : "가져오기 전 상태로 되돌렸습니다. 방금 상태는 보관하지 못해 다시 돌아갈 수 없습니다.",
+      );
     } catch {
       setMessage("보관된 이전 상태를 읽지 못했습니다.");
     }
@@ -274,7 +293,7 @@ export default function BackupTab({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `appraiser-study-cards-${new Date().toISOString().slice(0, 10)}.tsv`;
+    a.download = `appraiser-study-cards-${todayKey()}.tsv`;
     a.click();
     URL.revokeObjectURL(url);
     setMessage("암기 카드를 TSV로 내려받았습니다. Anki 등에서 앞면/뒷면/종류 열로 가져올 수 있습니다.");
@@ -291,7 +310,7 @@ export default function BackupTab({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `appraiser-study-${kind}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `appraiser-study-${kind}-${todayKey()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     setMessage("CSV 파일을 내려받았습니다.");
@@ -350,6 +369,10 @@ export default function BackupTab({
 
   async function importCsv(file: File) {
     try {
+      if (file.size > 10 * 1024 * 1024) {
+        setMessage("CSV 파일이 10MB를 넘어 가져오지 않았습니다.");
+        return;
+      }
       const text = await file.text();
       const now = new Date().toISOString();
       if (csvKind === "questions") {

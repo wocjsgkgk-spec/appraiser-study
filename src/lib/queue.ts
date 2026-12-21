@@ -60,8 +60,9 @@ export function buildTodayQueue(
     done: done.has("essay-1"),
     minutes: 50,
   });
+  // 표본 5문항 미만 과목은 약하다고 단정하지 않는다(미션·레이더와 같은 기준).
   const weakest = subjectStats(state.attempts)
-    .filter((s) => s.accuracy !== null)
+    .filter((s) => s.accuracy !== null && s.total >= 5)
     .sort((a, b) => (a.accuracy ?? 100) - (b.accuracy ?? 100))[0];
   tasks.push({
     id: "quiz-10",
@@ -101,7 +102,19 @@ export function buildTodayQueue(
       minutes: 5,
     });
   }
-  if (state.lastBackupAt) {
+  const hasActivity =
+    state.attempts.length + state.answers.length + (state.studyLogs?.length ?? 0) > 0;
+  if (!state.lastBackupAt && hasActivity) {
+    // 한 번도 백업하지 않은 경우에도 경고한다(기록이 쌓인 뒤에만).
+    tasks.push({
+      id: "backup-due",
+      title: "데이터 백업하기",
+      detail: "아직 백업한 적이 없습니다. JSON을 내보내 보관하세요.",
+      tab: "backup",
+      done: done.has("backup-due"),
+      minutes: 2,
+    });
+  } else if (state.lastBackupAt) {
     const days = Math.floor((new Date(`${today}T00:00:00`).getTime() - new Date(state.lastBackupAt).getTime()) / 86_400_000);
     if (days >= 14) {
       tasks.push({

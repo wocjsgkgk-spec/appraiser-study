@@ -82,6 +82,7 @@ test("오늘 큐: 예상 시간·이월·영어 만료·백업 오래됨 과제"
   assert.ok(queue.some((t) => t.id === "english-expiry" && t.tab === "stats"));
   assert.ok(queue.some((t) => t.id === "backup-due" && t.tab === "backup"));
   const fresh = seedState("2026-12-17");
+  fresh.lastBackupAt = "2026-12-16T09:00:00";
   const q2 = buildTodayQueue(fresh, "2026-12-17", { wrongCount: 0, dueCardCount: 0 });
   assert.equal(q2.some((t) => t.id === "backup-due"), false);
 });

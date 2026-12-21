@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import "katex/dist/katex.min.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,15 +16,24 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#10151d" },
+    { media: "(prefers-color-scheme: light)", color: "#f6f1e7" },
+    { media: "(prefers-color-scheme: dark)", color: "#111713" },
   ],
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko">
-      <body>{children}</body>
+    <html lang="ko" suppressHydrationWarning>
+      <body>
+        {/* 첫 페인트 전에 저장된 테마·밀도를 적용해 깜빡임을 없앤다(배치 27). */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('appraiser-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;var d=localStorage.getItem('appraiser-density');if(d==='compact'||d==='comfortable')document.documentElement.dataset.density=d;}catch(e){}",
+          }}
+        />
+        {children}
+      </body>
     </html>
   );
 }

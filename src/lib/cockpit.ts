@@ -382,3 +382,23 @@ export function radarPolygonPoints(values: (number | null)[], cx: number, cy: nu
     .map((p) => `${p.x},${p.y}`)
     .join(" ");
 }
+
+/** 이보다 오래 지난 만료 세션은 공부 기록으로 남기지 않는다(앱을 오래 닫아 둔 경우). */
+export const POMODORO_STALE_MS = 2 * 60 * 60 * 1000;
+
+export type PomodoroCompletion =
+  | { action: "none" }
+  | { action: "log"; logDateKey: string }
+  | { action: "expire" };
+
+/**
+ * 완료 판정(배치 27): 기록 날짜는 감지일이 아니라 종료 예정일 기준이다
+ * (자정을 넘긴 세션). 종료 후 오래 지나서야 열었으면 기록 없이 만료 처리한다.
+ */
+export function pomodoroCompletion(state: PomodoroState, nowMs: number): PomodoroCompletion {
+  if (!isPomodoroComplete(state, nowMs) || state.endsAt === null) return { action: "none" };
+  if (nowMs - state.endsAt > POMODORO_STALE_MS) return { action: "expire" };
+  const d = new Date(state.endsAt);
+  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return { action: "log", logDateKey: key };
+}

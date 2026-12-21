@@ -1,24 +1,30 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import BackupTab from "@/components/BackupTab";
-import CalcTab from "@/components/CalcTab";
-import CardsTab from "@/components/CardsTab";
-import EssayTab from "@/components/EssayTab";
-import LawTab from "@/components/LawTab";
-import QuizTab from "@/components/QuizTab";
-import StatsTab from "@/components/StatsTab";
-import TutorTab from "@/components/TutorTab";
+import dynamic from "next/dynamic";
+
+// 배치 27: 탭은 열 때만 불러온다(pdfjs·KaTeX·차트 등이 첫 로드에 섞이지 않게).
+const TabLoading = () => (
+  <div className="card" role="status" aria-busy="true">불러오는 중입니다…</div>
+);
+const BackupTab = dynamic(() => import("@/components/BackupTab"), { loading: TabLoading });
+const CalcTab = dynamic(() => import("@/components/CalcTab"), { loading: TabLoading });
+const CardsTab = dynamic(() => import("@/components/CardsTab"), { loading: TabLoading });
+const EssayTab = dynamic(() => import("@/components/EssayTab"), { loading: TabLoading });
+const LawTab = dynamic(() => import("@/components/LawTab"), { loading: TabLoading });
+const QuizTab = dynamic(() => import("@/components/QuizTab"), { loading: TabLoading });
+const StatsTab = dynamic(() => import("@/components/StatsTab"), { loading: TabLoading });
+const TutorTab = dynamic(() => import("@/components/TutorTab"), { loading: TabLoading });
 import { dueCards, todayKey } from "@/lib/cards";
 import { buildTodayQueue, daysUntil, ddayLabel } from "@/lib/queue";
 import { activeWrongQuestions } from "@/lib/quiz";
 import { seedState } from "@/lib/seed";
 import { searchAll } from "@/lib/search";
 import { parseImportedState } from "@/lib/store";
-import { loadStateFromIdb, pickInitialRaw, saveStateToIdb } from "@/lib/idbStore";
+import { createSaveSerializer, initialRawCandidates, loadStateFromIdb, saveStateToIdb } from "@/lib/idbStore";
 import { celebrate } from "@/lib/celebrate";
 import { focusGoalKey, focusHeadline, normalizeFocusGoal } from "@/lib/focusGoal";
-import MobileSheet from "@/components/MobileSheet";
+const MobileSheet = dynamic(() => import("@/components/MobileSheet"));
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 // @dnd-kit/core 6.3.1, @dnd-kit/sortable 10.0.0 (MIT, https://github.com/clauderic/dnd-kit) 버전 고정
 import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -34,8 +40,8 @@ import ScheduleCard from "@/components/ScheduleCard";
 import DailyMissions from "@/components/DailyMissions";
 import FocusTimer from "@/components/FocusTimer";
 import { cockpitSummary } from "@/lib/cockpit";
-import CommandPalette from "@/components/CommandPalette";
-import AppTourButton from "@/components/AppTour";
+const CommandPalette = dynamic(() => import("@/components/CommandPalette"));
+const AppTourButton = dynamic(() => import("@/components/AppTour"));
 import { QuickNotes, RecentActivity, SmartSession } from "@/components/TodayExtras";
 import WeeklyPlanner from "@/components/WeeklyPlanner";
 import { nextThemePref, normalizeThemePref, themeAttr, themeLabel, type ThemePref } from "@/lib/batch23";
@@ -114,7 +120,7 @@ function AppHeader({
             </svg>
           </span>
           <div className="brand-text">
-            <h1 className="brand-title">감정평가사 학습 프로그램</h1>
+            <h1 className="brand-title"><span className="brand-title-full">감정평가사 학습 프로그램</span><span className="brand-title-short" aria-hidden="true">감평 학습</span></h1>
             <p className="brand-subtitle">
               1차 퀴즈와 2차 첨삭 채점을 같은 비중으로 병행하는 개인 전용 학습 도구
             </p>
@@ -125,13 +131,13 @@ function AppHeader({
           {onDensity && density && (
             <button type="button" className="ghost theme-toggle" onClick={onDensity}
               aria-label={`화면 밀도 전환, 현재 ${densityLabel(density)}`}>
-              {density === "compact" ? "▦" : "▤"} {densityLabel(density)}
+              <span aria-hidden="true">{density === "compact" ? "▦" : "▤"}</span><span className="header-btn-label"> {densityLabel(density)}</span>
             </button>
           )}
           {onTheme && theme && (
             <button type="button" className="ghost theme-toggle" onClick={onTheme}
               aria-label={`테마 전환, 현재 ${themeLabel(theme)}`}>
-              {theme === "dark" ? "🌙" : theme === "light" ? "☀️" : "◐"} {themeLabel(theme)}
+              <span aria-hidden="true">{theme === "dark" ? "🌙" : theme === "light" ? "☀️" : "◐"}</span><span className="header-btn-label"> {themeLabel(theme)}</span>
             </button>
           )}
         </div>
@@ -181,8 +187,14 @@ export default function Home() {
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const [authOffline, setAuthOffline] = useState(false);
   const navRef = useRef<HTMLElement | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedQuery(searchQuery), 150);
+    return () => clearTimeout(id);
+  }, [searchQuery]);
   const [focusGoal, setFocusGoal] = useState(() => {
     try { return normalizeFocusGoal(localStorage.getItem(focusGoalKey(todayKey()))); } catch { return ""; }
   });
@@ -244,66 +256,86 @@ export default function Home() {
     fetch("/api/auth")
       .then((r) => r.json())
       .then(setAuth)
-      .catch(() =>
+      .catch(() => {
+        // 조회 실패를 로컬 개발 모드로 오인하지 않는다. 서버 API는 각자 인증을 검사한다.
+        setAuthOffline(true);
         setAuth({
           gateEnabled: false,
           authed: true,
           limits: { dailyCallLimit: 100, monthlyTokenLimit: 1_000_000 },
-        }),
-      );
+        });
+      });
     let cancelled = false;
     (async () => {
-      // IndexedDB(idb) 우선, 비어 있으면 기존 localStorage 데이터를 그대로 이전한다.
+      // IndexedDB 우선, 손상됐으면 localStorage 정상본으로 폴백한다(배치 27).
       const idbRaw = await loadStateFromIdb();
       const localRaw = localStorage.getItem(STORAGE_KEY);
-      const { raw, migrate } = pickInitialRaw(idbRaw, localRaw);
+      const candidates = initialRawCandidates(idbRaw, localRaw);
       if (cancelled) return;
-      if (!raw) {
+      if (candidates.length === 0) {
         const seed = seedState(todayKey());
         stateRef.current = seed;
         setState(seed);
         void saveStateToIdb(JSON.stringify(seed));
         return;
       }
-      try {
-        const parsed = parseImportedState(raw);
-        stateRef.current = parsed;
-        setState(parsed);
-        if (migrate) void saveStateToIdb(JSON.stringify(parsed));
-      } catch {
-        // 손상된 원본을 지우지 않고 따로 보관한 뒤 샘플로 시작한다.
+      let lastCorrupt: string | null = null;
+      for (const candidate of candidates) {
         try {
-          localStorage.setItem(`${STORAGE_KEY}-corrupt-backup`, raw);
-        } catch { /* 보관 실패 시에도 화면은 연다 */ }
-        setRecovered(true);
-        const seed = seedState(todayKey());
-        stateRef.current = seed;
-        setState(seed);
+          const parsed = parseImportedState(candidate.raw);
+          stateRef.current = parsed;
+          setState(parsed);
+          if (candidate.source === "local") void saveStateToIdb(JSON.stringify(parsed));
+          if (lastCorrupt !== null) setRecovered(true);
+          return;
+        } catch {
+          lastCorrupt = candidate.raw;
+        }
       }
+      // 전부 손상: 원본을 지우지 않고 보관한 뒤 샘플로 시작한다.
+      // 이전 보관본이 있으면 덮어쓰지 않고 최신 보관본을 따로 둔다.
+      try {
+        const key = `${STORAGE_KEY}-corrupt-backup`;
+        const existing = localStorage.getItem(key);
+        if (!existing) localStorage.setItem(key, lastCorrupt ?? "");
+        else if (existing !== lastCorrupt) {
+          localStorage.setItem(`${key}-latest`, lastCorrupt ?? "");
+        }
+      } catch { /* 보관 실패 시에도 화면은 연다 */ }
+      setRecovered(true);
+      const seed = seedState(todayKey());
+      stateRef.current = seed;
+      setState(seed);
     })();
     return () => { cancelled = true; };
   }, []);
 
+  // 저장 직렬화(배치 27): 연속 변경에서 옛 상태가 새 상태를 덮지 않게 한다.
+  const saveSerialized = useRef(
+    createSaveSerializer(
+      (json) => saveStateToIdb(json),
+      (json) => {
+        // IndexedDB 실패 시 localStorage로 폴백한다.
+        try {
+          localStorage.setItem(STORAGE_KEY, json);
+          setStorageError("");
+        } catch {
+          setStorageError(
+            "브라우저 저장에 실패했습니다(공간 부족 등). 백업·사용량 탭에서 지금 JSON을 내보내 보관하세요.",
+          );
+        }
+      },
+      () => setStorageError(""),
+    ),
+  ).current;
   const update = useCallback((fn: (s: AppState) => AppState) => {
     const prev = stateRef.current;
     if (!prev) return;
     const next = fn(prev);
     stateRef.current = next;
     setState(next);
-    const json = JSON.stringify(next);
-    void saveStateToIdb(json).then((ok) => {
-      if (ok) { setStorageError(""); return; }
-      // IndexedDB 실패 시 localStorage로 폴백한다.
-      try {
-        localStorage.setItem(STORAGE_KEY, json);
-        setStorageError("");
-      } catch {
-        setStorageError(
-          "브라우저 저장에 실패했습니다(공간 부족 등). 백업·사용량 탭에서 지금 JSON을 내보내 보관하세요.",
-        );
-      }
-    });
-  }, []);
+    saveSerialized(JSON.stringify(next));
+  }, [saveSerialized]);
 
   const today = todayKey();
   const queue = useMemo(() => {
@@ -359,7 +391,7 @@ export default function Home() {
     return (
       <>
         <AppHeader />
-        <main aria-busy="true">
+        <main id="main" aria-busy="true">
           <p className="sr-only" role="status">학습 데이터를 불러오는 중입니다.</p>
           <div className="skeleton-hero" aria-hidden="true" />
           <div className="skeleton-grid" aria-hidden="true">
@@ -376,7 +408,7 @@ export default function Home() {
     return (
       <>
         <AppHeader />
-        <main>
+        <main id="main">
           <div className="card auth-card">
             <h2 style={{ marginTop: 0 }}>비밀번호 입력</h2>
             <p className="muted">개인 전용 학습 도구입니다. 비밀번호를 입력하세요.</p>
@@ -399,7 +431,7 @@ export default function Home() {
     );
   }
 
-  const searchHits = searchQuery.trim() ? searchAll(state, searchQuery) : [];
+  const searchHits = debouncedQuery.trim() ? searchAll(state, debouncedQuery) : [];
   const cockpit = cockpitSummary(state, today);
   const doneCount = queue.filter((t) => t.done).length;
   const queuePercent = queue.length > 0 ? Math.round((doneCount / queue.length) * 100) : 0;
@@ -423,7 +455,8 @@ export default function Home() {
             : undefined
         }
       />
-      <main>
+      <a className="skip-link" href="#main">본문으로 건너뛰기</a>
+      <main id="main">
       {storageError && <div className="banner danger" role="alert">{storageError}</div>}
       {recovered && (
         <div className="banner danger" role="alert">
@@ -431,7 +464,12 @@ export default function Home() {
           따로 보관했으니, 백업 JSON이 있으면 백업·사용량 탭에서 가져오세요.
         </div>
       )}
-      {!auth.gateEnabled && (
+      {authOffline ? (
+        <div className="banner" role="status">
+          서버 인증 상태를 확인하지 못했습니다. 학습 데이터는 이 브라우저에 그대로
+          있고, AI 채점·동기화는 연결이 돌아오면 다시 시도하세요.
+        </div>
+      ) : !auth.gateEnabled && (
         <div className="banner">
           로컬 개발 모드: 환경변수 APP_PASSWORD가 없어 비밀번호 게이트가 꺼져
           있습니다. 배포할 때는 반드시 설정하세요.
@@ -443,6 +481,7 @@ export default function Home() {
             key={t.id}
             className={tab === t.id ? "active" : ""}
             aria-pressed={tab === t.id}
+            aria-label={t.label}
             aria-current={tab === t.id ? "page" : undefined}
             onClick={() => goTab(t.id)}
           >
@@ -514,8 +553,6 @@ export default function Home() {
               과락 위험 과목: {cockpit.riskSubjects.join(", ")} — 오늘 미션과 큐에서 이 과목을 우선하세요.
             </div>
           )}
-          <DailyMissions state={state} today={today} update={update} go={(t) => goTab(t as Tab)} />
-          <SmartSession state={state} today={today} go={(t) => goTab(t as Tab)} />
           <div className="section-head">
             <h3>오늘 큐</h3>
             <span className="muted">⠿ 손잡이를 끌거나 키보드로 순서를 조정할 수 있습니다{queue.some((t) => t.carriedOver) ? " · 어제 과제는 이월로 표시됩니다" : ""}</span>
@@ -545,12 +582,33 @@ export default function Home() {
               </div>
             </SortableContext>
           </DndContext>
-          <div className="today-panels">
-          <Batch26Panel state={state} today={today} />
-          <WeeklyPlanner state={state} today={today} update={update} go={(t) => goTab(t)} />
+          {/* 배치 27 재배치: 보조 패널은 접이식 그룹으로 묶어 첫 화면 위계를 정리한다.
+              카드 추가가 아니라 통합·이동이다. 일정 미설정 시 일정 그룹은 펼쳐 둔다. */}
+          <details className="today-group">
+            <summary>
+              <span>오늘의 미션 · 스마트 세션</span>
+              <span className="muted">기록 기반 미션과 1차·2차 균형 세션</span>
+            </summary>
+            <DailyMissions state={state} today={today} update={update} go={(t) => goTab(t as Tab)} />
+            <SmartSession state={state} today={today} go={(t) => goTab(t as Tab)} />
+          </details>
+          <details className="today-group">
+            <summary>
+              <span>이번 주</span>
+              <span className="muted">학습 배지 · 주간 리포트 · 7일 계획표</span>
+            </summary>
+            <div className="today-panels">
+              <Batch26Panel state={state} today={today} />
+              <WeeklyPlanner state={state} today={today} update={update} go={(t) => goTab(t)} />
+            </div>
+          </details>
+          <details className="today-group" open={!cockpit.next || !!searchQuery}>
+            <summary>
+              <span>시험 일정 · 통합 검색</span>
+              <span className="muted">{cockpit.next ? `다음 일정 ${cockpit.next.label}` : "일정을 등록하면 D-day가 표시됩니다"}</span>
+            </summary>
+            <div className="today-panels">
           <ScheduleCard state={state} today={today} update={update} />
-          <QuickNotes state={state} update={update} />
-          <RecentActivity state={state} go={(t) => goTab(t as Tab)} />
           <div className="card">
             <h3>통합 검색 (초성 가능, 예: ㄱㅈㅍㄱ)</h3>
             <input
@@ -592,7 +650,18 @@ export default function Home() {
               </MobileSheet>
             )}
           </div>
-          </div>
+            </div>
+          </details>
+          <details className="today-group">
+            <summary>
+              <span>빠른 메모 · 최근 활동</span>
+              <span className="muted">메모 {(state.quickNotes ?? []).length}개</span>
+            </summary>
+            <div className="today-panels">
+              <QuickNotes state={state} update={update} />
+              <RecentActivity state={state} go={(t) => goTab(t as Tab)} />
+            </div>
+          </details>
           <p className="muted">
             완료 {doneCount} / {queue.length}개 ·
             데이터는 이 브라우저 IndexedDB에 저장됩니다. 백업·사용량 탭에서 주기적으로
@@ -612,7 +681,7 @@ export default function Home() {
       )}
       </main>
       <FocusTimer update={update} />
-      <Toaster position="bottom-center" richColors closeButton />
+      <Toaster position="top-center" richColors closeButton />
       <footer className="app-footer">
         감정평가사 학습 프로그램 · 데이터는 이 브라우저 IndexedDB에 저장됩니다
       </footer>

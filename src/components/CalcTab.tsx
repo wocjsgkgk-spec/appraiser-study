@@ -1,5 +1,8 @@
 "use client";
 
+// KaTeX CSS는 계산 탭에서만 필요하다(배치 27: 전역 로딩 제거).
+import "katex/dist/katex.min.css";
+
 import { useMemo, useRef, useState } from "react";
 import { todayKey } from "@/lib/cards";
 import {

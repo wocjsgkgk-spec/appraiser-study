@@ -12,6 +12,10 @@ function db(): Promise<IDBPDatabase> {
       upgrade(database) {
         if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE);
       },
+    }).catch((e) => {
+      // 열기 실패를 캐시에 남기지 않는다. 다음 저장에서 다시 시도한다.
+      dbPromise = null;
+      throw e;
     });
   }
   return dbPromise;
@@ -47,4 +51,47 @@ export function pickInitialRaw(idbRaw: string | null, localRaw: string | null): 
   if (idbRaw) return { raw: idbRaw, migrate: false };
   if (localRaw) return { raw: localRaw, migrate: true };
   return { raw: null, migrate: false };
+}
+
+/**
+ * 저장 직렬화기(배치 27): 연속 update에서 IndexedDB 쓰기가 겹쳐
+ * 옛 상태가 새 상태를 덮지 않도록, 마지막 값만 순서대로 쓴다.
+ * write가 false를 돌리면 onFail(폴백 저장)을 같은 순서로 호출한다.
+ */
+export function createSaveSerializer(
+  write: (json: string) => Promise<boolean>,
+  onFail: (json: string) => void,
+  onOk: () => void,
+): (json: string) => void {
+  let chain: Promise<void> = Promise.resolve();
+  let latest: string | null = null;
+  let scheduled = false;
+  return (json: string) => {
+    latest = json;
+    if (scheduled) return;
+    scheduled = true;
+    chain = chain.then(async () => {
+      scheduled = false;
+      const value = latest;
+      latest = null;
+      if (value === null) return;
+      const ok = await write(value).catch(() => false);
+      if (ok) onOk();
+      else onFail(value);
+    });
+  };
+}
+
+/**
+ * 초기 데이터 후보 순서(배치 27): IndexedDB를 먼저, 손상됐으면
+ * localStorage 정상본으로 폴백할 수 있게 후보 목록을 만든다.
+ */
+export function initialRawCandidates(
+  idbRaw: string | null,
+  localRaw: string | null,
+): { raw: string; source: "idb" | "local" }[] {
+  const out: { raw: string; source: "idb" | "local" }[] = [];
+  if (idbRaw) out.push({ raw: idbRaw, source: "idb" });
+  if (localRaw && localRaw !== idbRaw) out.push({ raw: localRaw, source: "local" });
+  return out;
 }
