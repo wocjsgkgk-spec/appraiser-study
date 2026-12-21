@@ -1,6 +1,7 @@
 import { subjectStats } from "./quiz.ts";
 import { axisRates } from "./analysis.ts";
 import type { AppState } from "./types.ts";
+import { finalGradeTotal } from "./score.ts";
 
 export interface Readiness {
   /** 0-100, 기록이 전혀 없으면 null */
@@ -39,7 +40,7 @@ export function readiness(state: AppState): Readiness {
     graded.length === 0
       ? null
       : Math.round(
-          (graded.reduce((sum, a) => sum + (a.grade?.total ?? 0), 0) /
+          (graded.reduce((sum, a) => sum + (a.grade ? finalGradeTotal(a.grade) : 0), 0) /
             graded.reduce((sum, a) => sum + (a.grade?.maxTotal ?? 0), 0)) *
             100,
         );

@@ -1521,3 +1521,8 @@ img,canvas{max-width:100%}
 .search-hit>span{min-width:0;overflow-wrap:anywhere}
 .milestone .milestone-label{min-width:0;overflow-wrap:anywhere}
 .row>*{min-width:0}
+/* 배치 21: 지금 집중할 과제 목록 */
+.focus-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
+.focus-list li{line-height:1.55;overflow-wrap:anywhere}
+.focus-list .ghost{padding:2px 8px;min-height:0}
+@media (min-width:900px){.focus-list{grid-template-columns:1fr 1fr}}

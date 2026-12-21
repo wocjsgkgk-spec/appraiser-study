@@ -6,7 +6,8 @@ import { CALC_KIND_LABEL, type CalcKind } from "@/lib/calc";
 import { formatClock } from "@/lib/training";
 import { activityHeatmap, essayAverageRate, last7DaysActivity, pickMockQuestions, scoreMock, studyStreak, trendSeries, wrongReasonStats } from "@/lib/exam";
 import TrendChart from "./TrendChart";
-import { axisRates, weakRubrics } from "@/lib/analysis";
+import { axisRates, essaySubjectRates, weakRubrics } from "@/lib/analysis";
+import { focusPlan } from "@/lib/focus";
 import { celebrate } from "@/lib/celebrate";
 import { englishStatus, studySummary, weeklyBalance } from "@/lib/planner";
 import { readiness } from "@/lib/readiness";
@@ -114,6 +115,16 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
             <p>1차 {r.firstScore === null ? "기록 없음" : `${r.firstScore}점`} · 2차 {r.secondScore === null ? "기록 없음" : `${r.secondScore}점`}{r.weakestSubject ? ` · 가장 약한 과목 ${r.weakestSubject}` : ""}</p>
             <p className="muted">{r.recommendation}</p>
             <p className="muted">{r.sampleNote}</p>
+            <h3>지금 집중할 과제</h3>
+            <ul className="focus-list">
+              {focusPlan(state, todayKey()).map((f) => (
+                <li key={f.side + f.title}>
+                  <span className="badge">{f.side}</span> <strong>{f.title}</strong>
+                  <span className="muted"> — {f.detail}</span>{" "}
+                  {go && <button type="button" className="ghost" onClick={() => go(f.tab)}>바로 가기</button>}
+                </li>
+              ))}
+            </ul>
           </div>
         );
       })()}
@@ -257,7 +268,18 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
         <h3>2차 약점 분석</h3>
         {(() => { const weak = weakRubrics(state.answers); const ax = axisRates(state.answers);
           return weak.length === 0 ? <p className="muted">채점 기록이 쌓이면 항목별 약점이 표시됩니다.</p> : (<>
-            <p className="muted">법령 근거 {ax.law ?? "-"}% · AI 판단 {ax.ai ?? "-"}% (누적 득점률)</p>
+            <p className="muted">법령 근거 {ax.law ?? "-"}% · AI 판단 {ax.ai ?? "-"}% (누적 득점률, 조정 점수 반영)</p>
+            {essaySubjectRates(state.essays, state.answers).map((s) => (
+              <div key={s.subject} style={{ marginBottom: 8 }}>
+                <div className="row" style={{ justifyContent: "space-between" }}>
+                  <span>{s.subject}</span>
+                  <span className="muted">{s.rate === null ? "채점 없음" : `${s.rate}% · ${s.count}회 채점`}</span>
+                </div>
+                <div className="progress" style={{ height: 8 }} role="progressbar" aria-valuenow={s.rate ?? 0} aria-valuemin={0} aria-valuemax={100} aria-label={`${s.subject} 득점률`}>
+                  <div className="progress-fill" style={{ width: `${s.rate ?? 0}%`, background: "var(--gold)" }} />
+                </div>
+              </div>
+            ))}
             <ul>{weak.map((w) => <li key={w.axis+w.name}>{w.name} — {w.rate}% ({w.count}회 채점)</li>)}</ul>
           </>); })()}
       </div>

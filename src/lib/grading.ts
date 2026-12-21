@@ -4,6 +4,7 @@ import type {
   GradeItem,
   GradeResult,
 } from "./types.ts";
+import { finalGradeTotal } from "./score.ts";
 
 export function splitParagraphs(text: string): string[] {
   return text
@@ -206,10 +207,7 @@ export function filterAnnotations(annotations: Annotation[], filter: AnnotationF
 
 /** 사용자 조정 점수를 반영한 최종 총점 */
 export function finalTotal(grade: GradeResult): number {
-  const total = grade.items.reduce(
-    (s, i) => s + (typeof i.adjustedScore === "number" && Number.isFinite(i.adjustedScore)
-      ? Math.max(0, Math.min(i.maxScore, i.adjustedScore)) : i.score), 0);
-  return Math.round(total * 10) / 10;
+  return finalGradeTotal(grade);
 }
 
 export function hasAdjustment(grade: GradeResult): boolean {

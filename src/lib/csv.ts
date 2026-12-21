@@ -2,6 +2,7 @@
 import Papa from "papaparse";
 import type { AnswerRecord, Card, Question, StudyLog, Subject1, WrongNote } from "./types.ts";
 import { SUBJECTS_1 } from "./types.ts";
+import { finalGradeTotal } from "./score.ts";
 
 /** 엑셀 수식 주입 방지: =, +, -, @, 탭/CR로 시작하면 작은따옴표를 붙인다. */
 export function escapeCsvCell(value: string): string {
@@ -101,7 +102,7 @@ export function answersToCsv(answers: AnswerRecord[], essayTitle: (id: string) =
       essay: essayTitle(a.essayId), createdAt: a.createdAt,
       mode: a.mode ?? "", inputMode: a.inputMode ?? "",
       seconds: a.seconds ? String(a.seconds) : "",
-      score: a.grade ? String(a.grade.total) : "", maxScore: a.grade ? String(a.grade.maxTotal) : "",
+      score: a.grade ? String(finalGradeTotal(a.grade)) : "", maxScore: a.grade ? String(a.grade.maxTotal) : "",
       provider: a.grade?.provider ?? "", summary: a.grade?.summary ?? "",
       text: a.text,
     })),

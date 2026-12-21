@@ -9,6 +9,7 @@ import { activeWrongQuestions, subjectStats } from "./quiz.ts";
 import { readiness } from "./readiness.ts";
 import { nextMilestone, studyPhase } from "./schedule.ts";
 import type { AppState } from "./types.ts";
+import { finalGradeTotal } from "./score.ts";
 
 export interface JarvisSummary {
   schema: "appraiser-study-summary/v1";
@@ -111,7 +112,7 @@ export function buildJarvisSummary(
     recentEssayGrades: graded.map((a) => ({
       at: a.grade?.gradedAt || a.createdAt,
       title: state.essays.find((e) => e.id === a.essayId)?.title ?? "(삭제된 문항)",
-      total: a.grade?.total ?? 0,
+      total: a.grade ? finalGradeTotal(a.grade) : 0,
       maxTotal: a.grade?.maxTotal ?? 0,
       provider: a.grade?.provider ?? "",
       referenceOnly: a.grade?.referenceOnly ?? true,

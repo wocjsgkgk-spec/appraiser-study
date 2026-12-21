@@ -1,5 +1,7 @@
 import type { AppState, Attempt, MockExamRecord, Question, WrongNote } from "./types.ts";
 import { SUBJECTS_1, WRONG_REASONS } from "./types.ts";
+import type { GradeResult } from "./types.ts";
+import { finalGradeTotal } from "./score.ts";
 
 /** 결정적 셔플(seed 고정 가능) 후 모의고사 문항을 고른다. 과목 균형을 맞춘다. */
 export function pickMockQuestions(questions: Question[], count: number, seed = 1): Question[] {
@@ -104,11 +106,11 @@ export function activityHeatmap(state: AppState, today: string, weeks = 12): { d
 }
 
 /** 채점된 논술 답안의 평균 득점률(%). 배점 0인 기록은 제외한다. */
-export function essayAverageRate(answers: { grade?: { total: number; maxTotal: number } }[]): number | null {
-  const graded = answers.filter((a) => a.grade && a.grade.maxTotal > 0 && Number.isFinite(a.grade.total));
+export function essayAverageRate(answers: { grade?: GradeResult }[]): number | null {
+  const graded = answers.filter((a) => a.grade && a.grade.maxTotal > 0);
   if (graded.length === 0) return null;
   return Math.round(
-    graded.reduce((sum, a) => sum + (a.grade!.total / a.grade!.maxTotal) * 100, 0) / graded.length,
+    graded.reduce((sum, a) => sum + (finalGradeTotal(a.grade!) / a.grade!.maxTotal) * 100, 0) / graded.length,
   );
 }
 
