@@ -34,6 +34,9 @@ import ScheduleCard from "@/components/ScheduleCard";
 import DailyMissions from "@/components/DailyMissions";
 import FocusTimer from "@/components/FocusTimer";
 import { cockpitSummary } from "@/lib/cockpit";
+import CommandPalette from "@/components/CommandPalette";
+import { QuickNotes, RecentActivity, SmartSession } from "@/components/TodayExtras";
+import { nextThemePref, normalizeThemePref, themeAttr, themeLabel, type ThemePref } from "@/lib/batch23";
 import type { AppState } from "@/lib/types";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
@@ -73,9 +76,15 @@ const TABS: { id: Tab; label: string; short: string; icon: string }[] = [
 function AppHeader({
   firstDday,
   secondDday,
+  theme,
+  onTheme,
+  palette,
 }: {
   firstDday?: string;
   secondDday?: string;
+  theme?: ThemePref;
+  onTheme?: () => void;
+  palette?: React.ReactNode;
 }) {
   return (
     <header className="app-header">
@@ -100,6 +109,15 @@ function AppHeader({
               1차 퀴즈와 2차 첨삭 채점을 같은 비중으로 병행하는 개인 전용 학습 도구
             </p>
           </div>
+        </div>
+        <div className="header-actions">
+          {palette}
+          {onTheme && theme && (
+            <button type="button" className="ghost theme-toggle" onClick={onTheme}
+              aria-label={`테마 전환, 현재 ${themeLabel(theme)}`}>
+              {theme === "dark" ? "🌙" : theme === "light" ? "☀️" : "◐"} {themeLabel(theme)}
+            </button>
+          )}
         </div>
         {(firstDday !== undefined || secondDday !== undefined) && (
           <div className="header-ddays" aria-label="시험일까지 남은 기간">
@@ -153,6 +171,21 @@ export default function Home() {
     try { return normalizeFocusGoal(localStorage.getItem(focusGoalKey(todayKey()))); } catch { return ""; }
   });
   const [storageError, setStorageError] = useState("");
+  const [theme, setTheme] = useState<ThemePref>(() => {
+    try { return normalizeThemePref(localStorage.getItem("appraiser-theme")); } catch { return "system"; }
+  });
+  const cycleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = nextThemePref(prev);
+      try { localStorage.setItem("appraiser-theme", next); } catch { /* 무시 */ }
+      return next;
+    });
+  }, []);
+  useEffect(() => {
+    const attr = themeAttr(theme);
+    if (attr) document.documentElement.dataset.theme = attr;
+    else delete document.documentElement.dataset.theme;
+  }, [theme]);
   const [recovered, setRecovered] = useState(false);
   const stateRef = useRef<AppState | null>(null);
   const [queueRef] = useAutoAnimate<HTMLDivElement>();
@@ -344,6 +377,9 @@ export default function Home() {
   return (
     <>
       <AppHeader
+        theme={theme}
+        onTheme={cycleTheme}
+        palette={<CommandPalette state={state} go={(t) => goTab(t as Tab)} onTheme={cycleTheme} />}
         firstDday={
           state.examDates?.first
             ? ddayLabel(daysUntil(state.examDates.first, today))
@@ -447,6 +483,7 @@ export default function Home() {
             </div>
           )}
           <DailyMissions state={state} today={today} update={update} go={(t) => goTab(t as Tab)} />
+          <SmartSession state={state} today={today} go={(t) => goTab(t as Tab)} />
           <div className="section-head">
             <h3>오늘 큐</h3>
             <span className="muted">⠿ 손잡이를 끌거나 키보드로 순서를 조정할 수 있습니다{queue.some((t) => t.carriedOver) ? " · 어제 과제는 이월로 표시됩니다" : ""}</span>
@@ -478,6 +515,8 @@ export default function Home() {
           </DndContext>
           <div className="today-panels">
           <ScheduleCard state={state} today={today} update={update} />
+          <QuickNotes state={state} update={update} />
+          <RecentActivity state={state} go={(t) => goTab(t as Tab)} />
           <div className="card">
             <h3>통합 검색 (초성 가능, 예: ㄱㅈㅍㄱ)</h3>
             <input

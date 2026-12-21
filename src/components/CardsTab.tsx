@@ -1,5 +1,6 @@
 "use client";
 
+import { speechText } from "@/lib/batch23";
 import { useState } from "react";
 import { dueCards, reviewCard, todayKey } from "@/lib/cards";
 import { leechCards } from "@/lib/ops";
@@ -73,6 +74,19 @@ export default function CardsTab({
           <p className="muted" style={{ textAlign: "center" }}>
             카드를 누르면 뒤집힙니다 ({flipped ? "뒷면" : "앞면"})
           </p>
+          <div className="row" style={{ justifyContent: "center" }}>
+            <button type="button" className="ghost" aria-label="카드 읽어주기"
+              onClick={() => {
+                try {
+                  window.speechSynthesis.cancel();
+                  const u = new SpeechSynthesisUtterance(speechText(flipped ? current.back : current.front));
+                  u.lang = "ko-KR";
+                  window.speechSynthesis.speak(u);
+                } catch { /* 음성 미지원 브라우저는 무시 */ }
+              }}>🔊 읽어주기</button>
+            <button type="button" className="ghost" aria-label="읽어주기 멈춤"
+              onClick={() => { try { window.speechSynthesis.cancel(); } catch { /* 무시 */ } }}>멈춤</button>
+          </div>
           {flipped && (
             <div className="row" style={{ justifyContent: "center" }}>
               <button className="ghost rate-unknown" onClick={() => rate("unknown")}>모름</button>

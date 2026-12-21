@@ -251,6 +251,15 @@ export interface AppState {
   /** 마지막 기기 간 동기화(업로드/다운로드) 시각 (ISO) */
   lastSyncAt?: string;
   plan?: { targetYear?: number; restDays?: string };
+  /** 빠른 메모 (배치 23, 구버전 백업에는 없음) */
+  quickNotes?: QuickNote[];
+}
+
+export interface QuickNote {
+  id: string;
+  text: string;
+  pinned?: boolean;
+  createdAt: string;
 }
 
 /** 사용자가 직접 넣는 일정(합격자 발표, 영어 성적 제출 마감 등) */
