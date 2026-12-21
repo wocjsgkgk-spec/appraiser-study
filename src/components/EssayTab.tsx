@@ -26,6 +26,7 @@ import { formatBytes, sortPageMemos } from "@/lib/handwriting";
 import { gradeVariance, missingToCards } from "@/lib/grading";
 import { PROMPT_VARIANTS, type PromptVariantId } from "@/lib/promptLab";
 import { todayKey } from "@/lib/cards";
+import { finalGradeTotal } from "@/lib/score";
 import { outlineScaffold } from "@/lib/ops";
 import {
   ANNOTATION_LABEL,
@@ -578,7 +579,7 @@ export default function EssayTab({
               <>
                 {gradedAnswers.length > 1 && (
                   <div className="row" role="group" aria-label="답안 기록 선택">
-                    <span className="muted">답안 기록 {myAnswers.length}건 · 점수 추이: {gradedAnswers.map((a) => a.grade!.total).join(" → ")}</span>
+                    <span className="muted">답안 기록 {myAnswers.length}건 · 점수 추이(조정 반영): {gradedAnswers.map((a) => finalGradeTotal(a.grade!)).join(" → ")}</span>
                     {gradedAnswers.map((a, i) => (
                       <button
                         key={a.id}
@@ -586,7 +587,7 @@ export default function EssayTab({
                         aria-pressed={a.id === viewing.id}
                         onClick={() => setViewAnswerId(a.id)}
                       >
-                        {i + 1}회차 {a.grade!.total}점
+                        {i + 1}회차 {finalGradeTotal(a.grade!)}점
                       </button>
                     ))}
                   </div>

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { todayKey } from "@/lib/cards";
 import { CALC_KIND_LABEL, type CalcKind } from "@/lib/calc";
 import { formatClock } from "@/lib/training";
-import { activityHeatmap, essayAverageRate, last7DaysActivity, pickMockQuestions, scoreMock, studyStreak, trendSeries, wrongReasonStats } from "@/lib/exam";
+import { activityHeatmap, essayAverageRate, last7DaysActivity, localDateKey, pickMockQuestions, scoreMock, studyStreak, trendSeries, wrongReasonStats } from "@/lib/exam";
 import TrendChart from "./TrendChart";
 import WeaknessRadar from "./WeaknessRadar";
 import { axisRates, essaySubjectRates, weakRubrics } from "@/lib/analysis";
@@ -377,7 +377,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
                     const failed = m.bySubject.filter((b) => b.total > 0 && (b.correct / b.total) * 100 < 40);
                     return (
                     <tr key={m.id}>
-                      <td>{m.at.slice(0, 10)}</td>
+                      <td>{localDateKey(m.at)}</td>
                       <td>{m.correct}/{m.total}</td>
                       <td>{avg}점 · {failed.length > 0 ? `과락 위험 ${failed.map((b) => b.subject).join(", ")}` : avg >= 60 ? "합격선 이상" : "평균 60점 미만"}</td>
                       <td className="muted">{m.bySubject.map((b) => `${b.subject} ${b.correct}/${b.total}`).join(" · ")}</td>

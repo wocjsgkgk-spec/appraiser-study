@@ -1,4 +1,6 @@
 import { SUBJECTS_1, SUBJECTS_2, type AppState } from "./types.ts";
+import { localDateKey } from "./exam.ts";
+import { finalGradeTotal } from "./score.ts";
 
 /** 배치 24: 7일 학습 계획표·복습 예보·주간 페이스. 합격 예측이 아닌 계획 보조다. */
 
@@ -39,7 +41,7 @@ function weakSecond(state: AppState): string[] {
     const ids = new Set(state.essays.filter((e) => e.subject === subject).map((e) => e.id));
     const graded = state.answers.filter((a) => ids.has(a.essayId) && a.grade);
     const rate = graded.length
-      ? graded.reduce((s, a) => s + (a.grade!.maxTotal ? a.grade!.total / a.grade!.maxTotal : 0), 0) / graded.length
+      ? graded.reduce((s, a) => s + (a.grade!.maxTotal ? finalGradeTotal(a.grade!) / a.grade!.maxTotal : 0), 0) / graded.length
       : null;
     return { subject, rate, n: graded.length };
   }).sort((a, b) => (a.rate ?? 0.5) - (b.rate ?? 0.5) || a.n - b.n).map((x) => x.subject);
@@ -90,7 +92,8 @@ export interface WeeklyPace {
 /** 최근 7일 실적과 주간 목표를 비교한다. 부족하면 단정하지 않고 남은 양을 말한다. */
 export function weeklyPace(state: AppState, today: string): WeeklyPace {
   const from = addDaysKey(today, -6);
-  const inRange = (iso: string) => iso.slice(0, 10) >= from && iso.slice(0, 10) <= today;
+  // UTC slice는 한국시간 새벽 기록을 전날로 밀어낸다(배치 29). 현지 날짜로 비교한다.
+  const inRange = (iso: string) => { const k = localDateKey(iso); return k >= from && k <= today; };
   const firstDone = state.attempts.filter((a) => inRange(a.at)).length;
   const secondDone = state.answers.filter((a) => inRange(a.createdAt)).length;
   const studyMinutes = (state.studyLogs ?? []).filter((l) => l.date >= from && l.date <= today)

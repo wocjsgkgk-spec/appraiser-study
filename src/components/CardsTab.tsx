@@ -1,9 +1,10 @@
 "use client";
 
 import { speechText } from "@/lib/batch23";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { dueCards, reviewCard, todayKey } from "@/lib/cards";
 import { leechCards } from "@/lib/ops";
+import { ratingPreviews, reviewProgress } from "@/lib/batch29";
 import type { AppState, CardRating } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 
@@ -18,6 +19,7 @@ export default function CardsTab({
   const due = dueCards(state.cards, today);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [reviewed, setReviewed] = useState(0);
   const [form, setForm] = useState({ front: "", back: "", kind: "법규 조문" });
   const current = due[Math.min(index, Math.max(0, due.length - 1))];
 
@@ -29,7 +31,23 @@ export default function CardsTab({
     }));
     setFlipped(false);
     setIndex(0);
+    setReviewed((n) => n + 1);
   }
+
+  // 키보드: F 뒤집기, 뒷면에서 1 모름·2 애매·3 앎 (입력 중에는 무시, 배치 29)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || !current) return;
+      if (e.key.toLowerCase() === "f") setFlipped((v) => !v);
+      else if (flipped && e.key === "1") rate("unknown");
+      else if (flipped && e.key === "2") rate("vague");
+      else if (flipped && e.key === "3") rate("known");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   function addCard() {
     if (!form.front.trim() || !form.back.trim()) return;
@@ -56,8 +74,16 @@ export default function CardsTab({
     <section className="tab-section">
       <h2>암기 카드</h2>
       <p className="muted">
-        전체 {state.cards.length}장 · 오늘 복습 {due.length}장 · FSRS 간격 반복 적용
+        전체 {state.cards.length}장 · 오늘 복습 {due.length}장 남음
+        {reviewed > 0 ? ` · 이번 세션 ${reviewed}장 완료` : ""} · FSRS 간격 반복 적용
       </p>
+      {(reviewed > 0 || due.length > 0) && (
+        <div className="review-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+          aria-valuenow={reviewProgress(reviewed, due.length)}
+          aria-label={`오늘 카드 복습 진행률 ${reviewProgress(reviewed, due.length)}%`}>
+          <span style={{ width: `${reviewProgress(reviewed, due.length)}%` }} />
+        </div>
+      )}
       {current ? (
         <div className="card">
           <span className="badge">{current.kind}</span>{" "}
@@ -72,7 +98,8 @@ export default function CardsTab({
             {flipped ? current.back : current.front}
           </button>
           <p className="muted" style={{ textAlign: "center" }}>
-            카드를 누르면 뒤집힙니다 ({flipped ? "뒷면" : "앞면"})
+            카드를 누르거나 F 키로 뒤집습니다 ({flipped ? "뒷면" : "앞면"})
+            {flipped ? " · 1 모름 · 2 애매 · 3 앎" : ""}
           </p>
           <div className="row" style={{ justifyContent: "center" }}>
             <button type="button" className="ghost" aria-label="카드 읽어주기"
@@ -89,14 +116,23 @@ export default function CardsTab({
           </div>
           {flipped && (
             <div className="row" style={{ justifyContent: "center" }}>
-              <button className="ghost rate-unknown" onClick={() => rate("unknown")}>모름</button>
-              <button className="ghost rate-vague" onClick={() => rate("vague")}>애매</button>
-              <button className="primary rate-known" onClick={() => rate("known")}>앎</button>
+              {ratingPreviews(current, today).map((p) => (
+                <button key={p.rating} type="button"
+                  className={p.rating === "known" ? "primary rate-known" : `ghost rate-${p.rating}`}
+                  aria-label={`${p.label}, 다음 복습 ${p.dueLabel} (${p.dueDate})`}
+                  onClick={() => rate(p.rating)}>
+                  {p.label} <span className="rate-due">· {p.dueLabel}</span>
+                </button>
+              ))}
             </div>
           )}
         </div>
       ) : (
-        <div className="card">오늘 복습할 카드가 없습니다. 아래에서 새 카드를 등록하세요.</div>
+        <div className="card">
+          {reviewed > 0
+            ? `오늘 복습을 마쳤습니다. 이번 세션에서 ${reviewed}장을 복습했습니다.`
+            : "오늘 복습할 카드가 없습니다. 아래에서 새 카드를 등록하세요."}
+        </div>
       )}
 
       <div className="card">

@@ -50,9 +50,10 @@ import Batch26Panel from "@/components/Batch26Panel";
 // sonner 2.0.8 (MIT, https://github.com/emilkowalski/sonner) 버전 고정
 import { Toaster, toast } from "sonner";
 import { densityLabel, nextDensity, normalizeDensity, toastMessage, type Density } from "@/lib/batch26";
+import { hashForTab, msUntilNextMidnight, tabDocumentTitle, tabFromHash, type TabId } from "@/lib/batch29";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
-type Tab = "today" | "quiz" | "essay" | "calc" | "cards" | "law" | "tutor" | "stats" | "backup";
+type Tab = TabId;
 
 /** 탭 아이콘 (인라인 SVG, stroke=currentColor) */
 function TabIcon({ d }: { d: string }) {
@@ -195,8 +196,10 @@ export default function Home() {
     const id = setTimeout(() => setDebouncedQuery(searchQuery), 150);
     return () => clearTimeout(id);
   }, [searchQuery]);
-  const [focusGoal, setFocusGoal] = useState(() => {
-    try { return normalizeFocusGoal(localStorage.getItem(focusGoalKey(todayKey()))); } catch { return ""; }
+  const [focusGoalState, setFocusGoalState] = useState(() => {
+    const date = todayKey();
+    try { return { date, value: normalizeFocusGoal(localStorage.getItem(focusGoalKey(date))) }; }
+    catch { return { date, value: "" }; }
   });
   const [storageError, setStorageError] = useState("");
   const [theme, setTheme] = useState<ThemePref>(() => {
@@ -241,10 +244,27 @@ export default function Home() {
     setTab((prev) => {
       if (prev !== next && typeof window !== "undefined") {
         window.scrollTo({ top: 0, behavior: "auto" });
+        // 해시에 탭을 남겨 새로고침·뒤로가기·링크 공유가 같은 화면을 연다(배치 29).
+        if (window.location.hash !== hashForTab(next)) {
+          window.history.pushState(null, "", hashForTab(next));
+        }
       }
       return next;
     });
   }, []);
+
+  // 처음 열 때 해시 탭 복원 + 뒤로/앞으로 가기 동기화 + 탭별 문서 제목
+  useEffect(() => {
+    const syncFromHash = () => setTab(tabFromHash(window.location.hash));
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    window.addEventListener("popstate", syncFromHash);
+    return () => {
+      window.removeEventListener("hashchange", syncFromHash);
+      window.removeEventListener("popstate", syncFromHash);
+    };
+  }, []);
+  useEffect(() => { document.title = tabDocumentTitle(tab); }, [tab]);
 
   useEffect(() => {
     navRef.current
@@ -337,7 +357,30 @@ export default function Home() {
     saveSerialized(JSON.stringify(next));
   }, [saveSerialized]);
 
-  const today = todayKey();
+  const [today, setToday] = useState(() => todayKey());
+  // 앱을 켜 둔 채 자정을 넘기면 날짜 기준 화면을 새 날짜로 다시 잡는다(배치 29).
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      timer = setTimeout(() => { setToday(todayKey()); schedule(); }, msUntilNextMidnight(new Date()) + 500);
+    };
+    schedule();
+    const onVisible = () => { if (!document.hidden) setToday(todayKey()); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
+  }, []);
+  const prevTodayRef = useRef(today);
+  useEffect(() => {
+    if (prevTodayRef.current !== today) {
+      prevTodayRef.current = today;
+      prevQueueDone.current = null;
+    }
+  }, [today]);
+  // 날짜가 바뀌면 그날 저장된 한 줄 목표를 보여준다(어제 목표가 남지 않게).
+  const focusGoal = focusGoalState.date === today
+    ? focusGoalState.value
+    : (() => { try { return normalizeFocusGoal(localStorage.getItem(focusGoalKey(today))); } catch { return ""; } })();
+
   const queue = useMemo(() => {
     if (!state) return [];
     return buildTodayQueue(state, today, {
@@ -507,7 +550,7 @@ export default function Home() {
               <label className="study-goal-label" htmlFor="focus-goal">오늘 한 줄 목표</label>
               <input id="focus-goal" className="study-goal-input" value={focusGoal} maxLength={80}
                 placeholder="예: 민법 오답 20개와 논술 1문항 첨삭"
-                onChange={(e) => { const v = normalizeFocusGoal(e.target.value); setFocusGoal(e.target.value); try { localStorage.setItem(focusGoalKey(today), v); } catch { /* 무시 */ } }} />
+                onChange={(e) => { const v = normalizeFocusGoal(e.target.value); setFocusGoalState({ date: today, value: e.target.value }); try { localStorage.setItem(focusGoalKey(today), v); } catch { /* 무시 */ } }} />
               {nextUndoneTask(queue) ? (
                 <button type="button" className="hero-next" onClick={() => goTab(nextUndoneTask(queue)!.tab)}>
                   다음 할 일 바로 시작: {nextUndoneTask(queue)!.title} →
@@ -675,7 +718,7 @@ export default function Home() {
       {tab === "cards" && <CardsTab state={state} update={update} />}
       {tab === "law" && <LawTab state={state} update={update} />}
       {tab === "tutor" && <TutorTab state={state} update={update} />}
-      {tab === "stats" && <StatsTab state={state} update={update} go={(t) => setTab(t as Tab)} />}
+      {tab === "stats" && <StatsTab state={state} update={update} go={(t) => goTab(t as Tab)} />}
       {tab === "backup" && (
         <BackupTab state={state} update={update} limits={auth.limits} />
       )}

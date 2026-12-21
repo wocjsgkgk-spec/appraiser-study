@@ -1803,3 +1803,9 @@ html[data-density="compact"] .queue-item{padding:8px 12px}
 }
 .study-hero-title{word-break:keep-all}
 .cockpit-detail{word-break:keep-all}
+
+/* 배치 29: 카드 복습 진행 막대·평가 간격 미리보기 */
+.review-progress{height:8px;border-radius:999px;background:var(--surface-muted,rgba(0,0,0,.08));overflow:hidden;margin:8px 0 14px}
+.review-progress>span{display:block;height:100%;border-radius:999px;background:var(--accent,#0e6b4f);transition:width .3s ease}
+.rate-due{opacity:.75;font-size:.85em;font-weight:400}
+@media (prefers-reduced-motion:reduce){.review-progress>span{transition:none}}

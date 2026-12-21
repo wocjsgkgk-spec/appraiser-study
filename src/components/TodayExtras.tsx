@@ -4,6 +4,7 @@ import {
   filterQuickNotes, recentActivity, sessionBalance, sessionMinutes, smartSession,
 } from "@/lib/batch23";
 import type { AppState } from "@/lib/types";
+import { localDateKey } from "@/lib/exam";
 
 type Update = (fn: (s: AppState) => AppState) => void;
 
@@ -100,7 +101,7 @@ export function RecentActivity({ state, go }: { state: AppState; go: (t: string)
             <li key={`${a.at}-${i}`}>
               <span className="badge">{a.kind}</span>
               <span>{a.label}</span>
-              <span className="muted">{a.at.slice(0, 10)}</span>
+              <span className="muted">{localDateKey(a.at)}</span>
               <button type="button" className="ghost" onClick={() => go(a.tab)}>이동</button>
             </li>
           ))}

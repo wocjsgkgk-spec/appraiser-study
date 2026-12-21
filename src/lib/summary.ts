@@ -10,6 +10,7 @@ import { readiness } from "./readiness.ts";
 import { nextMilestone, studyPhase } from "./schedule.ts";
 import type { AppState } from "./types.ts";
 import { finalGradeTotal } from "./score.ts";
+import { localDateKey } from "./exam.ts";
 
 export interface JarvisSummary {
   schema: "appraiser-study-summary/v1";
@@ -165,12 +166,12 @@ export function summaryToMarkdown(s: JarvisSummary): string {
     "",
     "## 최근 점수",
     ...(s.recentFirstMocks.length
-      ? s.recentFirstMocks.map((m) => `- 1차 모의 ${m.at.slice(0, 10)}: ${m.correct}/${m.total}문항`)
+      ? s.recentFirstMocks.map((m) => `- 1차 모의 ${localDateKey(m.at)}: ${m.correct}/${m.total}문항`)
       : ["- 1차 모의 기록 없음"]),
     ...(s.recentEssayGrades.length
       ? s.recentEssayGrades.map(
           (g) =>
-            `- 2차 채점 ${g.at.slice(0, 10)} ${g.title}: ${g.total}/${g.maxTotal}점 (${g.provider}${g.referenceOnly ? ", 참고용" : ""})`,
+            `- 2차 채점 ${localDateKey(g.at)} ${g.title}: ${g.total}/${g.maxTotal}점 (${g.provider}${g.referenceOnly ? ", 참고용" : ""})`,
         )
       : ["- 2차 채점 기록 없음"]),
     "",

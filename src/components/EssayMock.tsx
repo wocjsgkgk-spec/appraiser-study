@@ -14,6 +14,8 @@ import TimerBar from "./TimerBar";
 import { gradeEssayViaApi, uid, type Updater } from "./shared";
 import { useTimer } from "./useTimer";
 import { draftSavedLabel, parseMockDraft, type MockDraft } from "@/lib/draft";
+import { localDateKey } from "@/lib/exam";
+import { finalGradeTotal } from "@/lib/score";
 
 const MOCK_DRAFT_KEY = "appraiser-study-mock-draft-v1";
 
@@ -151,7 +153,7 @@ export default function EssayMock({
             essayIds: picked.map((e) => e.id),
             seconds,
             limitSeconds: limitMinutes * 60,
-            totalScore: Math.round(graded.reduce((sum, g) => sum + g.grade.total, 0) * 10) / 10,
+            totalScore: Math.round(graded.reduce((sum, g) => sum + finalGradeTotal(g.grade), 0) * 10) / 10,
             maxScore: graded.reduce((sum, g) => sum + g.grade.maxTotal, 0),
           },
         ],
@@ -255,7 +257,7 @@ export default function EssayMock({
                   .slice(0, 5)
                   .map((m) => (
                     <tr key={m.id}>
-                      <td>{m.at.slice(0, 10)}</td>
+                      <td>{localDateKey(m.at)}</td>
                       <td>
                         {m.totalScore} / {m.maxScore}점
                       </td>
@@ -344,7 +346,7 @@ export default function EssayMock({
           <p>
             <strong>
               모의고사 결과{" "}
-              {Math.round(results.reduce((sum, r) => sum + r.grade.total, 0) * 10) / 10} /{" "}
+              {Math.round(results.reduce((sum, r) => sum + finalGradeTotal(r.grade), 0) * 10) / 10} /{" "}
               {results.reduce((sum, r) => sum + r.grade.maxTotal, 0)}점
             </strong>{" "}
             <span className="muted">
