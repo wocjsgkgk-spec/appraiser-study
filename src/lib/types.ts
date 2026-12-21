@@ -231,6 +231,8 @@ export interface AppState {
   usage: UsageRecord[];
   /** 날짜(yyyy-mm-dd) -> 완료한 큐 과제 id 목록 */
   completions: Record<string, string[]>;
+  /** 날짜(yyyy-mm-dd) -> 수동 체크한 오늘의 미션 id 목록 (배치 22, 구버전 백업에는 없음) */
+  missionCompletions?: Record<string, string[]>;
   mockExams?: MockExamRecord[];
   /** 2차 모의고사 기록 (구버전 백업에는 없을 수 있음) */
   essayMocks?: EssayMockRecord[];

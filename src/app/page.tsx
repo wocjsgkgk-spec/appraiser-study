@@ -11,7 +11,7 @@ import StatsTab from "@/components/StatsTab";
 import TutorTab from "@/components/TutorTab";
 import { dueCards, todayKey } from "@/lib/cards";
 import { buildTodayQueue, daysUntil, ddayLabel } from "@/lib/queue";
-import { activeWrongQuestions, subjectStats } from "@/lib/quiz";
+import { activeWrongQuestions } from "@/lib/quiz";
 import { seedState } from "@/lib/seed";
 import { searchAll } from "@/lib/search";
 import { parseImportedState } from "@/lib/store";
@@ -31,7 +31,9 @@ import { SHORTCUT_HINT, shortcutBindings } from "@/lib/shortcuts";
 import type { QueueTask } from "@/lib/queue";
 import { formatMinutes, nextUndoneTask, remainingMinutes } from "@/lib/ux";
 import ScheduleCard from "@/components/ScheduleCard";
-import { nextMilestone } from "@/lib/schedule";
+import DailyMissions from "@/components/DailyMissions";
+import FocusTimer from "@/components/FocusTimer";
+import { cockpitSummary } from "@/lib/cockpit";
 import type { AppState } from "@/lib/types";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
@@ -335,8 +337,7 @@ export default function Home() {
   }
 
   const searchHits = searchQuery.trim() ? searchAll(state, searchQuery) : [];
-  const stats = subjectStats(state.attempts);
-  const riskSubjects = stats.filter((s) => s.failRisk);
+  const cockpit = cockpitSummary(state, today);
   const doneCount = queue.filter((t) => t.done).length;
   const queuePercent = queue.length > 0 ? Math.round((doneCount / queue.length) * 100) : 0;
 
@@ -387,9 +388,14 @@ export default function Home() {
       {tab === "today" && (
         <section className="tab-section" aria-label="오늘 학습">
           <h2 className="sr-only">오늘 학습 큐 ({today})</h2>
-          <div className="study-hero">
+          <div className="study-hero cockpit-hero">
             <div className="study-hero-copy">
-              <p className="study-eyebrow">오늘의 공부 · {today}{(() => { const m = nextMilestone(state.examDates, today); return m ? ` · 다음 일정 ${m.label} ${m.status === "ongoing" ? "진행 중" : ddayLabel(m.daysLeft)}` : ""; })()}</p>
+              <p className="study-eyebrow">
+                학습 콕핏 · {today}
+                {cockpit.next
+                  ? ` · 다음 일정 ${cockpit.next.label} ${cockpit.next.status === "ongoing" ? "진행 중" : ddayLabel(cockpit.next.daysLeft)} (${cockpit.next.date})`
+                  : " · 시험 일정 미설정"}
+              </p>
               <h2 className="study-hero-title">{focusHeadline(doneCount, queue.length)}</h2>
               <label className="study-goal-label" htmlFor="focus-goal">오늘 한 줄 목표</label>
               <input id="focus-goal" className="study-goal-input" value={focusGoal} maxLength={80}
@@ -402,49 +408,45 @@ export default function Home() {
               ) : queue.length > 0 ? (
                 <p className="hero-done">오늘 큐를 모두 마쳤습니다. 가볍게 복습만 남겨 두세요.</p>
               ) : null}
+              <div className="cockpit-strip" aria-label="학습 콕핏 요약">
+                <div className="cockpit-metric">
+                  <span className="cockpit-label">다음 일정</span>
+                  <strong>{cockpit.next ? (cockpit.next.status === "ongoing" ? "진행 중" : ddayLabel(cockpit.next.daysLeft)) : "미설정"}</strong>
+                  <span className="cockpit-detail">{cockpit.next ? `${cockpit.next.label} · ${cockpit.next.date}` : "아래 일정 카드에서 등록"}</span>
+                </div>
+                <div className="cockpit-metric">
+                  <span className="cockpit-label">오늘 진행</span>
+                  <strong>{doneCount}/{queue.length}개</strong>
+                  <span className="cockpit-detail">남은 예상 {formatMinutes(remainingMinutes(queue))} · 공부 {cockpit.todayStudyMinutes}/{cockpit.dailyGoalMinutes}분</span>
+                </div>
+                <div className="cockpit-metric">
+                  <span className="cockpit-label">연속 학습</span>
+                  <strong>{cockpit.streak}일</strong>
+                  <span className="cockpit-detail">오답 {cockpit.wrongCount}문항 · 카드 {cockpit.dueCardCount}장 대기</span>
+                </div>
+                <div className="cockpit-metric cockpit-balance">
+                  <span className="cockpit-label">1차·2차 균형 (최근 7일)</span>
+                  <div className="balance-gauge" role="img" aria-label={`1차 목표 달성 ${cockpit.balance.firstRate}%, 2차 목표 달성 ${cockpit.balance.secondRate}%. ${cockpit.balance.label}`}>
+                    <span className="balance-first" style={{ width: `${cockpit.balance.firstShare}%` }} />
+                    <span className="balance-second" style={{ width: `${100 - cockpit.balance.firstShare}%` }} />
+                  </div>
+                  <span className="cockpit-detail">
+                    1차 {cockpit.balance.first}/{cockpit.balance.firstGoal}문항 ({cockpit.balance.firstRate}%) · 2차 {cockpit.balance.second}/{cockpit.balance.secondGoal}답안 ({cockpit.balance.secondRate}%)
+                  </span>
+                </div>
+              </div>
             </div>
             <div className="study-ring" role="img" aria-label={`오늘 진행률 ${queuePercent}%`}
               style={{ background: `conic-gradient(var(--gold) ${queuePercent * 3.6}deg, rgba(255,255,255,.18) 0deg)` }}>
               <span>{queuePercent}%</span>
             </div>
           </div>
-          <div className="stat-grid">
-            <div className="stat">
-              <div className="stat-label">남은 예상 시간</div>
-              <div className="stat-value">{formatMinutes(remainingMinutes(queue))}</div>
-              <div className="stat-detail">
-                완료 {doneCount} / {queue.length}개
-                {state.studyGoals?.dailyMinutes ? ` · 하루 목표 ${state.studyGoals.dailyMinutes}분` : ""}
-              </div>
-            </div>
-            <div className="stat">
-              <div className="stat-label">복습할 암기 카드</div>
-              <div className="stat-value">{dueCards(state.cards, today).length}장</div>
-              <div className="stat-detail">전체 {state.cards.length}장 중 오늘 기한</div>
-            </div>
-            <div className="stat">
-              <div className="stat-label">졸업 전 오답</div>
-              <div className="stat-value">
-                {activeWrongQuestions(state.questions, state.wrongNotes).length}문항
-              </div>
-              <div className="stat-detail">1차 퀴즈 오답만 다시 풀기에서 반복</div>
-            </div>
-            <div className="stat">
-              <div className="stat-label">과락 위험 과목</div>
-              <div className="stat-value">{riskSubjects.length}과목</div>
-              <div className="stat-detail">
-                {riskSubjects.length > 0
-                  ? riskSubjects.map((s) => s.subject).join(", ")
-                  : "현재 위험 구간 과목 없음"}
-              </div>
-            </div>
-          </div>
-          {riskSubjects.length > 0 && (
+          {cockpit.riskSubjects.length > 0 && (
             <div className="banner danger">
-              과락 위험 과목: {riskSubjects.map((s) => `${s.subject} ${s.accuracy}%`).join(", ")}
-              {" "}— 오늘 큐에서 이 과목을 우선하세요.
+              과락 위험 과목: {cockpit.riskSubjects.join(", ")} — 오늘 미션과 큐에서 이 과목을 우선하세요.
             </div>
           )}
+          <DailyMissions state={state} today={today} update={update} go={(t) => goTab(t as Tab)} />
           <div className="section-head">
             <h3>오늘 큐</h3>
             <span className="muted">⠿ 손잡이를 끌거나 키보드로 순서를 조정할 수 있습니다{queue.some((t) => t.carriedOver) ? " · 어제 과제는 이월로 표시됩니다" : ""}</span>
@@ -536,6 +538,7 @@ export default function Home() {
         <BackupTab state={state} update={update} limits={auth.limits} />
       )}
       </main>
+      <FocusTimer update={update} />
       <footer className="app-footer">
         감정평가사 학습 프로그램 · 데이터는 이 브라우저 IndexedDB에 저장됩니다
       </footer>

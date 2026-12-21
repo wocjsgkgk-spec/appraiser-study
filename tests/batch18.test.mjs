@@ -29,8 +29,8 @@ test("배치 회귀: 넓은 화면에서 큐·패널이 2열 그리드다", () =
   assert.match(batch18, /@media \(min-width:1400px\)\{[^}]*\.queue-list\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}/s);
   assert.match(batch18, /\.today-panels\{grid-template-columns:minmax\(0,1\.35fr\) minmax\(0,1fr\)\}/);
   // 히어로가 첫 화면의 중심 요소로 먼저 렌더링된다.
-  assert.ok(page.indexOf("study-hero") < page.indexOf("stat-grid"));
-  assert.ok(page.indexOf("stat-grid") < page.indexOf("queue-list"));
+  assert.ok(page.indexOf("study-hero") < page.indexOf("cockpit-strip"));
+  assert.ok(page.indexOf("cockpit-strip") < page.indexOf("queue-list"));
 });
 
 test("배치 회귀: 모바일 히어로 2열·하단 여백 한 번만", () => {

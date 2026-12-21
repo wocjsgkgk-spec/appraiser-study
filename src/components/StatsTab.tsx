@@ -6,6 +6,7 @@ import { CALC_KIND_LABEL, type CalcKind } from "@/lib/calc";
 import { formatClock } from "@/lib/training";
 import { activityHeatmap, essayAverageRate, last7DaysActivity, pickMockQuestions, scoreMock, studyStreak, trendSeries, wrongReasonStats } from "@/lib/exam";
 import TrendChart from "./TrendChart";
+import WeaknessRadar from "./WeaknessRadar";
 import { axisRates, essaySubjectRates, weakRubrics } from "@/lib/analysis";
 import { focusPlan } from "@/lib/focus";
 import { celebrate } from "@/lib/celebrate";
@@ -128,6 +129,8 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
           </div>
         );
       })()}
+
+      <WeaknessRadar state={state} />
 
       {(() => {
         const review = weeklyReview(state, todayKey());

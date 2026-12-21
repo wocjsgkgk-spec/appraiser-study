@@ -1526,3 +1526,100 @@ img,canvas{max-width:100%}
 .focus-list li{line-height:1.55;overflow-wrap:anywhere}
 .focus-list .ghost{padding:2px 8px;min-height:0}
 @media (min-width:900px){.focus-list{grid-template-columns:1fr 1fr}}
+
+/* ============================================================
+   배치 22 — 학습 콕핏·오늘의 미션·집중 타이머·약점 레이더
+   첫 화면 체감 변화 중심, 카드 중복 정리(통계 그리드 → 콕핏 스트립)
+   ============================================================ */
+.card{box-shadow:var(--shadow-sm),0 10px 30px rgba(58,45,20,.05)}
+.section-head h3{letter-spacing:-.015em}
+.empty-state{border:1.5px dashed var(--line-strong);background:var(--surface-muted)}
+.cockpit-hero{align-items:flex-start}
+.cockpit-strip{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;
+  margin-top:22px;position:relative;z-index:1;
+}
+.cockpit-metric{
+  display:grid;gap:2px;align-content:start;min-width:0;
+  padding:14px 16px;border-radius:18px;
+  background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);
+  backdrop-filter:blur(6px);
+}
+.cockpit-label{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#e9cf8f}
+.cockpit-metric strong{font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cockpit-detail{font-size:12.5px;line-height:1.5;color:rgba(248,243,230,.82);overflow-wrap:anywhere}
+.balance-gauge{
+  display:flex;height:12px;border-radius:999px;overflow:hidden;margin:6px 0 4px;
+  background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.25);
+}
+.balance-first{background:linear-gradient(90deg,#57c79b,#8adbb9);transition:width 300ms ease}
+.balance-second{background:linear-gradient(90deg,#e3b959,#f0d48a);transition:width 300ms ease}
+
+/* 오늘의 미션 */
+.mission-card{padding:22px 24px}
+.mission-head{margin-top:0}
+.mission-progress{height:10px;margin:10px 0 14px}
+.mission-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.mission-item{
+  display:flex;align-items:center;gap:14px;padding:14px 16px;
+  border:1px solid var(--line);border-radius:18px;background:var(--surface-muted);
+  transition:border-color var(--transition),background var(--transition),opacity var(--transition);
+}
+.mission-item:hover{border-color:var(--line-strong)}
+.mission-item.done{opacity:.72;background:var(--good-soft);border-color:var(--good-line)}
+.mission-item input[type="checkbox"]{width:26px;height:26px;flex:none}
+.mission-body{flex:1;min-width:0;overflow-wrap:anywhere}
+.mission-note{margin-top:12px}
+@media (min-width:900px){.mission-list{grid-template-columns:1fr 1fr}}
+
+/* 집중 타이머: 탭 이동에도 유지되는 플로팅 독 */
+.focus-timer{position:fixed;right:22px;bottom:22px;z-index:55;display:grid;justify-items:end;gap:10px}
+.focus-timer-pill{
+  display:inline-flex;align-items:center;gap:9px;min-height:52px;padding:10px 18px;
+  border-radius:999px;border:1px solid var(--gold-line);cursor:pointer;
+  background:linear-gradient(135deg,#0d3b2e,#0e6b4f);color:#f8f3e6;
+  box-shadow:var(--shadow-lg);font:inherit;font-weight:700;
+}
+.focus-timer-pill strong{font-size:19px;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.focus-timer-pill-label{font-size:12.5px;color:#e9cf8f}
+.focus-timer-panel{
+  width:min(360px,calc(100vw - 28px));padding:20px;border-radius:24px;
+  background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-lg);
+}
+.focus-timer-clock{
+  font-size:52px;font-weight:800;line-height:1.1;text-align:center;
+  font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:8px 0 4px;
+}
+.focus-timer-panel .progress{height:10px}
+.focus-timer-subject{display:inline-flex;align-items:center;gap:8px;margin:0}
+.focus-timer-subject select{width:auto;min-height:44px}
+.focus-timer-close{min-height:36px;padding:4px 12px}
+
+/* 약점 레이더 */
+.radar-layout{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;align-items:center}
+.radar-svg{width:100%;max-width:340px;height:auto;margin-inline:auto;display:block}
+.radar-grid{fill:none;stroke:var(--line);stroke-width:1}
+.radar-axis{stroke:var(--line);stroke-width:1}
+.radar-area{fill:color-mix(in srgb,var(--accent) 24%,transparent);stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
+.radar-dot{fill:var(--gold);stroke:var(--surface);stroke-width:1.5}
+.radar-dot.insufficient{fill:var(--line-strong)}
+.radar-label{font-size:11.5px;font-weight:700;fill:var(--text-secondary)}
+.radar-bars{display:grid;gap:8px;min-width:0}
+.radar-bar-row .progress{height:8px;margin:4px 0 0}
+
+/* 모바일: 콕핏 스트립 2열, 미션 버튼 전폭, 타이머는 하단 독 위에 */
+@media (max-width:720px){
+  .cockpit-strip{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+  .cockpit-balance{grid-column:1/-1}
+  .cockpit-metric{padding:12px 14px;border-radius:16px}
+  .cockpit-metric strong{font-size:21px}
+  .mission-card{padding:18px}
+  .mission-item{flex-wrap:wrap;gap:10px;padding:14px}
+  .mission-body{flex:1 1 calc(100% - 48px)}
+  .mission-item > button.ghost{flex:1 1 100%;min-height:48px}
+  .focus-timer{right:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  .focus-timer-pill{min-height:50px;padding:8px 16px}
+  .radar-layout{grid-template-columns:1fr;gap:14px}
+  .radar-svg{max-width:300px}
+}
+@media (prefers-reduced-motion:reduce){.balance-first,.balance-second{transition:none}}

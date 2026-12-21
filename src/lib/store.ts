@@ -155,6 +155,17 @@ export function parseImportedState(json: string): AppState {
       completions[date] = ids.filter((id): id is string => typeof id === "string");
     }
   }
+  // 배치 22 오늘의 미션 체크. 구버전 백업에는 없으므로 없으면 빈 기록으로 채운다.
+  const missionCompletions: Record<string, string[]> = {};
+  if (isRecord(data.missionCompletions)) {
+    for (const [date, ids] of Object.entries(data.missionCompletions)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Array.isArray(ids)) {
+        missionCompletions[date] = [
+          ...new Set(ids.filter((id): id is string => typeof id === "string").map((id) => id.slice(0, 60))),
+        ].slice(0, 20);
+      }
+    }
+  }
 
   const questions = dedupeById(
     (raw.questions ?? []).filter(isRecord).map((q) => ({
@@ -302,6 +313,7 @@ export function parseImportedState(json: string): AppState {
       tokensIn: Math.max(0, Math.floor(num(u.tokensIn))), tokensOut: Math.max(0, Math.floor(num(u.tokensOut))),
     }))),
     completions,
+    missionCompletions,
     // 구버전 백업 호환: 나중에 추가된 목록은 없으면 빈 배열로 채운다.
     mockExams: Array.isArray(raw.mockExams)
       ? dedupeById(raw.mockExams.filter(isRecord).map((m) => ({
