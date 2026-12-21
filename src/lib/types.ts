@@ -253,6 +253,8 @@ export interface AppState {
   plan?: { targetYear?: number; restDays?: string };
   /** 빠른 메모 (배치 23, 구버전 백업에는 없음) */
   quickNotes?: QuickNote[];
+  /** 7일 계획표 체크 (배치 24, 날짜 -> first/second) */
+  planChecks?: Record<string, string[]>;
 }
 
 export interface QuickNote {

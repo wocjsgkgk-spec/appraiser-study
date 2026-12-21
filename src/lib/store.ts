@@ -1,5 +1,6 @@
 import { clampPercent } from "./handwriting.ts";
 import { normalizeQuickNotes } from "./batch23.ts";
+import { normalizePlanChecks } from "./batch24.ts";
 import type {
   AnnotationKind,
   AppState,
@@ -379,6 +380,7 @@ export function parseImportedState(json: string): AppState {
           restDays: typeof data.plan.restDays === "string" ? data.plan.restDays.slice(0, 100) : undefined }
       : undefined,
     quickNotes: normalizeQuickNotes(data.quickNotes),
+    planChecks: normalizePlanChecks(data.planChecks),
     englishScore: isRecord(data.englishScore)
       ? {
           test: str(data.englishScore.test) || undefined,

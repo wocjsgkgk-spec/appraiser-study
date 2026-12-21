@@ -36,6 +36,7 @@ import FocusTimer from "@/components/FocusTimer";
 import { cockpitSummary } from "@/lib/cockpit";
 import CommandPalette from "@/components/CommandPalette";
 import { QuickNotes, RecentActivity, SmartSession } from "@/components/TodayExtras";
+import WeeklyPlanner from "@/components/WeeklyPlanner";
 import { nextThemePref, normalizeThemePref, themeAttr, themeLabel, type ThemePref } from "@/lib/batch23";
 import type { AppState } from "@/lib/types";
 
@@ -514,6 +515,7 @@ export default function Home() {
             </SortableContext>
           </DndContext>
           <div className="today-panels">
+          <WeeklyPlanner state={state} today={today} update={update} go={(t) => goTab(t)} />
           <ScheduleCard state={state} today={today} update={update} />
           <QuickNotes state={state} update={update} />
           <RecentActivity state={state} go={(t) => goTab(t as Tab)} />
