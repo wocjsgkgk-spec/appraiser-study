@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { EXAM_PRESET_2027 } from "@/lib/ops";
+import { EXAM_PRESET_2027, mergePresetMilestones } from "@/lib/ops";
 import { ddayLabel } from "@/lib/queue";
 import {
   buildMilestones, dueReminders, remainingPlan, scheduleIssues, studyPhase,
@@ -157,8 +157,9 @@ export default function ScheduleCard({
           onClick={() => setExam({
             first: EXAM_PRESET_2027.first, second: EXAM_PRESET_2027.second,
             applyStart: EXAM_PRESET_2027.applyStart, applyEnd: EXAM_PRESET_2027.applyEnd,
+            milestones: mergePresetMilestones(exam.milestones, EXAM_PRESET_2027.milestones),
           })}>
-          2027 사전공고 일정 적용 (접수 {EXAM_PRESET_2027.applyStart}~{EXAM_PRESET_2027.applyEnd.slice(5)})
+          2027 사전공고 일정 적용 (1차 접수 {EXAM_PRESET_2027.applyStart}~{EXAM_PRESET_2027.applyEnd.slice(5)} · 2차 접수·발표 포함)
         </button>
         <span className="muted">{EXAM_PRESET_2027.note}</span>
       </div>

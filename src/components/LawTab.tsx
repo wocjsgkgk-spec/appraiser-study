@@ -9,6 +9,9 @@ import {
   type ClozeGrade,
 } from "@/lib/cloze";
 import type { AppState, Statute } from "@/lib/types";
+import {
+  PUBLIC_DATA_CHECKED_AT, PUBLIC_SOURCES, mergePublicPack, publicPackStatus,
+} from "@/lib/publicData";
 import { uid, type Updater } from "./shared";
 
 interface LawHit {
@@ -43,6 +46,28 @@ export default function LawTab({
   const [message, setMessage] = useState("");
   const formRef = useRef<HTMLDivElement>(null);
   const [clozeId, setClozeId] = useState<string | null>(null);
+  const [statuteFilter, setStatuteFilter] = useState("");
+  const [packMessage, setPackMessage] = useState("");
+  const pack = publicPackStatus(state);
+  const visibleStatutes = state.statutes.filter((st) => {
+    const q = statuteFilter.trim();
+    return !q || st.lawName.includes(q) || st.article.includes(q) || st.body.includes(q);
+  });
+
+  function applyPublicPack() {
+    let result: ReturnType<typeof mergePublicPack> | null = null;
+    update((s) => {
+      result = mergePublicPack(s, todayKey());
+      return result.state;
+    });
+    if (result) {
+      const r = result as ReturnType<typeof mergePublicPack>;
+      const total = r.addedStatutes + r.updatedStatutes + r.addedCards + r.addedQuestions + r.addedEssays;
+      setPackMessage(total === 0
+        ? "공개 자료 팩이 이미 모두 들어 있습니다. 중복으로 넣지 않았습니다."
+        : `공개 자료 팩을 반영했습니다: 조문 추가 ${r.addedStatutes}·원문 교체 ${r.updatedStatutes}, 카드 ${r.addedCards}장, 연습 문제 ${r.addedQuestions}개, 논술 연습 ${r.addedEssays}개. 기존 기록은 그대로입니다.`);
+    }
+  }
   const [form, setForm] = useState({
     lawName: "",
     article: "",
@@ -204,6 +229,46 @@ export default function LawTab({
   return (
     <section className="tab-section">
       <h2>법령 조문</h2>
+      <div className="card card-accent">
+        <h3>공개 자료 팩 ({PUBLIC_DATA_CHECKED_AT} 확인)</h3>
+        <p className="muted">
+          법령 조문 원문과 Q-Net 공식 안내(과목·합격기준·영어 기준점수·2027
+          사전공고 일정)만 담았습니다. 학원 교재·기출 해설은 복제하지 않으며,
+          기출은 Q-Net 자료실에서 본인이 내려받아 입력하세요. 요약본 조문은
+          원문으로 교체되고, 직접 확인한 조문과 복습 기록은 그대로 남습니다.
+        </p>
+        <p>
+          조문 {pack.statutes}/{pack.statutesTotal}개 · 시험 제도 카드 {pack.cards}/{pack.cardsTotal}장
+          {pack.complete ? " · 팩이 모두 들어 있습니다" : ""}
+        </p>
+        <div className="row">
+          <button type="button" className="primary" onClick={applyPublicPack}>
+            공개 자료 팩 가져오기·업데이트
+          </button>
+        </div>
+        {packMessage && <div className="banner" role="status">{packMessage}</div>}
+        <details>
+          <summary>출처 보기</summary>
+          <ul>
+            {PUBLIC_SOURCES.map((src) => (
+              <li key={src.url}>
+                <a href={src.url} target="_blank" rel="noreferrer">{src.title}</a>
+                <span className="muted"> · {src.publisher} · {src.checkedAt} 확인 · {src.note}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      </div>
+      <div className="row">
+        <input
+          value={statuteFilter}
+          onChange={(e) => setStatuteFilter(e.target.value)}
+          placeholder="등록 조문 검색 (법령명·조문·본문)"
+          aria-label="등록 조문 검색"
+          style={{ flex: 1, minWidth: 220 }}
+        />
+        <span className="muted" role="status">조문 {visibleStatutes.length}/{state.statutes.length}개</span>
+      </div>
       <div className="card">
         <h3>국가법령정보 API 조회</h3>
         <p className="muted">
@@ -269,13 +334,20 @@ export default function LawTab({
         )}
       </div>
 
-      {state.statutes.map((st) => (
+      {visibleStatutes.map((st) => (
         <div key={st.id} className="card">
           <div className="row">
             <strong>{st.lawName} {st.article}</strong>
             {st.needsCheck && <span className="badge danger">원문 확인 필요</span>}
           </div>
-          <p style={{ whiteSpace: "pre-wrap" }}>{st.body}</p>
+          {st.body.length > 320 ? (
+            <details>
+              <summary>본문 보기 ({st.body.length}자)</summary>
+              <p style={{ whiteSpace: "pre-wrap" }}>{st.body}</p>
+            </details>
+          ) : (
+            <p style={{ whiteSpace: "pre-wrap" }}>{st.body}</p>
+          )}
           <p className="muted">
             공포일 {st.promulgatedAt || "미확인"} · 시행일 {st.effectiveAt || "미확인"} ·
             개정일 {st.revisedAt || "미확인"} · 마지막 확인일 {st.checkedAt || "없음"}

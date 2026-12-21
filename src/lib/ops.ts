@@ -1,14 +1,35 @@
 import type { AppState, Card, RubricItem } from "./types";
 import { localDateKey } from "./exam.ts";
 
-/** 2027년 사전공고 일정. 최종 시행계획 공고로 재확인이 필요하다. */
+/**
+ * 2027년 제38회 사전 재공고 일정(한국산업인력공단 공고 제2026-192호,
+ * 2026-12-21 확인). 사전공고라 최종 시행계획 공고로 재확인이 필요하다.
+ */
 export const EXAM_PRESET_2027 = {
   first: "2027-04-03",
   second: "2027-07-03",
   applyStart: "2027-02-01",
   applyEnd: "2027-02-05",
-  note: "2027년 사전공고 기준입니다. 최종 시행계획 공고(Q-Net)로 다시 확인하세요.",
+  milestones: [
+    { id: "preset-2027-first-result", label: "1차 합격자 발표(사전공고)", date: "2027-05-06" },
+    { id: "preset-2027-second-apply", label: "2차 원서 접수 시작(사전공고, ~2027-05-21)", date: "2027-05-17" },
+    { id: "preset-2027-final-result", label: "최종 합격자 발표(사전공고)", date: "2027-10-27" },
+  ],
+  note: "2027년 사전 재공고(공고 제2026-192호) 기준입니다. 최종 시행계획 공고(Q-Net)로 다시 확인하세요.",
 } as const;
+
+/** 프리셋 마일스톤을 기존 일정에 중복 없이 합친다(같은 id·같은 이름+날짜 제외). */
+export function mergePresetMilestones<T extends { id: string; label: string; date: string }>(
+  existing: T[] | undefined,
+  preset: readonly { id: string; label: string; date: string }[],
+): T[] {
+  const out = [...(existing ?? [])];
+  for (const m of preset) {
+    if (out.some((x) => x.id === m.id || (x.label === m.label && x.date === m.date))) continue;
+    out.push(m as T);
+  }
+  return out;
+}
 
 /* 로그인 시도 제한: 같은 주소에서 짧은 시간에 실패가 쌓이면 잠시 막는다.
    서버리스 인스턴스 메모리 기반이라 완전한 차단은 아니지만 무차별 대입 속도를 늦춘다. */

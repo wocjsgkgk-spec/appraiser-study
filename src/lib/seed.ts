@@ -1,8 +1,10 @@
 import type { AppState } from "./types.ts";
+import { publicCards, publicEssays, publicQuestions, publicStatutes } from "./publicData.ts";
 
 /**
- * 샘플 데이터. 1차 문제는 기출이 아니라 직접 작성한 연습 문제이며,
- * 조문은 요약이라 원문 확인이 필요하다. 화면에도 그렇게 표시한다.
+ * 샘플 데이터. 1차·2차 문제는 기출이 아니라 직접 작성한 연습 문제이고,
+ * 조문·시험 제도 카드는 공개 자료 팩(법령 원문·공식 안내, 출처와 확인일은
+ * docs/PUBLIC_DATA.md)에서 온다. 기존 사용자는 법령 탭에서 팩을 병합한다.
  */
 export function seedState(today: string): AppState {
   const now = new Date().toISOString();
@@ -22,7 +24,7 @@ export function seedState(today: string): AppState {
         ],
         answerIndex: 1,
         explanation:
-          "민법 제133조: 추인은 다른 의사표시가 없으면 계약한 때에 소급하여 효력이 생긴다. (연습용 샘플 해설, 원문 확인 필요)",
+          "민법 제133조: 추인은 다른 의사표시가 없는 때에는 계약시에 소급하여 그 효력이 생긴다. 그러나 제삼자의 권리를 해하지 못한다. (연습용 샘플 해설)",
         source: "sample",
         createdAt: now,
       },
@@ -61,7 +63,7 @@ export function seedState(today: string): AppState {
         choices: ["도시지역", "관리지역", "농림지역", "자연환경보전지역", "개발제한지역"],
         answerIndex: 4,
         explanation:
-          "용도지역은 도시·관리·농림·자연환경보전지역으로 구분된다. 개발제한구역은 용도구역이다. (연습용 샘플, 원문 확인 필요)",
+          "국토계획법 제36조 제1항: 용도지역은 도시·관리·농림·자연환경보전지역으로 구분된다. 개발제한구역은 용도구역이다. (연습용 샘플)",
         source: "sample",
         createdAt: now,
       },
@@ -76,6 +78,7 @@ export function seedState(today: string): AppState {
         source: "sample",
         createdAt: now,
       },
+      ...publicQuestions(),
     ],
     attempts: [],
     wrongNotes: [],
@@ -93,7 +96,7 @@ export function seedState(today: string): AppState {
             maxScore: 10,
             axis: "law",
             keywords: ["정당보상", "헌법 제23조", "공공필요"],
-            legalBasis: "헌법 제23조 제3항 (원문 확인 필요)",
+            legalBasis: "헌법 제23조 제3항",
           },
           {
             id: "r2",
@@ -101,7 +104,7 @@ export function seedState(today: string): AppState {
             maxScore: 10,
             axis: "law",
             keywords: ["시가", "개발이익", "공시지가"],
-            legalBasis: "공익사업을 위한 토지 등의 취득 및 보상에 관한 법률 (조문 확인 필요)",
+            legalBasis: "공익사업을 위한 토지 등의 취득 및 보상에 관한 법률 제70조",
           },
           {
             id: "r3",
@@ -130,7 +133,7 @@ export function seedState(today: string): AppState {
         rubric: [
           { id: "r1", name: "3방식의 의의와 가격원칙", maxScore: 10, axis: "ai", keywords: ["원가방식", "비교방식", "수익방식"] },
           { id: "r2", name: "방식별 적용 대상과 한계", maxScore: 10, axis: "ai", keywords: ["재조달원가", "거래사례", "순수익"] },
-          { id: "r3", name: "감정평가에 관한 규칙상 적용 근거", maxScore: 5, axis: "law", keywords: ["감정평가에 관한 규칙"], legalBasis: "감정평가에 관한 규칙 (조문 확인 필요)" },
+          { id: "r3", name: "감정평가에 관한 규칙상 적용 근거", maxScore: 5, axis: "law", keywords: ["감정평가에 관한 규칙"], legalBasis: "감정평가에 관한 규칙 제11조·제12조" },
           { id: "r4", name: "시산가액 조정과 결론", maxScore: 5, axis: "ai", keywords: ["시산가액", "조정", "결론"] },
         ],
         source: "sample",
@@ -145,12 +148,13 @@ export function seedState(today: string): AppState {
         rubric: [
           { id: "r1", name: "사례 선정과 사정보정", maxScore: 10, axis: "ai", keywords: ["거래사례", "사정보정", "정상적인 거래"] },
           { id: "r2", name: "시점수정·지역·개별요인 비교", maxScore: 10, axis: "ai", keywords: ["시점수정", "지역요인", "개별요인"] },
-          { id: "r3", name: "관련 법령·규칙 근거", maxScore: 5, axis: "law", keywords: ["감정평가에 관한 규칙"], legalBasis: "감정평가에 관한 규칙 (조문 확인 필요)" },
+          { id: "r3", name: "관련 법령·규칙 근거", maxScore: 5, axis: "law", keywords: ["감정평가에 관한 규칙"], legalBasis: "감정평가에 관한 규칙 제11조·제12조" },
           { id: "r4", name: "비준가격 도출과 검토", maxScore: 5, axis: "ai", keywords: ["비준가격", "결론"] },
         ],
         source: "sample",
         createdAt: now,
       },
+      ...publicEssays(),
     ],
     answers: [
       {
@@ -169,7 +173,7 @@ export function seedState(today: string): AppState {
       {
         id: "sample-card-1",
         front: "과락 기준(1차)은 과목당 몇 점 미만인가?",
-        back: "40점 미만이면 과락으로 본다. (응시 연도 공고로 확인 필요)",
+        back: "과목당 100점 만점에 모든 과목 40점 이상, 전 과목 평균 60점 이상(감정평가법 시행령 제10조 제1항). 40점 미만이면 과락이다.",
         kind: "시험 제도",
         intervalDays: 1,
         dueDate: today,
@@ -186,45 +190,9 @@ export function seedState(today: string): AppState {
         reviews: 0,
         createdAt: now,
       },
+      ...publicCards(today),
     ],
-    statutes: [
-      {
-        id: "sample-statute-1",
-        lawName: "감정평가 및 감정평가사에 관한 법률",
-        article: "제1조(목적)",
-        body: "[요약·확인 필요] 감정평가와 감정평가사에 관한 사항을 정해 부동산 등의 적정한 가격 형성에 이바지함을 목적으로 한다는 취지. 원문은 국가법령정보에서 확인하세요.",
-        promulgatedAt: "",
-        effectiveAt: "",
-        revisedAt: "",
-        sourceUrl: "https://www.law.go.kr",
-        checkedAt: "",
-        needsCheck: true,
-      },
-      {
-        id: "sample-statute-2",
-        lawName: "부동산 가격공시에 관한 법률",
-        article: "제1조(목적)",
-        body: "[요약·확인 필요] 부동산의 적정한 가격 공시에 관한 기본적인 사항을 정한다는 취지. 원문 확인 필요.",
-        promulgatedAt: "",
-        effectiveAt: "",
-        revisedAt: "",
-        sourceUrl: "https://www.law.go.kr",
-        checkedAt: "",
-        needsCheck: true,
-      },
-      {
-        id: "sample-statute-3",
-        lawName: "공익사업을 위한 토지 등의 취득 및 보상에 관한 법률",
-        article: "제1조(목적)",
-        body: "[요약·확인 필요] 공익사업에 필요한 토지 등의 협의·수용과 손실보상에 관한 사항을 정한다는 취지. 원문 확인 필요.",
-        promulgatedAt: "",
-        effectiveAt: "",
-        revisedAt: "",
-        sourceUrl: "https://www.law.go.kr",
-        checkedAt: "",
-        needsCheck: true,
-      },
-    ],
+    statutes: publicStatutes(),
     usage: [],
     completions: {},
     mockExams: [],

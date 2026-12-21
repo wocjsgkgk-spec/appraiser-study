@@ -136,21 +136,21 @@ test("사용량 집계와 무료 한도 남은 추정", () => {
 test("백업 내보내기/가져오기 검증", () => {
   const state = seedState("2026-12-17");
   const restored = parseImportedState(exportState(state));
-  assert.equal(restored.questions.length, 5);
+  assert.equal(restored.questions.length, state.questions.length);
   assert.throws(() => parseImportedState("not json"));
   assert.throws(() => parseImportedState('{"questions":[]}'));
 });
 
-test("샘플 데이터 구성: 1차 5과목, 논술 3문항(과목별)+답안, 조문 3개", () => {
+test("샘플 데이터 구성: 1차 5과목+공개 팩 연습, 논술 과목별+답안, 조문 원문 팩", () => {
   const state = seedState("2026-12-17");
-  assert.equal(state.questions.length, 5);
+  assert.equal(state.questions.length, 9);
   assert.equal(new Set(state.questions.map((q) => q.subject)).size, 5);
   assert.ok(state.questions.every((q) => q.choices.length === 5 && q.source === "sample"));
-  assert.equal(state.essays.length, 3);
+  assert.equal(state.essays.length, 4);
   assert.equal(new Set(state.essays.map((e) => e.subject)).size, 3);
   assert.equal(state.answers.length, 1);
-  assert.equal(state.statutes.length, 3);
-  assert.ok(state.statutes.every((s) => s.needsCheck && s.sourceUrl.length > 0));
+  assert.ok(state.statutes.length >= 12);
+  assert.ok(state.statutes.every((s) => !s.needsCheck && s.sourceUrl.length > 0 && s.checkedAt));
 });
 
 test("법령 API URL과 응답 파싱", () => {

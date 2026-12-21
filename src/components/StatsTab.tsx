@@ -11,6 +11,7 @@ import { axisRates, essaySubjectRates, weakRubrics } from "@/lib/analysis";
 import { focusPlan } from "@/lib/focus";
 import { celebrate } from "@/lib/celebrate";
 import { englishStatus, studySummary, weeklyBalance } from "@/lib/planner";
+import { ENGLISH_PRESETS, PUBLIC_DATA_CHECKED_AT } from "@/lib/publicData";
 import { readiness } from "@/lib/readiness";
 import { dataQuality, weeklyReview } from "@/lib/review";
 import { applyAttemptToWrongNotes, subjectStats } from "@/lib/quiz";
@@ -173,6 +174,20 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
             </div>
             <h3>영어 성적</h3>
             <p className="muted">{englishStatus(state, todayKey())}</p>
+            <p className="muted">
+              기준점수 프리셋(시행령 별표 2, {PUBLIC_DATA_CHECKED_AT} 확인·응시 연도 공고 재확인).
+              성적은 접수마감일 역산 5년이 되는 해 1월 1일 이후 실시·1차 시험일 전까지
+              발표분이며, 시행기관 유효기간이 끝나기 전에 Q-Net 사전등록이 필요합니다.
+            </p>
+            <div className="row">
+              {ENGLISH_PRESETS.map((preset) => (
+                <button key={preset.test} type="button" className="ghost"
+                  aria-label={`${preset.test} 기준 ${preset.target}점 적용`}
+                  onClick={() => update((s) => ({ ...s, englishScore: { ...s.englishScore, test: preset.test, target: preset.target } }))}>
+                  {preset.test} {preset.target}
+                </button>
+              ))}
+            </div>
             <div className="row">
               <label>시험 <input style={{ width: 120 }} placeholder="TOEIC 등" value={state.englishScore?.test ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, test: e.target.value || undefined } }))} /></label>
               <label>점수 <input type="number" style={{ width: 90 }} value={state.englishScore?.score ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, score: Number(e.target.value) || undefined } }))} /></label>

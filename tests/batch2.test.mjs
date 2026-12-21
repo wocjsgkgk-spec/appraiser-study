@@ -153,5 +153,5 @@ test("구버전 백업 호환: 신규 목록이 없어도 가져오기 가능", 
   assert.deepEqual(restored.calcAttempts, []);
   assert.deepEqual(restored.clozeAttempts, []);
   assert.deepEqual(restored.mockExams, []);
-  assert.equal(restored.essays.length, 3);
+  assert.equal(restored.essays.length, state.essays.length);
 });
