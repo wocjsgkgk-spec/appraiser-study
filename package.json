@@ -5,6 +5,7 @@
     "@formkit/auto-animate": "0.11.0",
     "canvas-confetti": "1.9.4",
     "diff": "9.0.0",
+    "driver.js": "1.14.0",
     "es-hangul": "2.4.0",
     "fflate": "0.8.4",
     "fuse.js": "7.5.0",
@@ -15,11 +16,13 @@
     "next": "^16.0.0",
     "papaparse": "5.7.2",
     "pdfjs-dist": "6.5.438",
+    "qrcode.react": "4.2.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tinykeys": "4.0.1",
     "ts-fsrs": "6.0.1",
     "uplot": "1.6.32",
+    "valibot": "1.6.0",
     "vaul": "1.1.2"
   },
   "devDependencies": {

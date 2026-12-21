@@ -76,3 +76,14 @@ tesseract.js OCR은 한국어 자필 정확도와 번들 무게 때문에 보류
 ## 검토 후 코드 미복사: ds4 / harness2 (2026-12-21, 배치 20)
 - antirez/ds4: https://github.com/antirez/ds4 — MIT, 별 25,045, 커밋 1,192, 릴리스 0(2026-12-21 조회). DeepSeek 등 대형 모델을 Metal·CUDA·ROCm에서 돌리는 C 네이티브 추론 엔진으로, 64GB 이상 메모리급 하드웨어와 베타 품질이 전제다. Next.js/Vercel 앱에 코드를 벤더링할 수 없어 복사하지 않았다. 대신 로컬 대형 모델로 대량 문서를 초벌 처리하는 개념을 앱에 맞게 구현했다(대량 기출·판례 초벌 분류, 긴 문서 요약, 조각 순차 처리·중단·부분 결과 보존). ds4-server를 쓰는 경우를 위해 로컬 LLM 프리셋에 ds4 항목만 추가했다.
 - google-research/harness2: https://github.com/google-research/harness2 — Apache-2.0, 별 30,905, 커밋 21, 릴리스 0(2026-12-21 조회). Python 연구 프레임워크로 Vertex AI 비용과 제한 없는 네트워크 접근을 전제해 학습 앱에 벤더링하면 과금·보안 원칙과 맞지 않는다. 대신 프롬프트·구성 실험 개념만 구현했다(채점 프롬프트 변형 3종, 작은 작업·분류 변형 적용, 같은 조각 두 변형 분류 일치율로 안정성 측정). 코드 복사 없음.
+
+## 벤더링 배치 (2026-12-21, 배치 25)
+GitHub 저장소를 순차 조회로 검색·점검했다. 모두 npm 버전 고정, 런타임 의존성 0.
+
+| 패키지 | 버전 | 라이선스 | 저장소 | 용도 | 검사 |
+|---|---|---|---|---|---|
+| valibot | 1.6.0 | MIT | https://github.com/open-circle/valibot | 백업 가져오기 구조 사전 점검 | 별 9,182, 2026-12-21 갱신, TypeScript, 모듈형이라 번들 작음 |
+| driver.js | 1.14.0 | MIT | https://github.com/nilbuild/driver.js | 처음 사용 안내 투어 | 별 27,393, 이슈 4, 2026-12-21 갱신, 의존성 0 |
+| qrcode.react | 4.2.0 | ISC | https://github.com/zpao/qrcode.react | 백업 탭 앱 주소 QR | 별 4,300, 2026-12-21 갱신, React 19 peer 지원 |
+
+검토 후 제외: Shepherd.js·Intro.js는 AGPL-3.0이라 가져오지 않았다. QR에는 앱 주소만 담고 데이터·키는 담지 않는다.

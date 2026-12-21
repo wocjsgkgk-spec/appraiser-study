@@ -11,6 +11,9 @@ import { buildJarvisSummary, summaryToJson, summaryToMarkdown } from "@/lib/summ
 import { buildExamCalendar, buildZipBundle } from "@/lib/bundle";
 import type { ConnectionStatus } from "@/lib/status";
 import { uid } from "./shared";
+// qrcode.react 4.2.0 (ISC, https://github.com/zpao/qrcode.react) 버전 고정
+import { QRCodeSVG } from "qrcode.react";
+import { appQrValue } from "@/lib/batch25";
 import type { AppState } from "@/lib/types";
 import type { Updater } from "./shared";
 
@@ -433,6 +436,15 @@ export default function BackupTab({
           포함되지 않습니다. 파일 메타데이터·페이지 첨삭 메모·채점 텍스트만
           백업되며, 원본 파일은 따로 보관하세요.
         </p>
+        {typeof window !== "undefined" && appQrValue(window.location.origin) && (
+          <div className="row" style={{ alignItems: "center", gap: 16 }}>
+            <QRCodeSVG value={appQrValue(window.location.origin)} size={96} aria-label="앱 주소 QR 코드" />
+            <p className="muted" style={{ margin: 0 }}>
+              휴대폰으로 이 QR을 찍으면 앱 주소가 열립니다. QR에는 주소만 담기고
+              학습 데이터나 키는 담기지 않습니다. 데이터 이동은 백업 JSON이나 동기화를 쓰세요.
+            </p>
+          </div>
+        )}
         <div className="row">
           <button className="primary" onClick={downloadZip}>백업 ZIP 한 번에 내보내기</button>
           <button className="ghost" onClick={download}>JSON 내보내기</button>

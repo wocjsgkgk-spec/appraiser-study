@@ -35,6 +35,7 @@ import DailyMissions from "@/components/DailyMissions";
 import FocusTimer from "@/components/FocusTimer";
 import { cockpitSummary } from "@/lib/cockpit";
 import CommandPalette from "@/components/CommandPalette";
+import AppTourButton from "@/components/AppTour";
 import { QuickNotes, RecentActivity, SmartSession } from "@/components/TodayExtras";
 import WeeklyPlanner from "@/components/WeeklyPlanner";
 import { nextThemePref, normalizeThemePref, themeAttr, themeLabel, type ThemePref } from "@/lib/batch23";
@@ -380,7 +381,7 @@ export default function Home() {
       <AppHeader
         theme={theme}
         onTheme={cycleTheme}
-        palette={<CommandPalette state={state} go={(t) => goTab(t as Tab)} onTheme={cycleTheme} />}
+        palette={<><AppTourButton /><CommandPalette state={state} go={(t) => goTab(t as Tab)} onTheme={cycleTheme} /></>}
         firstDday={
           state.examDates?.first
             ? ddayLabel(daysUntil(state.examDates.first, today))

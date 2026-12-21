@@ -1,23 +1,13 @@
 import { clampPercent } from "./handwriting.ts";
 import { normalizeQuickNotes } from "./batch23.ts";
 import { normalizePlanChecks } from "./batch24.ts";
+import { checkBackupShape } from "./batch25.ts";
 import type {
   AnnotationKind,
   AppState,
   HandwrittenFileMeta,
   PageMemo,
 } from "./types.ts";
-
-const ARRAY_KEYS = [
-  "questions",
-  "attempts",
-  "wrongNotes",
-  "essays",
-  "answers",
-  "cards",
-  "statutes",
-  "usage",
-] as const;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -141,18 +131,15 @@ export function parseImportedState(json: string): AppState {
   if (!isRecord(data)) {
     throw new Error("백업 데이터 형식이 아닙니다.");
   }
-  for (const key of ARRAY_KEYS) {
-    if (!Array.isArray(data[key])) {
-      throw new Error(`백업 데이터에 ${key} 목록이 없습니다.`);
-    }
-  }
-  if (!isRecord(data.completions)) {
-    throw new Error("백업 데이터에 completions가 없습니다.");
+  // valibot 사전 점검: 무엇이 빠졌는지 한국어로 알려준다.
+  const check = checkBackupShape(data);
+  if (!check.ok) {
+    throw new Error(`백업 구조 점검 실패: ${check.problems.join(" ")}`);
   }
 
   const raw = data as unknown as AppState;
   const completions: Record<string, string[]> = {};
-  for (const [date, ids] of Object.entries(data.completions)) {
+  for (const [date, ids] of Object.entries(data.completions as Record<string, unknown>)) {
     if (Array.isArray(ids)) {
       completions[date] = ids.filter((id): id is string => typeof id === "string");
     }
