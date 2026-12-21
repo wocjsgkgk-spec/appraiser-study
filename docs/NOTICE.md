@@ -87,3 +87,13 @@ GitHub 저장소를 순차 조회로 검색·점검했다. 모두 npm 버전 고
 | qrcode.react | 4.2.0 | ISC | https://github.com/zpao/qrcode.react | 백업 탭 앱 주소 QR | 별 4,300, 2026-12-21 갱신, React 19 peer 지원 |
 
 검토 후 제외: Shepherd.js·Intro.js는 AGPL-3.0이라 가져오지 않았다. QR에는 앱 주소만 담고 데이터·키는 담지 않는다.
+
+## 벤더링 배치 (2026-12-21, 배치 26)
+GitHub 저장소를 순차 조회로 검색·점검했다. 모두 npm 버전 고정, 런타임 의존성 0.
+
+| 패키지 | 버전 | 라이선스 | 저장소 | 용도 | 검사 |
+|---|---|---|---|---|---|
+| sonner | 2.0.8 | MIT | https://github.com/emilkowalski/sonner | 토스트 알림(큐 완료·테마·밀도·리포트 복사) | 별 13,564, 2026-12-21 갱신, React 19 peer 지원 |
+| nanoid | 6.0.2 | MIT | https://github.com/ai/nanoid | 충돌 적은 식별자 생성(uid 교체) | 별 27,148, 이슈 3, 2026-12-21 갱신 |
+
+검토 후 제외: cmdk(dip/cmdk, 별 13,374)는 기존 커맨드 팔레트와 겹쳐 가져오지 않았다.

@@ -40,6 +40,10 @@ import { QuickNotes, RecentActivity, SmartSession } from "@/components/TodayExtr
 import WeeklyPlanner from "@/components/WeeklyPlanner";
 import { nextThemePref, normalizeThemePref, themeAttr, themeLabel, type ThemePref } from "@/lib/batch23";
 import type { AppState } from "@/lib/types";
+import Batch26Panel from "@/components/Batch26Panel";
+// sonner 2.0.8 (MIT, https://github.com/emilkowalski/sonner) 버전 고정
+import { Toaster, toast } from "sonner";
+import { densityLabel, nextDensity, normalizeDensity, toastMessage, type Density } from "@/lib/batch26";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
 type Tab = "today" | "quiz" | "essay" | "calc" | "cards" | "law" | "tutor" | "stats" | "backup";
@@ -80,12 +84,16 @@ function AppHeader({
   secondDday,
   theme,
   onTheme,
+  density,
+  onDensity,
   palette,
 }: {
   firstDday?: string;
   secondDday?: string;
   theme?: ThemePref;
   onTheme?: () => void;
+  density?: Density;
+  onDensity?: () => void;
   palette?: React.ReactNode;
 }) {
   return (
@@ -114,6 +122,12 @@ function AppHeader({
         </div>
         <div className="header-actions">
           {palette}
+          {onDensity && density && (
+            <button type="button" className="ghost theme-toggle" onClick={onDensity}
+              aria-label={`화면 밀도 전환, 현재 ${densityLabel(density)}`}>
+              {density === "compact" ? "▦" : "▤"} {densityLabel(density)}
+            </button>
+          )}
           {onTheme && theme && (
             <button type="button" className="ghost theme-toggle" onClick={onTheme}
               aria-label={`테마 전환, 현재 ${themeLabel(theme)}`}>
@@ -176,10 +190,23 @@ export default function Home() {
   const [theme, setTheme] = useState<ThemePref>(() => {
     try { return normalizeThemePref(localStorage.getItem("appraiser-theme")); } catch { return "system"; }
   });
+  const [density, setDensity] = useState<Density>(() => {
+    try { return normalizeDensity(localStorage.getItem("appraiser-density")); } catch { return "comfortable"; }
+  });
+  const cycleDensity = useCallback(() => {
+    setDensity((prev) => {
+      const next = nextDensity(prev);
+      try { localStorage.setItem("appraiser-density", next); } catch { /* 무시 */ }
+      toast.success(toastMessage("density"));
+      return next;
+    });
+  }, []);
+  useEffect(() => { document.documentElement.dataset.density = density; }, [density]);
   const cycleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = nextThemePref(prev);
       try { localStorage.setItem("appraiser-theme", next); } catch { /* 무시 */ }
+      toast.success(toastMessage("theme"));
       return next;
     });
   }, []);
@@ -299,6 +326,7 @@ export default function Home() {
     const done = queue.filter((t) => t.done).length;
     if (prevQueueDone.current !== null && done === queue.length && prevQueueDone.current < queue.length) {
       void celebrate();
+      toast.success(toastMessage("queue-done"));
     }
     prevQueueDone.current = done;
   }, [queue]);
@@ -381,6 +409,8 @@ export default function Home() {
       <AppHeader
         theme={theme}
         onTheme={cycleTheme}
+        density={density}
+        onDensity={cycleDensity}
         palette={<><AppTourButton /><CommandPalette state={state} go={(t) => goTab(t as Tab)} onTheme={cycleTheme} /></>}
         firstDday={
           state.examDates?.first
@@ -516,6 +546,7 @@ export default function Home() {
             </SortableContext>
           </DndContext>
           <div className="today-panels">
+          <Batch26Panel state={state} today={today} />
           <WeeklyPlanner state={state} today={today} update={update} go={(t) => goTab(t)} />
           <ScheduleCard state={state} today={today} update={update} />
           <QuickNotes state={state} update={update} />
@@ -581,6 +612,7 @@ export default function Home() {
       )}
       </main>
       <FocusTimer update={update} />
+      <Toaster position="bottom-center" richColors closeButton />
       <footer className="app-footer">
         감정평가사 학습 프로그램 · 데이터는 이 브라우저 IndexedDB에 저장됩니다
       </footer>

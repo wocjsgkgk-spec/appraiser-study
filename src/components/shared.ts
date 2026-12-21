@@ -1,10 +1,12 @@
 import type { AppState, EssayQuestion, GradeResult } from "@/lib/types";
+// nanoid 6.0.2 (MIT, https://github.com/ai/nanoid) 버전 고정 — 충돌 적은 식별자
+import { nanoid } from "nanoid";
 import type { PromptVariantId } from "@/lib/promptLab";
 
 export type Updater = (fn: (s: AppState) => AppState) => void;
 
 export function uid(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
+  return nanoid(12);
 }
 
 export const AXIS_LABEL = { law: "법령 근거", ai: "AI 판단" } as const;

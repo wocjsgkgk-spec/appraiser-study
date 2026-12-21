@@ -1679,3 +1679,13 @@ img,canvas{max-width:100%}
   .plan-day{grid-template-columns:1fr;gap:9px;padding:14px}
   .plan-task{min-height:44px;align-items:center}
 }
+
+/* 배치 26: 배지·밀도 */
+.badge-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.study-badge{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--border,#ddd);border-radius:14px;opacity:.72}
+.study-badge.earned{opacity:1;border-color:var(--gold,#b8860b);background:color-mix(in srgb,var(--gold,#b8860b) 10%,transparent)}
+.study-badge span{font-size:.9rem}.study-badge small{color:var(--muted,#666)}
+html[data-density="compact"] .card{padding:12px}
+html[data-density="compact"] main{gap:10px}
+html[data-density="compact"] .queue-item{padding:8px 12px}
+@media (max-width:640px){.badge-grid{grid-template-columns:1fr 1fr}}

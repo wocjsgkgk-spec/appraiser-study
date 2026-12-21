@@ -1,0 +1,40 @@
+"use client";
+// sonner 2.0.8 (MIT, https://github.com/emilkowalski/sonner) 버전 고정 — 토스트 알림
+import { toast } from "sonner";
+import { studyBadges, toastMessage, weeklyReportMarkdown } from "@/lib/batch26";
+import type { AppState } from "@/lib/types";
+
+export default function Batch26Panel({ state, today }: { state: AppState; today: string }) {
+  const badges = studyBadges(state, today);
+  const earned = badges.filter((b) => b.earned).length;
+  async function copyReport() {
+    const md = weeklyReportMarkdown(state, today);
+    try {
+      await navigator.clipboard.writeText(md);
+      toast.success(toastMessage("report"));
+    } catch {
+      toast.error("복사에 실패했습니다. 브라우저 권한을 확인하세요.");
+    }
+  }
+  return (
+    <div className="card batch26-panel">
+      <div className="section-head">
+        <h3>학습 배지 · 주간 리포트</h3>
+        <span className="muted">획득 {earned}/{badges.length}</span>
+      </div>
+      <div className="badge-grid" aria-label="학습 배지">
+        {badges.map((b) => (
+          <div key={b.id} className={`study-badge${b.earned ? " earned" : ""}`}>
+            <strong>{b.earned ? "★" : "☆"} {b.label}</strong>
+            <span>{b.detail}</span>
+            <small>{b.progress}</small>
+          </div>
+        ))}
+      </div>
+      <p className="muted">배지는 최근 7일 기록 기준입니다. 1차와 2차를 같은 비중으로 봅니다.</p>
+      <button type="button" className="primary" onClick={() => void copyReport()}>
+        주간 리포트 마크다운 복사
+      </button>
+    </div>
+  );
+}
