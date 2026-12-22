@@ -51,8 +51,13 @@ import Batch26Panel from "@/components/Batch26Panel";
 import { Toaster, toast } from "sonner";
 import { densityLabel, nextDensity, normalizeDensity, toastMessage, type Density } from "@/lib/batch26";
 import { hashForTab, msUntilNextMidnight, tabDocumentTitle, tabFromHash, type TabId } from "@/lib/batch29";
+import { SAVE_PING_KEY, dockScrollLeft, foreignSaveAction, isForeignSavePing, serializeSavePing } from "@/lib/batch31";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
+// 다중 탭 안전(배치 31): 탭마다 고유 id와 마지막으로 본 저장 신호를 모듈에 둔다.
+const TAB_ID = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+const SAVE_BASELINE = Date.now();
+let lastSeenPingRaw: string | null = null;
 type Tab = TabId;
 
 /** 탭 아이콘 (인라인 SVG, stroke=currentColor) */
@@ -231,6 +236,8 @@ export default function Home() {
     else delete document.documentElement.dataset.theme;
   }, [theme]);
   const [recovered, setRecovered] = useState(false);
+  const [foreignSave, setForeignSave] = useState(false);
+  // 다중 탭 안전(배치 31): 탭마다 고유 id를 갖고 저장 성공 시 신호를 남긴다.
   const stateRef = useRef<AppState | null>(null);
   const [queueRef] = useAutoAnimate<HTMLDivElement>();
   const [searchRef] = useAutoAnimate<HTMLDivElement>();
@@ -272,9 +279,19 @@ export default function Home() {
 
   useEffect(() => {
     if (!loaded) return;
-    navRef.current
-      ?.querySelector<HTMLElement>("[aria-current='page']")
-      ?.scrollIntoView({ block: "nearest", inline: "center", behavior: "auto" });
+    // 모바일 독은 컨테이너 스크롤만 직접 맞춘다(배치 31).
+    // scrollIntoView는 페이지 스크롤까지 건드리고 해시 직접 진입 시
+    // 활성 탭이 화면 밖에 남는 경우가 있었다.
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>("[aria-current='page']");
+    if (!nav || !active) return;
+    const apply = () => {
+      nav.scrollLeft = dockScrollLeft(nav.clientWidth, nav.scrollWidth, active.offsetLeft, active.offsetWidth);
+    };
+    apply();
+    const raf = requestAnimationFrame(apply);
+    const timer = setTimeout(apply, 350);
+    return () => { cancelAnimationFrame(raf); clearTimeout(timer); };
   }, [tab, loaded]);
 
   useEffect(() => {
@@ -336,6 +353,13 @@ export default function Home() {
   }, []);
 
   // 저장 직렬화(배치 27): 연속 변경에서 옛 상태가 새 상태를 덮지 않게 한다.
+  const writeSavePing = useCallback(() => {
+    try {
+      const raw = serializeSavePing({ tabId: TAB_ID, at: Date.now() });
+      lastSeenPingRaw = raw;
+      localStorage.setItem(SAVE_PING_KEY, raw);
+    } catch { /* 신호 실패 시에도 저장은 유지 */ }
+  }, []);
   const saveSerialized = useRef(
     createSaveSerializer(
       (json) => saveStateToIdb(json),
@@ -343,6 +367,7 @@ export default function Home() {
         // IndexedDB 실패 시 localStorage로 폴백한다.
         try {
           localStorage.setItem(STORAGE_KEY, json);
+          writeSavePing();
           setStorageError("");
         } catch {
           setStorageError(
@@ -350,7 +375,7 @@ export default function Home() {
           );
         }
       },
-      () => setStorageError(""),
+      () => { writeSavePing(); setStorageError(""); },
     ),
   ).current;
   const update = useCallback((fn: (s: AppState) => AppState) => {
@@ -361,6 +386,43 @@ export default function Home() {
     setState(next);
     saveSerialized(JSON.stringify(next));
   }, [saveSerialized]);
+
+  // 다른 탭이 저장하면 최신본을 다시 불러온다(배치 31).
+  // 입력 중이면 쓰던 내용을 지키기 위해 배너로만 알리고, 버튼으로 불러온다.
+  const reloadLatest = useCallback(async () => {
+    const raw = (await loadStateFromIdb()) ?? localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    try {
+      const parsed = parseImportedState(raw);
+      if (JSON.stringify(parsed) !== JSON.stringify(stateRef.current)) {
+        stateRef.current = parsed;
+        setState(parsed);
+        toast.success("다른 탭의 최신 학습 기록을 불러왔습니다.");
+      }
+      setForeignSave(false);
+    } catch { /* 깨진 최신본이면 현재 화면을 유지한다 */ }
+  }, []);
+  useEffect(() => {
+    const check = (raw: string | null) => {
+      if (!isForeignSavePing(raw, TAB_ID, lastSeenPingRaw, SAVE_BASELINE)) return;
+      lastSeenPingRaw = raw;
+      const el = document.activeElement;
+      const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el as HTMLElement).isContentEditable);
+      if (foreignSaveAction(typing) === "banner") setForeignSave(true);
+      else void reloadLatest();
+    };
+    const onStorage = (e: StorageEvent) => { if (e.key === SAVE_PING_KEY) check(e.newValue); };
+    const onVisible = () => {
+      if (document.hidden) return;
+      try { check(localStorage.getItem(SAVE_PING_KEY)); } catch { /* 무시 */ }
+    };
+    window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [reloadLatest]);
 
   const [today, setToday] = useState(() => todayKey());
   // 앱을 켜 둔 채 자정을 넘기면 날짜 기준 화면을 새 날짜로 다시 잡는다(배치 29).
@@ -510,6 +572,15 @@ export default function Home() {
         <div className="banner danger" role="alert">
           저장된 데이터를 읽지 못해 샘플 데이터로 시작했습니다. 원본은 브라우저에
           따로 보관했으니, 백업 JSON이 있으면 백업·사용량 탭에서 가져오세요.
+        </div>
+      )}
+      {foreignSave && (
+        <div className="banner" role="alert">
+          다른 탭에서 학습 기록이 저장됐습니다. 지금 화면은 이전 기록이라,
+          이대로 저장하면 최신 기록을 덮을 수 있습니다.{" "}
+          <button type="button" className="primary" onClick={() => void reloadLatest()}>
+            최신 기록 불러오기
+          </button>
         </div>
       )}
       {authOffline ? (

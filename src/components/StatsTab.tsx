@@ -90,6 +90,9 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
   }
 
   function startExam() {
+    // 이어풀기 초안이 있으면 확인 없이 덮지 않는다(배치 31).
+    if (savedDraft && !window.confirm("이어풀 수 있는 1차 모의고사 답안이 있습니다. 새로 시작하면 그 답안은 지워집니다. 계속할까요?")) return;
+    if (savedDraft) clearDraft();
     const picked = pickMockQuestions(state.questions, 20, Date.now() % 100000);
     if (picked.length === 0) return;
     setExam(picked);

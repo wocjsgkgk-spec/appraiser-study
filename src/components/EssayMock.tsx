@@ -92,6 +92,8 @@ export default function EssayMock({
   }
 
   function start() {
+    // 이어풀기 초안이 있으면 확인 없이 지우지 않는다(배치 31).
+    if (savedDraft && !window.confirm("임시저장된 모의고사 답안이 있습니다. 새로 시작하면 그 답안은 지워집니다. 계속할까요?")) return;
     const questions = pickEssayMock(state.essays, Date.now() % 100000);
     if (questions.length === 0) return;
     setPicked(questions);

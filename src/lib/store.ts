@@ -3,6 +3,7 @@ import { normalizeQuickNotes } from "./batch23.ts";
 import { normalizePlanChecks } from "./batch24.ts";
 import { checkBackupShape } from "./batch25.ts";
 import { isValidDateKey } from "./batch30.ts";
+import { clampNumber } from "./batch31.ts";
 import {
   SUBJECTS_1,
   SUBJECTS_2,
@@ -107,14 +108,14 @@ export function normalizePageMemos(v: unknown): PageMemo[] | undefined {
 function normalizeGrade(v: unknown): AppState["answers"][number]["grade"] {
   if (!isRecord(v) || !Array.isArray(v.items)) return undefined;
   const items = v.items.filter(isRecord).map((i) => {
-    const maxScore = Math.max(0, num(i.maxScore));
+    const maxScore = clampNumber(i.maxScore, 0, 1000, 0);
     return {
-      rubricId: str(i.rubricId), name: str(i.name),
+      rubricId: str(i.rubricId).slice(0, 100), name: str(i.name).slice(0, 100),
       axis: i.axis === "law" ? ("law" as const) : ("ai" as const),
       score: Math.max(0, Math.min(maxScore, num(i.score))), maxScore,
       reason: str(i.reason),
-      legalBasis: typeof i.legalBasis === "string" ? i.legalBasis : undefined,
-      missingKeywords: Array.isArray(i.missingKeywords) ? i.missingKeywords.filter((k): k is string => typeof k === "string") : [],
+      legalBasis: typeof i.legalBasis === "string" ? i.legalBasis.slice(0, 500) : undefined,
+      missingKeywords: Array.isArray(i.missingKeywords) ? i.missingKeywords.filter((k): k is string => typeof k === "string").slice(0, 50).map((k) => k.slice(0, 100)) : [],
       needsCheck: i.needsCheck === true ? true : undefined,
       adjustedScore: typeof i.adjustedScore === "number" && Number.isFinite(i.adjustedScore)
         ? Math.max(0, Math.min(maxScore, i.adjustedScore)) : undefined,
@@ -215,9 +216,9 @@ export function parseImportedState(json: string): AppState {
         front: str(c.front).slice(0, 5000),
         back: str(c.back).slice(0, 10000),
         kind: str(c.kind).slice(0, 50) || "일반",
-        intervalDays: Math.max(1, num(c.intervalDays, 1)),
+        intervalDays: Math.floor(clampNumber(c.intervalDays, 1, 3650, 1)),
         dueDate: isValidDateKey(c.dueDate) ? (c.dueDate as string) : "1970-01-01",
-        reviews: Math.max(0, Math.floor(num(c.reviews))),
+        reviews: Math.floor(clampNumber(c.reviews, 0, 100000, 0)),
         lastRating: (["unknown", "vague", "known"].includes(String(c.lastRating)) ? c.lastRating : undefined) as AppState["cards"][number]["lastRating"],
         createdAt: str(c.createdAt),
         // 깨진 FSRS 상태는 버리고 다음 복습 때 초기화한다.
@@ -229,10 +230,11 @@ export function parseImportedState(json: string): AppState {
           f.state >= 0 &&
           f.state <= 3
             ? {
-                stability: num(f.stability),
-                difficulty: num(f.difficulty),
+                // FSRS 상태 범위 밖 값(음수 안정도 등)은 다음 복습 계산을 깨뜨린다(배치 31).
+                stability: clampNumber(f.stability, 0.01, 36500, 1),
+                difficulty: clampNumber(f.difficulty, 1, 10, 5),
                 state: Math.floor(num(f.state)),
-                lapses: Math.max(0, Math.floor(num(f.lapses))),
+                lapses: Math.floor(clampNumber(f.lapses, 0, 100000, 0)),
                 lastReview: typeof f.lastReview === "string" ? f.lastReview : undefined,
               }
             : undefined,
@@ -251,14 +253,14 @@ export function parseImportedState(json: string): AppState {
       modelAnswer: typeof e.modelAnswer === "string" ? e.modelAnswer.slice(0, 50000) : undefined,
       rubric: Array.isArray(e.rubric)
         ? e.rubric.filter(isRecord).map((r) => ({
-            id: str(r.id),
-            name: str(r.name),
-            maxScore: Math.max(0, num(r.maxScore)),
+            id: str(r.id).slice(0, 100),
+            name: str(r.name).slice(0, 100),
+            maxScore: clampNumber(r.maxScore, 0, 1000, 0),
             axis: r.axis === "law" ? ("law" as const) : ("ai" as const),
             keywords: Array.isArray(r.keywords)
-              ? r.keywords.filter((k): k is string => typeof k === "string")
+              ? r.keywords.filter((k): k is string => typeof k === "string").slice(0, 50).map((k) => k.slice(0, 100))
               : [],
-            legalBasis: typeof r.legalBasis === "string" ? r.legalBasis : undefined,
+            legalBasis: typeof r.legalBasis === "string" ? r.legalBasis.slice(0, 500) : undefined,
           }))
         : [],
     })),
@@ -270,8 +272,8 @@ export function parseImportedState(json: string): AppState {
       essayId: str(a.essayId).slice(0, 100),
       text: str(a.text).slice(0, 200000),
       createdAt: str(a.createdAt),
-      seconds: typeof a.seconds === "number" && Number.isFinite(a.seconds) ? Math.max(0, Math.floor(a.seconds)) : undefined,
-      limitSeconds: typeof a.limitSeconds === "number" && Number.isFinite(a.limitSeconds) ? Math.max(0, Math.floor(a.limitSeconds)) : undefined,
+      seconds: typeof a.seconds === "number" && Number.isFinite(a.seconds) ? Math.floor(clampNumber(a.seconds, 0, 86400, 0)) : undefined,
+      limitSeconds: typeof a.limitSeconds === "number" && Number.isFinite(a.limitSeconds) ? Math.floor(clampNumber(a.limitSeconds, 0, 86400, 0)) : undefined,
       mode: (["free", "timed", "mock"].includes(String(a.mode)) ? a.mode : undefined) as AppState["answers"][number]["mode"],
       grade: normalizeGrade(a.grade),
       // 자필 답안 확장 필드: 구버전 백업에는 없으므로 없으면 그대로 비운다.
@@ -343,13 +345,14 @@ export function parseImportedState(json: string): AppState {
     cards,
     statutes: dedupeById((raw.statutes ?? []).filter(isRecord).map((s) => ({
       id: str(s.id).slice(0, 100), lawName: str(s.lawName).slice(0, 200), article: str(s.article).slice(0, 200), body: str(s.body).slice(0, 50000),
-      promulgatedAt: str(s.promulgatedAt), effectiveAt: str(s.effectiveAt), revisedAt: str(s.revisedAt),
-      sourceUrl: safeSourceUrl(s.sourceUrl), checkedAt: str(s.checkedAt), needsCheck: s.needsCheck === true,
+      promulgatedAt: isValidDateKey(s.promulgatedAt) ? s.promulgatedAt : "", effectiveAt: isValidDateKey(s.effectiveAt) ? s.effectiveAt : "", revisedAt: isValidDateKey(s.revisedAt) ? s.revisedAt : "",
+      sourceUrl: safeSourceUrl(s.sourceUrl), checkedAt: isValidDateKey(s.checkedAt) ? s.checkedAt : "", needsCheck: s.needsCheck === true,
     }))).filter((s) => s.lawName && s.body),
+    // 시각이 깨진 사용량 기록은 오늘/이번 달 집계에서 제외되도록 버린다(배치 31).
     usage: dedupeById((raw.usage ?? []).filter(isRecord).map((u) => ({
-      id: str(u.id), at: str(u.at), provider: str(u.provider),
-      tokensIn: Math.max(0, Math.floor(num(u.tokensIn))), tokensOut: Math.max(0, Math.floor(num(u.tokensOut))),
-    }))),
+      id: str(u.id).slice(0, 100), at: str(u.at), provider: str(u.provider).slice(0, 50),
+      tokensIn: Math.floor(clampNumber(u.tokensIn, 0, 10000000, 0)), tokensOut: Math.floor(clampNumber(u.tokensOut, 0, 10000000, 0)),
+    }))).filter((u) => isValidDateKey(u.at) || !Number.isNaN(Date.parse(u.at))),
     completions,
     missionCompletions,
     // 구버전 백업 호환: 나중에 추가된 목록은 없으면 빈 배열로 채운다.
@@ -404,9 +407,9 @@ export function parseImportedState(json: string): AppState {
     examDates,
     studyGoals: isRecord(data.studyGoals)
       ? {
-          weeklyFirst: Math.max(1, Math.floor(num(data.studyGoals.weeklyFirst, 70))),
-          weeklySecond: Math.max(1, Math.floor(num(data.studyGoals.weeklySecond, 7))),
-          dailyMinutes: Math.max(0, Math.floor(num(data.studyGoals.dailyMinutes, 60))),
+          weeklyFirst: Math.floor(clampNumber(data.studyGoals.weeklyFirst, 1, 10000, 70)),
+          weeklySecond: Math.floor(clampNumber(data.studyGoals.weeklySecond, 1, 1000, 7)),
+          dailyMinutes: Math.floor(clampNumber(data.studyGoals.dailyMinutes, 0, 1440, 60)),
         }
       : undefined,
     queueOrder: Array.isArray(data.queueOrder) ? [...new Set(data.queueOrder.filter((v): v is string => typeof v === "string"))].slice(0, 50) : undefined,
@@ -429,8 +432,8 @@ export function parseImportedState(json: string): AppState {
     englishScore: isRecord(data.englishScore)
       ? {
           test: str(data.englishScore.test).slice(0, 50) || undefined,
-          score: num(data.englishScore.score) > 0 ? num(data.englishScore.score) : undefined,
-          target: num(data.englishScore.target) > 0 ? num(data.englishScore.target) : undefined,
+          score: num(data.englishScore.score) > 0 ? clampNumber(data.englishScore.score, 0, 10000, 0) : undefined,
+          target: num(data.englishScore.target) > 0 ? clampNumber(data.englishScore.target, 0, 10000, 0) : undefined,
           expiresAt: isValidDateKey(data.englishScore.expiresAt)
             ? (data.englishScore.expiresAt as string)
             : undefined,
