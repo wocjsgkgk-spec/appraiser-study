@@ -240,7 +240,8 @@ export default function LawTab({
           그대로 남습니다.
         </p>
         <p>
-          조문 {pack.statutes}/{pack.statutesTotal}개 · 시험 제도 카드 {pack.cards}/{pack.cardsTotal}장
+          조문 {pack.statutes}/{pack.statutesTotal}개 · 카드 {pack.cards}/{pack.cardsTotal}장 ·
+          연습 문제 {pack.questions}/{pack.questionsTotal}개 · 논술 연습 {pack.essays}/{pack.essaysTotal}개
           {pack.complete ? " · 팩이 모두 들어 있습니다" : ""}
         </p>
         <div className="row">
@@ -253,7 +254,7 @@ export default function LawTab({
           <summary>출처 보기</summary>
           <ul>
             {PUBLIC_SOURCES.map((src) => (
-              <li key={src.url}>
+              <li key={`${src.title}-${src.url}`}>
                 <a href={src.url} target="_blank" rel="noreferrer">{src.title}</a>
                 <span className="muted"> · {src.publisher} · {src.checkedAt} 확인 · {src.note}</span>
               </li>

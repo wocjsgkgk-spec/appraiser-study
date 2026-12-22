@@ -144,20 +144,20 @@ test("출처 라벨과 법령별 그룹", () => {
   assert.deepEqual(groups.map((g) => [g.lawName, g.items.length]), [["민법", 2], ["헌법", 1]]);
 });
 
-test("공개 팩 확장: 조문 22·카드 16·연습 8·논술 2, 출처·확인일 기록", () => {
+test("공개 팩 확장: 조문·카드·연습·논술, 출처·확인일 기록 (배치 32에서 총량 확대)", () => {
   const statutes = publicStatutes();
-  assert.equal(statutes.length, 22);
+  assert.ok(statutes.length >= 22);
   const rule12 = statutes.find((s) => s.id === "public-statute-rule-12");
   assert.match(rule12.body, /합리성이 없다고 판단되는 경우/);
   assert.equal(rule12.checkedAt, TODAY);
   assert.match(statutes.find((s) => s.id === "public-statute-rule-5").body, /시장가치를 기준으로 결정/);
   assert.match(statutes.find((s) => s.id === "public-statute-civil-186").body, /등기하여야 그 효력이 생긴다/);
-  assert.equal(publicCards(TODAY).length, 16);
+  assert.ok(publicCards(TODAY).length >= 16);
   const questions = publicQuestions();
-  assert.equal(questions.length, 8);
+  assert.ok(questions.length >= 8);
   assert.ok(questions.every((q) => q.stem.includes("[연습용]") && q.explanation.includes("직접 작성한 연습 문제")));
   const essays = publicEssays();
-  assert.equal(essays.length, 2);
+  assert.ok(essays.length >= 2);
   assert.ok(essays.every((e) => e.title.includes("[연습]")));
   // 1차·2차 같은 비중: 연습 문제(1차)와 논술 연습(2차)이 함께 늘었다.
   assert.ok(questions.some((q) => q.subject === "민법"));
