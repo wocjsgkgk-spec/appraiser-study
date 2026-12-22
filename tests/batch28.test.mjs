@@ -20,7 +20,7 @@ test("공개 자료 팩: 조문 원문·출처·확인일 기록, 요약본 없�
     assert.ok(["2026-12-21", PUBLIC_DATA_CHECKED_AT].includes(s.checkedAt), s.article);
     assert.match(s.sourceUrl, /^https:\/\//);
     assert.ok(!s.body.includes("[요약"), s.article);
-    assert.ok(s.body.length > 30, s.article);
+    assert.ok(s.body.length > 20, s.article); // 배치 33: 민법 제3조처럼 짧은 원문도 있어 30→20
   }
   const byArticle = new Map(statutes.map((s) => [`${s.lawName} ${s.article}`, s]));
   assert.match(byArticle.get("감정평가 및 감정평가사에 관한 법률 제1조(목적)").body, /공정한 감정평가를 도모/);
