@@ -651,7 +651,7 @@ export default function Home() {
                   <span className="cockpit-detail">오답 {cockpit.wrongCount}문항 · 카드 {cockpit.dueCardCount}장 대기</span>
                 </div>
                 <div className="cockpit-metric cockpit-balance">
-                  <span className="cockpit-label">1차·2차 균형 (최근 7일)</span>
+                  <span className="cockpit-label">1·2차 균형</span>
                   <div className="balance-gauge" role="img" aria-label={`1차 목표 달성 ${cockpit.balance.firstRate}%, 2차 목표 달성 ${cockpit.balance.secondRate}%. ${cockpit.balance.label}`}>
                     <span className="balance-first" style={{ width: `${cockpit.balance.firstShare}%` }} />
                     <span className="balance-second" style={{ width: `${100 - cockpit.balance.firstShare}%` }} />

@@ -1834,3 +1834,83 @@ html[data-density="compact"] .queue-item{padding:8px 12px}
   .cockpit-detail{display:none}
   .balance-gauge{height:9px;margin:4px 0 2px}
 }
+
+/* ============================================================
+   배치 35 — 모바일 화면 안정화
+   실측(390·360px): 헤더 버튼 눌림, 독 부분 탭 잘림, 타이머 겹침,
+   히어로 지표 라벨 깨짐, 필터·표·검색 행 눌림을 고친다.
+   첫 화면 카드 추가 없음.
+   ============================================================ */
+html,body{overflow-x:clip}
+main,.tab-section,.card{min-width:0}
+img,svg,canvas,video{max-width:100%}
+@media (max-width:720px){
+  /* 헤더: 브랜드 + 버튼 4개가 한 줄에 눌리지 않게 */
+  .app-header-inner{gap:6px;padding:8px 10px;min-height:54px}
+  .brand{gap:7px;flex:1 1 auto;min-width:0}
+  .brand-mark{width:30px;height:30px;border-radius:9px;flex:none}
+  .brand-title{font-size:15px}
+  .header-actions{gap:5px;flex:none;margin-left:0}
+  .header-actions button,.palette-trigger,.theme-toggle{
+    min-width:40px;min-height:40px;height:40px;padding:0 9px;
+    border-radius:999px;font-size:13px;line-height:1;
+  }
+  .palette-trigger::before{content:"⌕";font-size:19px;font-weight:700}
+  /* 하단 독: 9개 탭을 스크롤 없이 한 화면에 모두 표시(부분 잘림 제거) */
+  nav.tabs{
+    left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));
+    padding:6px;gap:2px;border-radius:24px;overflow:hidden;
+    scroll-snap-type:none;
+  }
+  nav.tabs button{
+    flex:1 1 0;min-width:0;min-height:54px;padding:6px 0 5px;
+    gap:3px;font-size:10.5px;border-radius:17px;scroll-snap-align:none;
+  }
+  nav.tabs button svg{width:19px;height:19px}
+  .tab-label-short{white-space:nowrap}
+  main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  .app-footer{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+  /* 집중 타이머: 독 위 오른쪽, 작게 고정해 본문 버튼을 덜 가린다 */
+  .focus-timer{right:10px;bottom:calc(82px + env(safe-area-inset-bottom,0px))}
+  .focus-timer-pill{min-width:46px;min-height:46px;padding:0 13px;justify-content:center}
+  .focus-timer-panel{width:min(340px,calc(100vw - 20px));max-height:calc(100dvh - 170px);overflow:auto}
+  /* 히어로 지표 라벨 한 줄 유지 */
+  .cockpit-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cockpit-metric{min-width:0}
+  .study-eyebrow{word-break:keep-all}
+  /* 필터·버튼 행: 눌리지 않게 간격·글자 축소, 선택칸은 균일 너비 */
+  .row{gap:7px}
+  .row>button{padding:8px 13px;font-size:13.5px}
+  .row>label{flex:1 1 132px;min-width:0}
+  .row>label select{width:100%!important;margin-top:4px}
+  .row>select,.row>input{flex:1 1 140px;min-width:0}
+  input[aria-label="등록 조문 검색"]{flex:1 1 100%!important;min-width:0!important}
+  /* 표: 첫 열 라벨이 한 글자씩 깨지지 않게 */
+  th,td{padding:8px 9px;word-break:keep-all}
+  th:first-child,td:first-child{min-width:96px}
+  /* 카드·큐 내부 비율 안정화 */
+  .card{padding:16px;border-radius:18px}
+  .queue-item{padding:14px}
+  .queue-body{min-width:0;overflow-wrap:anywhere}
+  .badge{max-width:100%;white-space:normal;text-align:center}
+  .section-head h3{font-size:18px}
+  h2{word-break:keep-all}
+}
+@media (max-width:380px){
+  .brand-title{font-size:14px}
+  .header-actions button,.palette-trigger,.theme-toggle{min-width:38px;padding:0 7px}
+  nav.tabs button{font-size:10px}
+  nav.tabs button svg{width:18px;height:18px}
+  .cockpit-strip{gap:6px}
+  .cockpit-metric{padding:8px 7px}
+  .cockpit-label{font-size:9px}
+  .cockpit-metric strong{font-size:14px}
+  .study-hero-title{font-size:20px}
+  .study-ring{width:68px;height:68px}
+  .study-ring span{font-size:17px}
+}
+@media (max-width:720px){
+  /* 팔레트 버튼 원문은 숨기고 아이콘만(특이도 보정) */
+  .header-actions .palette-trigger{font-size:0}
+  .header-actions .palette-trigger::before{font-size:19px}
+}
