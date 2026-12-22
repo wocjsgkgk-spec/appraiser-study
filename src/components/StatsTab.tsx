@@ -17,6 +17,10 @@ import { dataQuality, weeklyReview } from "@/lib/review";
 import { applyAttemptToWrongNotes, subjectStats } from "@/lib/quiz";
 import type { AppState, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
+import {
+  FIRST_MOCK_DRAFT_KEY, parseFirstMockDraft, resumableMockQuestions,
+  serializeFirstMockDraft, type FirstMockDraft,
+} from "@/lib/batch30";
 
 export default function StatsTab({ state, update, go }: { state: AppState; update: Updater; go?: (tab: string) => void }) {
   const [copied, setCopied] = useState(false);
@@ -31,6 +35,10 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
   const [logForm, setLogForm] = useState({ subject: "민법", minutes: "60", memo: "" });
   const [mockLimit, setMockLimit] = useState(0); // 분, 0=제한 없음
   const [exam, setExam] = useState<Question[] | null>(null);
+  // 1차 모의 진행 초안(배치 30): 탭 이동·새로고침에도 이어푼다.
+  const [savedDraft, setSavedDraft] = useState<FirstMockDraft | null>(() =>
+    typeof window === "undefined" ? null : parseFirstMockDraft(localStorage.getItem(FIRST_MOCK_DRAFT_KEY)),
+  );
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [seconds, setSeconds] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -65,13 +73,9 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
             100,
         );
 
-  function startExam() {
-    const picked = pickMockQuestions(state.questions, 20, Date.now() % 100000);
-    if (picked.length === 0) return;
-    setExam(picked);
-    setAnswers({});
-    setSeconds(0);
-    startedAt.current = Date.now();
+  function beginTimer(startedAtMs: number) {
+    startedAt.current = startedAtMs;
+    setSeconds(Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000)));
     if (timer.current) clearInterval(timer.current);
     // 숨긴 탭에서 interval이 늦어져도 실제 경과 시간을 쓴다.
     timer.current = setInterval(
@@ -79,6 +83,42 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
       500,
     );
   }
+
+  function clearDraft() {
+    setSavedDraft(null);
+    try { localStorage.removeItem(FIRST_MOCK_DRAFT_KEY); } catch { /* 무시 */ }
+  }
+
+  function startExam() {
+    const picked = pickMockQuestions(state.questions, 20, Date.now() % 100000);
+    if (picked.length === 0) return;
+    setExam(picked);
+    setAnswers({});
+    beginTimer(Date.now());
+  }
+
+  function resumeExam() {
+    if (!savedDraft) return;
+    const picked = resumableMockQuestions(savedDraft, state.questions);
+    if (picked.length === 0) { clearDraft(); return; }
+    setExam(picked);
+    setAnswers(savedDraft.answers);
+    setMockLimit(savedDraft.limitMinutes);
+    beginTimer(savedDraft.startedAt);
+  }
+
+  // 진행 중 답안을 초안으로 저장한다. 제출·취소하면 지운다.
+  useEffect(() => {
+    if (!exam) return;
+    const draft: FirstMockDraft = {
+      questionIds: exam.map((q) => q.id),
+      answers,
+      limitMinutes: mockLimit,
+      startedAt: startedAt.current || Date.now(),
+      savedAt: new Date().toISOString(),
+    };
+    try { localStorage.setItem(FIRST_MOCK_DRAFT_KEY, serializeFirstMockDraft(draft)); } catch { /* 무시 */ }
+  }, [exam, answers, mockLimit]);
 
   function submitExam() {
     if (!exam) return;
@@ -96,6 +136,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
       return { ...s, attempts: [...s.attempts, ...attempts], wrongNotes: notes, mockExams: [...(s.mockExams ?? []), record] };
     });
     setExam(null);
+    clearDraft();
     void celebrate();
   }
 
@@ -132,6 +173,14 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
       })()}
 
       <WeaknessRadar state={state} />
+
+      {/* 배치 30 통합: 보조 분석은 접이식 그룹으로 묶어 모의고사를 위로 당긴다.
+          새 카드를 쌓지 않고 기존 카드를 접어 넣는다. */}
+      <details className="today-group">
+        <summary>
+          <span>주간 회고 · 균형 · 영어 · 공부 시간</span>
+          <span className="muted">회고 복사, 목표 조정, 영어 성적, 공부 기록</span>
+        </summary>
 
       {(() => {
         const review = weeklyReview(state, todayKey());
@@ -246,6 +295,13 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
         );
       })()}
 
+      </details>
+
+      <details className="today-group">
+        <summary>
+          <span>과목별 · 연속 학습 · 약점 · 추세 상세</span>
+          <span className="muted">1차 정답률, 12주 히트맵, 2차 약점, 28일 추세</span>
+        </summary>
       <div className="card">
         <h3>1차 과목별 정답률</h3>
         {stats.map((s) => (
@@ -355,11 +411,21 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
         )}
       </div>
 
+      </details>
+
       <div className="card">
         <h3>1차 모의고사 (최대 20문항, 과목 균형)</h3>
         {!exam ? (
           <>
             <p className="muted">등록 문제 {state.questions.length}개에서 출제합니다. 제출하면 오답 노트와 성적에 반영됩니다. 과목 40점 미만은 과락, 평균 60점 이상이 합격선 기준입니다(응시 연도 공고 확인).</p>
+            {savedDraft && resumableMockQuestions(savedDraft, state.questions).length > 0 && (
+              <div className="banner" role="status">
+                진행 중이던 1차 모의고사가 있습니다({Object.keys(savedDraft.answers).length}/
+                {resumableMockQuestions(savedDraft, state.questions).length}문항 답함).{" "}
+                <button type="button" className="primary" onClick={resumeExam}>이어풀기</button>{" "}
+                <button type="button" className="ghost" onClick={clearDraft}>초안 버리기</button>
+              </div>
+            )}
             <div className="row">
               <label>제한 시간{" "}
                 <select style={{ width: "auto" }} value={mockLimit} onChange={(e) => setMockLimit(Number(e.target.value))} aria-label="1차 모의고사 제한 시간">
@@ -413,6 +479,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
               if (Object.keys(answers).length > 0 && !window.confirm("모의고사를 취소할까요? 답한 내용은 기록되지 않습니다.")) return;
               if (timer.current) clearInterval(timer.current);
               setExam(null);
+              clearDraft();
             }}>취소</button>
           </>
         )}

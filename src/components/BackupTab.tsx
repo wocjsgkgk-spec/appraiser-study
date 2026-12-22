@@ -531,6 +531,12 @@ export default function BackupTab({
         {message && <div className="banner" role="status">{message}</div>}
       </div>
 
+      {/* 배치 30 통합: 보조 카드는 접이식 그룹으로 묶는다. */}
+      <details className="today-group">
+        <summary>
+          <span>연결 상태 · 기기 간 동기화 · 요약 내보내기</span>
+          <span className="muted">환경변수 설정 여부, Supabase 동기화, 자비스 요약</span>
+        </summary>
       <div className="card">
         <h3>연결 상태</h3>
         <p className="muted">
@@ -635,6 +641,7 @@ export default function BackupTab({
           합니다.
         </p>
       </div>
+      </details>
     </section>
   );
 }

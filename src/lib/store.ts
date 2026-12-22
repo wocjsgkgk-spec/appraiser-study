@@ -2,6 +2,7 @@ import { clampPercent } from "./handwriting.ts";
 import { normalizeQuickNotes } from "./batch23.ts";
 import { normalizePlanChecks } from "./batch24.ts";
 import { checkBackupShape } from "./batch25.ts";
+import { isValidDateKey } from "./batch30.ts";
 import {
   SUBJECTS_1,
   SUBJECTS_2,
@@ -14,8 +15,6 @@ import {
   type Subject2,
   type WrongReason,
 } from "./types.ts";
-
-const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** 법령 출처 URL은 http/https만 허용한다(javascript: 등 차단). */
 export function safeSourceUrl(v: unknown): string {
@@ -138,8 +137,10 @@ function normalizeGrade(v: unknown): AppState["answers"][number]["grade"] {
     : [];
   const maxTotal = items.reduce((s, i) => s + i.maxScore, 0);
   return {
-    // 총점은 항목 합으로 다시 계산한다(손상·조작된 총점 신뢰 금지).
-    total: Math.round(items.reduce((s, i) => s + (i.adjustedScore ?? i.score), 0) * 10) / 10,
+    // 총점은 조정 전 원점수 합으로 다시 계산한다(배치 30).
+    // 조정 점수를 섞으면 가져오기 뒤 "원점수" 표시가 조정 총점으로 오염된다.
+    // 최종 총점은 finalGradeTotal이 조정 점수를 반영해 따로 계산한다.
+    total: Math.round(items.reduce((s, i) => s + i.score, 0) * 10) / 10,
     maxTotal,
     items, annotations, summary: str(v.summary), provider: str(v.provider, "rule-based"),
     referenceOnly: v.referenceOnly !== false, gradedAt: str(v.gradedAt),
@@ -165,7 +166,7 @@ export function parseImportedState(json: string): AppState {
   const raw = data as unknown as AppState;
   const completions: Record<string, string[]> = {};
   for (const [date, ids] of Object.entries(data.completions as Record<string, unknown>)) {
-    if (DATE_KEY.test(date) && Array.isArray(ids)) {
+    if (isValidDateKey(date) && Array.isArray(ids)) {
       completions[date] = [
         ...new Set(ids.filter((id): id is string => typeof id === "string").map((id) => id.slice(0, 80))),
       ].slice(0, 50);
@@ -175,7 +176,7 @@ export function parseImportedState(json: string): AppState {
   const missionCompletions: Record<string, string[]> = {};
   if (isRecord(data.missionCompletions)) {
     for (const [date, ids] of Object.entries(data.missionCompletions)) {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Array.isArray(ids)) {
+      if (isValidDateKey(date) && Array.isArray(ids)) {
         missionCompletions[date] = [
           ...new Set(ids.filter((id): id is string => typeof id === "string").map((id) => id.slice(0, 60))),
         ].slice(0, 20);
@@ -204,40 +205,38 @@ export function parseImportedState(json: string): AppState {
     })),
   ).filter((q) => q.stem);
 
+  // 카드도 허용 필드만 남긴다(배치 30). 스프레드로 임의 필드(dataUrl 등)가
+  // 저장·백업에 잔존하던 구멍을 막는다.
   const cards = dedupeById(
     (raw.cards ?? []).filter(isRecord).map((c) => {
-      const card = { ...(c as AppState["cards"][number]) };
-      card.id = str(c.id);
-      card.front = str(c.front);
-      card.back = str(c.back);
-      card.intervalDays = Math.max(1, num(c.intervalDays, 1));
-      card.dueDate = /^\d{4}-\d{2}-\d{2}$/.test(str(c.dueDate))
-        ? str(c.dueDate)
-        : "1970-01-01";
-      card.reviews = Math.max(0, Math.floor(num(c.reviews)));
-      card.kind = str(c.kind).slice(0, 50) || "일반";
-      card.createdAt = str(c.createdAt);
-      card.lastRating = (["unknown", "vague", "known"].includes(String(c.lastRating)) ? c.lastRating : undefined) as AppState["cards"][number]["lastRating"];
-      card.front = card.front.slice(0, 5000);
-      card.back = card.back.slice(0, 10000);
-      // 깨진 FSRS 상태는 버리고 다음 복습 때 초기화한다.
       const f = c.fsrs;
-      card.fsrs =
-        isRecord(f) &&
-        Number.isFinite(f.stability) &&
-        Number.isFinite(f.difficulty) &&
-        typeof f.state === "number" &&
-        f.state >= 0 &&
-        f.state <= 3
-          ? {
-              stability: num(f.stability),
-              difficulty: num(f.difficulty),
-              state: Math.floor(num(f.state)),
-              lapses: Math.max(0, Math.floor(num(f.lapses))),
-              lastReview: typeof f.lastReview === "string" ? f.lastReview : undefined,
-            }
-          : undefined;
-      return card;
+      return {
+        id: str(c.id).slice(0, 100),
+        front: str(c.front).slice(0, 5000),
+        back: str(c.back).slice(0, 10000),
+        kind: str(c.kind).slice(0, 50) || "일반",
+        intervalDays: Math.max(1, num(c.intervalDays, 1)),
+        dueDate: isValidDateKey(c.dueDate) ? (c.dueDate as string) : "1970-01-01",
+        reviews: Math.max(0, Math.floor(num(c.reviews))),
+        lastRating: (["unknown", "vague", "known"].includes(String(c.lastRating)) ? c.lastRating : undefined) as AppState["cards"][number]["lastRating"],
+        createdAt: str(c.createdAt),
+        // 깨진 FSRS 상태는 버리고 다음 복습 때 초기화한다.
+        fsrs:
+          isRecord(f) &&
+          Number.isFinite(f.stability) &&
+          Number.isFinite(f.difficulty) &&
+          typeof f.state === "number" &&
+          f.state >= 0 &&
+          f.state <= 3
+            ? {
+                stability: num(f.stability),
+                difficulty: num(f.difficulty),
+                state: Math.floor(num(f.state)),
+                lapses: Math.max(0, Math.floor(num(f.lapses))),
+                lastReview: typeof f.lastReview === "string" ? f.lastReview : undefined,
+              }
+            : undefined,
+      };
     }),
   ).filter((c) => c.front);
 
@@ -286,7 +285,7 @@ export function parseImportedState(json: string): AppState {
   );
 
   const dateKeyOrUndef = (v: unknown) =>
-    /^\d{4}-\d{2}-\d{2}$/.test(str(v)) ? str(v) : undefined;
+    isValidDateKey(v) ? (v as string) : undefined;
   const examDates = isRecord(data.examDates)
     ? {
         first: dateKeyOrUndef(data.examDates.first),
@@ -315,10 +314,12 @@ export function parseImportedState(json: string): AppState {
     attempts: dedupeById((raw.attempts ?? []).filter(isRecord).map((a) => ({
       id: str(a.id), questionId: str(a.questionId),
       subject: subject1(a.subject),
-      selected: Math.min(4, Math.max(-1, Math.floor(num(a.selected, -1)))), correct: a.correct === true, at: str(a.at),
+      selected: Math.min(4, Math.max(-1, Math.floor(num(a.selected, -1)))),
+      // 답을 고르지 않은(-1) 기록이 정답으로 집계되지 않게 한다(배치 30).
+      correct: a.correct === true && Math.floor(num(a.selected, -1)) >= 0, at: str(a.at),
       confidence: (["sure", "vague", "guess"].includes(String(a.confidence)) ? a.confidence : undefined) as AppState["attempts"][number]["confidence"],
       seconds: typeof a.seconds === "number" && Number.isFinite(a.seconds) ? Math.max(0, Math.floor(a.seconds)) : undefined,
-    }))).filter((a) => a.questionId && a.at),
+    }))).filter((a) => a.questionId && (isValidDateKey(a.at) || !Number.isNaN(Date.parse(a.at)))),
     wrongNotes: (() => {
       const byQuestion = new Map<string, AppState["wrongNotes"][number]>();
       for (const n of (raw.wrongNotes ?? []).filter(isRecord)) {
@@ -359,11 +360,19 @@ export function parseImportedState(json: string): AppState {
           correct: Math.min(Math.max(0, Math.floor(num(m.total))), Math.max(0, Math.floor(num(m.correct)))),
           seconds: Math.max(0, Math.floor(num(m.seconds))),
           bySubject: Array.isArray(m.bySubject)
-            ? m.bySubject.filter(isRecord).map((b) => ({
-                subject: subject1(b.subject),
-                total: Math.max(0, Math.floor(num(b.total))),
-                correct: Math.max(0, Math.floor(num(b.correct))),
-              }))
+            ? (() => {
+                // 과목 중복은 합치고 정답 수는 문항 수를 넘지 않게 자른다(배치 30).
+                const by = new Map<string, { subject: Subject1; total: number; correct: number }>();
+                for (const b of m.bySubject.filter(isRecord)) {
+                  const subject = subject1(b.subject);
+                  const total = Math.max(0, Math.floor(num(b.total)));
+                  const correct = Math.min(total, Math.max(0, Math.floor(num(b.correct))));
+                  const prev = by.get(subject);
+                  if (prev) { prev.total += total; prev.correct += correct; }
+                  else by.set(subject, { subject, total, correct });
+                }
+                return [...by.values()];
+              })()
             : [],
         })))
       : [],
@@ -373,22 +382,23 @@ export function parseImportedState(json: string): AppState {
           essayIds: Array.isArray(m.essayIds) ? m.essayIds.filter((v): v is string => typeof v === "string") : [],
           seconds: Math.max(0, Math.floor(num(m.seconds))),
           limitSeconds: Math.max(0, Math.floor(num(m.limitSeconds))),
-          totalScore: num(m.totalScore), maxScore: Math.max(0, num(m.maxScore)),
+          maxScore: Math.max(0, num(m.maxScore)),
+          totalScore: Math.min(Math.max(0, num(m.maxScore)), Math.max(0, num(m.totalScore))),
         })))
       : [],
     calcAttempts: Array.isArray(raw.calcAttempts)
       ? dedupeById(raw.calcAttempts.filter(isRecord).map((c) => ({
           id: str(c.id), at: str(c.at), kind: str(c.kind),
-          correctSteps: Math.max(0, Math.floor(num(c.correctSteps))),
           totalSteps: Math.max(0, Math.floor(num(c.totalSteps))),
+          correctSteps: Math.min(Math.max(0, Math.floor(num(c.totalSteps))), Math.max(0, Math.floor(num(c.correctSteps)))),
           firstWrongStep: Math.floor(num(c.firstWrongStep, -1)),
         })))
       : [],
     clozeAttempts: Array.isArray(raw.clozeAttempts)
       ? dedupeById(raw.clozeAttempts.filter(isRecord).map((c) => ({
           id: str(c.id), at: str(c.at), statuteId: str(c.statuteId),
-          correct: Math.max(0, Math.floor(num(c.correct))),
           total: Math.max(0, Math.floor(num(c.total))),
+          correct: Math.min(Math.max(0, Math.floor(num(c.total))), Math.max(0, Math.floor(num(c.correct)))),
         })))
       : [],
     examDates,
@@ -402,7 +412,7 @@ export function parseImportedState(json: string): AppState {
     queueOrder: Array.isArray(data.queueOrder) ? [...new Set(data.queueOrder.filter((v): v is string => typeof v === "string"))].slice(0, 50) : undefined,
     studyLogs: Array.isArray(data.studyLogs)
       ? dedupeById(data.studyLogs.filter(isRecord).map((l) => ({
-          id: str(l.id), date: /^\d{4}-\d{2}-\d{2}$/.test(str(l.date)) ? str(l.date) : "",
+          id: str(l.id), date: isValidDateKey(l.date) ? (l.date as string) : "",
           subject: str(l.subject).slice(0, 50) || "기타",
           minutes: Math.min(1440, Math.max(0, Math.floor(num(l.minutes)))),
           memo: typeof l.memo === "string" ? l.memo.slice(0, 200) : undefined,
@@ -418,11 +428,11 @@ export function parseImportedState(json: string): AppState {
     planChecks: normalizePlanChecks(data.planChecks),
     englishScore: isRecord(data.englishScore)
       ? {
-          test: str(data.englishScore.test) || undefined,
-          score: num(data.englishScore.score) || undefined,
-          target: num(data.englishScore.target) || undefined,
-          expiresAt: /^\d{4}-\d{2}-\d{2}$/.test(str(data.englishScore.expiresAt))
-            ? str(data.englishScore.expiresAt)
+          test: str(data.englishScore.test).slice(0, 50) || undefined,
+          score: num(data.englishScore.score) > 0 ? num(data.englishScore.score) : undefined,
+          target: num(data.englishScore.target) > 0 ? num(data.englishScore.target) : undefined,
+          expiresAt: isValidDateKey(data.englishScore.expiresAt)
+            ? (data.englishScore.expiresAt as string)
             : undefined,
         }
       : undefined,
@@ -443,6 +453,12 @@ export function exportState(state: AppState): string {
   // 메타데이터·첨삭 메모·채점 텍스트만 나가도록 내보낼 때 한 번 더 거른다.
   const safe: AppState = {
     ...state,
+    // 카드 임의 필드도 내보내지 않는다(배치 30 허용 필드만).
+    cards: state.cards.map((c) => ({
+      id: c.id, front: c.front, back: c.back, kind: c.kind,
+      intervalDays: c.intervalDays, dueDate: c.dueDate, reviews: c.reviews,
+      lastRating: c.lastRating, createdAt: c.createdAt, fsrs: c.fsrs,
+    })),
     answers: state.answers.map((a) =>
       stripFileBody({
         ...a,

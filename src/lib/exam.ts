@@ -2,6 +2,7 @@ import type { AppState, Attempt, MockExamRecord, Question, WrongNote } from "./t
 import { SUBJECTS_1, WRONG_REASONS } from "./types.ts";
 import type { GradeResult } from "./types.ts";
 import { finalGradeTotal } from "./score.ts";
+import { isValidDateKey } from "./batch30.ts";
 
 /** 결정적 셔플(seed 고정 가능) 후 모의고사 문항을 고른다. 과목 균형을 맞춘다. */
 export function pickMockQuestions(questions: Question[], count: number, seed = 1): Question[] {
@@ -51,9 +52,12 @@ export function wrongReasonStats(notes: WrongNote[]): { reason: string; count: n
 
 /** ISO 시각을 현지 날짜(yyyy-mm-dd)로. UTC slice를 쓰면 새벽 활동이 전날로 밀린다. */
 export function localDateKey(at: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(at)) return at;
+  if (isValidDateKey(at)) return at;
+  // 날짜 키 모양이지만 없는 날짜(2026-02-30)는 Date가 다음 달로 넘기므로 차단.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(at)) return "";
   const d = new Date(at);
-  if (Number.isNaN(d.getTime())) return at.slice(0, 10);
+  // 깨진 시각·없는 날짜는 빈 키로 돌려 집계에서 빠지게 한다(배치 30).
+  if (Number.isNaN(d.getTime())) return "";
   return dateKey(d);
 }
 
@@ -67,6 +71,7 @@ export function dailyActivityCounts(state: AppState): Map<string, number> {
   const add = (at: string | undefined, n = 1) => {
     if (!at) return;
     const key = localDateKey(at);
+    if (!key) return;
     counts.set(key, (counts.get(key) ?? 0) + n);
   };
   state.attempts.forEach((a) => add(a.at));

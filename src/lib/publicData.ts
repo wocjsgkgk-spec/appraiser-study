@@ -1,5 +1,5 @@
 /**
- * 공개 자료 팩 (배치 28, 2026-12-21 확인).
+ * 공개 자료 팩 (배치 28 도입, 배치 30에서 2026-12-22 재확인·확장).
  *
  * 넣는 것: 법령 조문 원문(저작권법 제7조상 보호 대상이 아님), 시행령의
  * 시험 제도 규정, 한국산업인력공단(Q-Net) 공식 안내의 사실 정보(과목·
@@ -11,7 +11,7 @@
  */
 import type { AppState, Card, EssayQuestion, Question, Statute } from "./types.ts";
 
-export const PUBLIC_DATA_CHECKED_AT = "2026-12-21";
+export const PUBLIC_DATA_CHECKED_AT = "2026-12-22";
 
 export interface PublicSource {
   title: string;
@@ -27,13 +27,13 @@ export const PUBLIC_SOURCES: PublicSource[] = [
     publisher: "국가법령정보센터(법제처)",
     url: "https://www.law.go.kr/%EB%B2%95%EB%A0%B9/%EA%B0%90%EC%A0%95%ED%8F%89%EA%B0%80%EB%B0%8F%EA%B0%90%EC%A0%95%ED%8F%89%EA%B0%80%EC%82%AC%EC%97%90%EA%B4%80%ED%95%9C%EB%B2%95%EB%A5%A0",
     checkedAt: PUBLIC_DATA_CHECKED_AT,
-    note: "시행 2023. 8. 10. 법률 제19403호. 제1조·제2조 제2호 원문.",
+    note: "시행 2023. 8. 10. 법률 제19403호. 제1조·제2조 제2호·제3조 원문.",
   },
   {
     title: "공익사업을 위한 토지 등의 취득 및 보상에 관한 법률(토지보상법)",
     publisher: "국가법령정보센터(법제처)",
     url: "https://law.go.kr/%EB%B2%95%EB%A0%B9/%ED%86%A0%EC%A7%80%EB%B3%B4%EC%83%81%EB%B2%95",
-    checkedAt: PUBLIC_DATA_CHECKED_AT,
+    checkedAt: "2026-12-21",
     note: "시행 2024. 4. 25. 법률 제19765호. 제1조·제70조 제1·2항 원문.",
   },
   {
@@ -41,41 +41,58 @@ export const PUBLIC_SOURCES: PublicSource[] = [
     publisher: "국가법령정보센터(법제처)",
     url: "https://www.law.go.kr/LSW/lsPdfPrint.do?ancYnChk=0&bylChaChk=N&efGubun=Y&efYd=20230914&joAllCheck=Y&joEfOutPutYn=on&lsiSeq=254883&mokChaChk=N",
     checkedAt: PUBLIC_DATA_CHECKED_AT,
-    note: "시행 2023. 9. 14. 국토교통부령 제1253호. 제1조·제11조·제12조 제1·2항 원문.",
+    note: "시행 2023. 9. 14. 국토교통부령 제1253호. 제1·2·5·6·8·11·12·14조 원문.",
   },
   {
     title: "국토의 계획 및 이용에 관한 법률 제36조(용도지역의 지정)",
     publisher: "국가법령정보센터(법제처)",
     url: "https://www.law.go.kr/LSW/lsLinkCommonInfo.do?lsJoLnkSeq=1024962973&chrClsCd&ancYnChk",
-    checkedAt: PUBLIC_DATA_CHECKED_AT,
+    checkedAt: "2026-12-21",
     note: "제36조 제1·2항 원문.",
   },
   {
     title: "대한민국헌법 제23조",
     publisher: "국가법령정보센터(법제처)",
     url: "https://www.law.go.kr/LSW/lsLinkProc.do?efYd=20250525&joNo=002300&lsClsCd=L&lsNm=%EB%8C%80%ED%95%9C%EB%AF%BC%EA%B5%AD%ED%97%8C%EB%B2%95&mode=11",
-    checkedAt: PUBLIC_DATA_CHECKED_AT,
+    checkedAt: "2026-12-21",
     note: "제23조 제1~3항 원문.",
   },
   {
     title: "감정평가사 자격상세정보(시험과목·합격기준)",
     publisher: "Q-Net(한국산업인력공단)",
     url: "https://www.q-net.or.kr/crf005.do?id=crf00503&gSite=L&gId=60&gbnn=gbnSubtab1",
-    checkedAt: PUBLIC_DATA_CHECKED_AT,
+    checkedAt: "2026-12-21",
     note: "과목·문항·시간·영어 기준점수는 시행령 별표 1·2와 2026년 시행계획 공고로 교차 확인. 응시 연도 공고 재확인 필요.",
   },
   {
     title: "감정평가사 기출문제 내려받기 목록",
     publisher: "Q-Net(한국산업인력공단)",
     url: "https://www.q-net.or.kr/cst003.do?id=cst00309&gSite=L&gId=60",
-    checkedAt: PUBLIC_DATA_CHECKED_AT,
+    checkedAt: "2026-12-21",
     note: "기출은 여기서 본인이 내려받아 입력한다. 앱에 기출 원문을 복제하지 않는다.",
+  },
+  {
+    title: "부동산 가격공시에 관한 법률 제3조(표준지공시지가)",
+    publisher: "국가법령정보센터(법제처)·한국부동산원 법령 안내",
+    url: "https://sct.reb.or.kr/law/landLaw.do",
+    checkedAt: PUBLIC_DATA_CHECKED_AT,
+    note: "제3조 제1·4·5항 원문 대조. 조문은 저작권법 제7조상 보호 대상이 아니다.",
+  },
+  {
+    title: "민법 제186조·제187조(부동산물권변동)",
+    publisher: "국가법령정보센터(법제처)",
+    url: "https://www.law.go.kr/lsLinkProc.do?jono=075000000^075100000^080600000^084300000&lsNm=%EB%AF%BC%EB%B2%95&mode=2",
+    checkedAt: PUBLIC_DATA_CHECKED_AT,
+    note: "제186조·제187조 원문 대조.",
   },
 ];
 
 /** 법령 조문 원문 팩. checkedAt은 확인일이며 개정 시 원문 재대조가 필요하다. */
 export function publicStatutes(): Statute[] {
-  const checkedAt = PUBLIC_DATA_CHECKED_AT;
+  // 배치 28에서 확인한 조문은 확인일을 그대로 두고, 배치 30 신규·갱신분만
+  // 새 확인일을 쓴다(확인하지 않은 조문을 확인한 것처럼 표시하지 않는다).
+  const checkedAt = "2026-12-21";
+  const checkedAt30 = PUBLIC_DATA_CHECKED_AT;
   const lawGoKr = "https://www.law.go.kr";
   return [
     {
@@ -201,13 +218,13 @@ export function publicStatutes(): Statute[] {
     {
       id: "public-statute-rule-12",
       lawName: "감정평가에 관한 규칙",
-      article: "제12조(감정평가방법의 적용 및 시산가액 조정) 제1·2항",
-      body: "① 감정평가법인등은 제14조부터 제26조까지의 규정에서 대상물건별로 정한 감정평가방법(이하 “주된 방법”이라 한다)을 적용하여 감정평가해야 한다. 다만, 주된 방법을 적용하는 것이 곤란하거나 부적절한 경우에는 다른 감정평가방법을 적용할 수 있다.\n② 감정평가법인등은 대상물건의 감정평가액을 결정하기 위하여 제1항에 따라 어느 하나의 감정평가방법을 적용하여 산정(算定)한 가액[이하 “시산가액(試算價額)”이라 한다]을 제11조 각 호의 감정평가방식 중 다른 감정평가방식에 속하는 하나 이상의 감정평가방법(이 경우 공시지가기준법과 그 밖의 비교방식에 속한 감정평가방법은 서로 다른 감정평가방식에 속한 것으로 본다)으로 산출한 시산가액과 비교하여 합리성을 검토해야 한다.",
+      article: "제12조(감정평가방법의 적용 및 시산가액 조정)",
+      body: "① 감정평가법인등은 제14조부터 제26조까지의 규정에서 대상물건별로 정한 감정평가방법(이하 “주된 방법”이라 한다)을 적용하여 감정평가해야 한다. 다만, 주된 방법을 적용하는 것이 곤란하거나 부적절한 경우에는 다른 감정평가방법을 적용할 수 있다.\n② 감정평가법인등은 대상물건의 감정평가액을 결정하기 위하여 제1항에 따라 어느 하나의 감정평가방법을 적용하여 산정(算定)한 가액[이하 “시산가액(試算價額)”이라 한다]을 제11조 각 호의 감정평가방식 중 다른 감정평가방식에 속하는 하나 이상의 감정평가방법(이 경우 공시지가기준법과 그 밖의 비교방식에 속한 감정평가방법은 서로 다른 감정평가방식에 속한 것으로 본다)으로 산출한 시산가액과 비교하여 합리성을 검토해야 한다. 다만, 대상물건의 특성 등으로 인하여 다른 감정평가방법을 적용하는 것이 곤란하거나 불필요한 경우에는 그렇지 않다.\n③ 감정평가법인등은 제2항에 따른 검토 결과 제1항에 따라 산출한 시산가액의 합리성이 없다고 판단되는 경우에는 주된 방법 및 다른 감정평가방법으로 산출한 시산가액을 조정하여 감정평가액을 결정할 수 있다.",
       promulgatedAt: "2023-09-14",
       effectiveAt: "2023-09-14",
       revisedAt: "2022-01-21",
       sourceUrl: PUBLIC_SOURCES[2].url,
-      checkedAt,
+      checkedAt: checkedAt30,
       needsCheck: false,
     },
     {
@@ -232,6 +249,116 @@ export function publicStatutes(): Statute[] {
       revisedAt: "2022-01-21",
       sourceUrl: lawGoKr,
       checkedAt,
+      needsCheck: false,
+    },
+
+    // ---- 배치 30 확장 (2026-12-22 원문 대조) ----
+    {
+      id: "public-statute-appraisal-act-3",
+      lawName: "감정평가 및 감정평가사에 관한 법률",
+      article: "제3조(기준)",
+      body: "① 감정평가법인등이 토지를 감정평가하는 경우에는 그 토지와 이용가치가 비슷하다고 인정되는 「부동산 가격공시에 관한 법률」에 따른 표준지공시지가를 기준으로 하여야 한다. 다만, 적정한 실거래가가 있는 경우에는 이를 기준으로 할 수 있다.\n② 제1항에도 불구하고 감정평가법인등이 「주식회사 등의 외부감사에 관한 법률」에 따른 재무제표 작성 등 기업의 재무제표 작성에 필요한 감정평가와 담보권의 설정ㆍ경매 등 대통령령으로 정하는 감정평가를 할 때에는 해당 토지의 임대료, 조성비용 등을 고려하여 감정평가를 할 수 있다.\n③ 감정평가의 공정성과 합리성을 보장하기 위하여 감정평가법인등(소속 감정평가사를 포함한다)이 준수하여야 할 원칙과 기준은 국토교통부령으로 정한다.",
+      promulgatedAt: "2023-05-09",
+      effectiveAt: "2023-08-10",
+      revisedAt: "2020-04-07",
+      sourceUrl: PUBLIC_SOURCES[0].url,
+      checkedAt: checkedAt30,
+      needsCheck: false,
+    },
+    {
+      id: "public-statute-price-act-3",
+      lawName: "부동산 가격공시에 관한 법률",
+      article: "제3조(표준지공시지가의 조사ㆍ평가 및 공시 등) 제1·4·5항",
+      body: "① 국토교통부장관은 토지이용상황이나 주변 환경, 그 밖의 자연적ㆍ사회적 조건이 일반적으로 유사하다고 인정되는 일단의 토지 중에서 선정한 표준지에 대하여 매년 공시기준일 현재의 단위면적당 적정가격(이하 “표준지공시지가”라 한다)을 조사ㆍ평가하고, 제24조에 따른 중앙부동산가격공시위원회의 심의를 거쳐 이를 공시하여야 한다.\n④ 국토교통부장관이 제1항에 따라 표준지공시지가를 조사ㆍ평가하는 경우에는 인근 유사토지의 거래가격ㆍ임대료 및 해당 토지와 유사한 이용가치를 지닌다고 인정되는 토지의 조성에 필요한 비용추정액, 인근지역 및 다른 지역과의 형평성ㆍ특수성, 표준지공시지가 변동의 예측 가능성 등 제반사항을 종합적으로 참작하여야 한다.\n⑤ 국토교통부장관이 제1항에 따라 표준지공시지가를 조사ㆍ평가할 때에는 업무실적, 신인도(信認度) 등을 고려하여 둘 이상의 「감정평가 및 감정평가사에 관한 법률」에 따른 감정평가법인등에게 이를 의뢰하여야 한다. 다만, 지가 변동이 작은 경우 등 대통령령으로 정하는 기준에 해당하는 표준지에 대해서는 하나의 감정평가법인등에 의뢰할 수 있다.",
+      promulgatedAt: "",
+      effectiveAt: "",
+      revisedAt: "2020-04-07",
+      sourceUrl: "https://sct.reb.or.kr/law/landLaw.do",
+      checkedAt: checkedAt30,
+      needsCheck: false,
+    },
+    {
+      id: "public-statute-rule-2",
+      lawName: "감정평가에 관한 규칙",
+      article: "제2조(정의) 제1~4호",
+      body: "이 규칙에서 사용하는 용어의 뜻은 다음 각 호와 같다.\n1. “시장가치”란 감정평가의 대상이 되는 토지등(이하 “대상물건”이라 한다)이 통상적인 시장에서 충분한 기간 동안 거래를 위하여 공개된 후 그 대상물건의 내용에 정통한 당사자 사이에 신중하고 자발적인 거래가 있을 경우 성립될 가능성이 가장 높다고 인정되는 대상물건의 가액(價額)을 말한다.\n2. “기준시점”이란 대상물건의 감정평가액을 결정하는 기준이 되는 날짜를 말한다.\n3. “기준가치”란 감정평가의 기준이 되는 가치를 말한다.\n4. “가치형성요인”이란 대상물건의 경제적 가치에 영향을 미치는 일반요인, 지역요인 및 개별요인 등을 말한다.",
+      promulgatedAt: "2023-09-14",
+      effectiveAt: "2023-09-14",
+      revisedAt: "2022-01-21",
+      sourceUrl: PUBLIC_SOURCES[2].url,
+      checkedAt: checkedAt30,
+      needsCheck: false,
+    },
+    {
+      id: "public-statute-rule-5",
+      lawName: "감정평가에 관한 규칙",
+      article: "제5조(시장가치기준 원칙)",
+      body: "① 대상물건에 대한 감정평가액은 시장가치를 기준으로 결정한다.\n② 감정평가법인등은 제1항에도 불구하고 다음 각 호의 어느 하나에 해당하는 경우에는 대상물건의 감정평가액을 시장가치 외의 가치를 기준으로 결정할 수 있다.\n1. 법령에 다른 규정이 있는 경우\n2. 감정평가 의뢰인(이하 “의뢰인”이라 한다)이 요청하는 경우\n3. 감정평가의 목적이나 대상물건의 특성에 비추어 사회통념상 필요하다고 인정되는 경우\n③ 감정평가법인등은 제2항에 따라 시장가치 외의 가치를 기준으로 감정평가할 때에는 다음 각 호의 사항을 검토해야 한다. 다만, 제2항제1호의 경우에는 그렇지 않다.\n1. 해당 시장가치 외의 가치의 성격과 특징\n2. 시장가치 외의 가치를 기준으로 하는 감정평가의 합리성 및 적법성\n④ 감정평가법인등은 시장가치 외의 가치를 기준으로 하는 감정평가의 합리성 및 적법성이 결여(缺如)되었다고 판단할 때에는 의뢰를 거부하거나 수임(受任)을 철회할 수 있다.",
+      promulgatedAt: "2023-09-14",
+      effectiveAt: "2023-09-14",
+      revisedAt: "2022-01-21",
+      sourceUrl: PUBLIC_SOURCES[2].url,
+      checkedAt: checkedAt30,
+      needsCheck: false,
+    },
+    {
+      id: "public-statute-rule-6",
+      lawName: "감정평가에 관한 규칙",
+      article: "제6조(현황기준 원칙)",
+      body: "① 감정평가는 기준시점에서의 대상물건의 이용상황(불법적이거나 일시적인 이용은 제외한다) 및 공법상 제한을 받는 상태를 기준으로 한다.\n② 감정평가법인등은 제1항에도 불구하고 다음 각 호의 어느 하나에 해당하는 경우에는 기준시점의 가치형성요인 등을 실제와 다르게 가정하거나 특수한 경우로 한정하는 조건(이하 “감정평가조건”이라 한다)을 붙여 감정평가할 수 있다.\n1. 법령에 다른 규정이 있는 경우\n2. 의뢰인이 요청하는 경우\n3. 감정평가의 목적이나 대상물건의 특성에 비추어 사회통념상 필요하다고 인정되는 경우\n③ 감정평가법인등은 제2항에 따라 감정평가조건을 붙일 때에는 감정평가조건의 합리성, 적법성 및 실현가능성을 검토해야 한다. 다만, 제2항제1호의 경우에는 그렇지 않다.\n④ 감정평가법인등은 감정평가조건의 합리성, 적법성이 결여되거나 사실상 실현 불가능하다고 판단할 때에는 의뢰를 거부하거나 수임을 철회할 수 있다.",
+      promulgatedAt: "2023-09-14",
+      effectiveAt: "2023-09-14",
+      revisedAt: "2022-01-21",
+      sourceUrl: PUBLIC_SOURCES[2].url,
+      checkedAt: checkedAt30,
+      needsCheck: false,
+    },
+    {
+      id: "public-statute-rule-8",
+      lawName: "감정평가에 관한 규칙",
+      article: "제8조(감정평가의 절차)",
+      body: "감정평가법인등은 다음 각 호의 순서에 따라 감정평가를 해야 한다. 다만, 합리적이고 능률적인 감정평가를 위하여 필요할 때에는 순서를 조정할 수 있다.\n1. 기본적 사항의 확정\n2. 처리계획 수립\n3. 대상물건 확인\n4. 자료수집 및 정리\n5. 자료검토 및 가치형성요인의 분석\n6. 감정평가방법의 선정 및 적용\n7. 감정평가액의 결정 및 표시",
+      promulgatedAt: "2023-09-14",
+      effectiveAt: "2023-09-14",
+      revisedAt: "2022-01-21",
+      sourceUrl: PUBLIC_SOURCES[2].url,
+      checkedAt: checkedAt30,
+      needsCheck: false,
+    },
+    {
+      id: "public-statute-rule-14",
+      lawName: "감정평가에 관한 규칙",
+      article: "제14조(토지의 감정평가)",
+      body: "① 감정평가법인등은 법 제3조제1항 본문에 따라 토지를 감정평가할 때에는 공시지가기준법을 적용해야 한다.\n② 감정평가법인등은 공시지가기준법에 따라 토지를 감정평가할 때에 다음 각 호의 순서에 따라야 한다.\n1. 비교표준지 선정: 인근지역에 있는 표준지 중에서 대상토지와 용도지역ㆍ이용상황ㆍ주변환경 등이 같거나 비슷한 표준지를 선정할 것. 다만, 인근지역에 적절한 표준지가 없는 경우에는 인근지역과 유사한 지역적 특성을 갖는 동일수급권 안의 유사지역에 있는 표준지를 선정할 수 있다.\n2. 시점수정: 「부동산 거래신고 등에 관한 법률」 제19조에 따라 국토교통부장관이 조사ㆍ발표하는 비교표준지가 있는 시ㆍ군ㆍ구의 같은 용도지역 지가변동률을 적용할 것. 다만, 다음 각 목의 경우에는 그러하지 아니하다. 가. 같은 용도지역의 지가변동률을 적용하는 것이 불가능하거나 적절하지 아니하다고 판단되는 경우에는 공법상 제한이 같거나 비슷한 용도지역의 지가변동률, 이용상황별 지가변동률 또는 해당 시ㆍ군ㆍ구의 평균지가변동률을 적용할 것 나. 지가변동률을 적용하는 것이 불가능하거나 적절하지 아니한 경우에는 「한국은행법」 제86조에 따라 한국은행이 조사ㆍ발표하는 생산자물가지수에 따라 산정된 생산자물가상승률을 적용할 것\n3. 지역요인 비교\n4. 개별요인 비교\n5. 그 밖의 요인 보정: 대상토지의 인근지역 또는 동일수급권내 유사지역의 가치형성요인이 유사한 정상적인 거래사례 또는 평가사례 등을 고려할 것\n③ 감정평가법인등은 법 제3조제1항 단서에 따라 적정한 실거래가를 기준으로 토지를 감정평가할 때에는 거래사례비교법을 적용해야 한다.\n④ 감정평가법인등은 법 제3조제2항에 따라 토지를 감정평가할 때에는 제1항부터 제3항까지의 규정을 적용하되, 해당 토지의 임대료, 조성비용 등을 고려하여 감정평가할 수 있다.",
+      promulgatedAt: "2023-09-14",
+      effectiveAt: "2023-09-14",
+      revisedAt: "2023-09-14",
+      sourceUrl: PUBLIC_SOURCES[2].url,
+      checkedAt: checkedAt30,
+      needsCheck: false,
+    },
+    {
+      id: "public-statute-civil-186",
+      lawName: "민법",
+      article: "제186조(부동산물권변동의 효력)",
+      body: "부동산에 관한 법률행위로 인한 물권의 득실변경은 등기하여야 그 효력이 생긴다.",
+      promulgatedAt: "",
+      effectiveAt: "",
+      revisedAt: "",
+      sourceUrl: "https://www.law.go.kr/lsLinkProc.do?jono=075000000^075100000^080600000^084300000&lsNm=%EB%AF%BC%EB%B2%95&mode=2",
+      checkedAt: checkedAt30,
+      needsCheck: false,
+    },
+    {
+      id: "public-statute-civil-187",
+      lawName: "민법",
+      article: "제187조(등기를 요하지 아니하는 부동산물권취득)",
+      body: "상속, 공용징수, 판결, 경매 기타 법률의 규정에 의한 부동산에 관한 물권의 취득은 등기를 요하지 아니한다. 그러나 등기를 하지 아니하면 이를 처분하지 못한다.",
+      promulgatedAt: "",
+      effectiveAt: "",
+      revisedAt: "",
+      sourceUrl: "https://www.law.go.kr/lsLinkProc.do?jono=075000000^075100000^080600000^084300000&lsNm=%EB%AF%BC%EB%B2%95&mode=2",
+      checkedAt: checkedAt30,
       needsCheck: false,
     },
   ];
@@ -263,6 +390,13 @@ export function publicCards(today: string): Card[] {
     ["민법·회계학 출제 범위는?", `민법은 총칙·물권 규정, 회계학은 한국채택국제회계기준(K-IFRS) 적용 출제(시행령 별표 1).${src}`],
     ["2027년 제38회 일정(사전공고)은?", `1차 접수 2027-02-01~02-05, 1차 시험 04-03, 1차 발표 05-06, 2차 접수 05-17~05-21, 2차 시험 07-03, 최종 발표 10-27. 사전 재공고 기준이라 최종 시행계획 공고 재확인 필요.${src}`],
     ["기출문제는 어디서 받나?", `Q-Net 감정평가사 자료실 기출문제 내려받기에서 본인이 받아 입력한다. 앱에는 기출·학원 해설을 복제하지 않는다.${src}`],
+    // 배치 30: 조문 원문 근거 카드(출처는 각 조문, 2026-12-22 확인)
+    ["시장가치의 정의는? (규칙 제2조 제1호)", "통상적인 시장에서 충분한 기간 동안 거래를 위하여 공개된 후, 대상물건의 내용에 정통한 당사자 사이에 신중하고 자발적인 거래가 있을 경우 성립될 가능성이 가장 높다고 인정되는 대상물건의 가액. (감정평가에 관한 규칙 제2조 제1호 원문, 2026-12-22 확인)"],
+    ["시장가치 외의 가치로 결정할 수 있는 경우는? (규칙 제5조)", "① 법령에 다른 규정이 있는 경우 ② 의뢰인이 요청하는 경우 ③ 감정평가의 목적이나 대상물건의 특성에 비추어 사회통념상 필요하다고 인정되는 경우. ②·③은 가치의 성격·특징과 합리성·적법성을 검토해야 하고, 결여 시 의뢰 거부·수임 철회 가능. (규칙 제5조 원문, 2026-12-22 확인)"],
+    ["현황기준 원칙과 감정평가조건은? (규칙 제6조)", "감정평가는 기준시점의 이용상황(불법·일시적 이용 제외) 및 공법상 제한을 받는 상태를 기준으로 한다. 법령 규정·의뢰인 요청·사회통념상 필요한 경우 조건을 붙일 수 있고, 합리성·적법성·실현가능성을 검토한다(법령 규정인 경우 제외). (규칙 제6조 원문, 2026-12-22 확인)"],
+    ["공시지가기준법의 순서 5단계는? (규칙 제14조 제2항)", "비교표준지 선정 → 시점수정 → 지역요인 비교 → 개별요인 비교 → 그 밖의 요인 보정. 토지는 원칙적으로 공시지가기준법, 적정한 실거래가 기준이면 거래사례비교법. (규칙 제14조·감정평가법 제3조 원문, 2026-12-22 확인)"],
+    ["감정평가 절차 7단계는? (규칙 제8조)", "기본적 사항의 확정 → 처리계획 수립 → 대상물건 확인 → 자료수집 및 정리 → 자료검토 및 가치형성요인의 분석 → 감정평가방법의 선정 및 적용 → 감정평가액의 결정 및 표시. 합리·능률을 위해 순서 조정 가능. (규칙 제8조 원문, 2026-12-22 확인)"],
+    ["표준지공시지가 조사·평가 의뢰 원칙은? (부동산공시법 제3조)", "국토교통부장관이 매년 공시기준일 현재 단위면적당 적정가격을 조사·평가해 중앙부동산가격공시위원회 심의를 거쳐 공시한다. 업무실적·신인도를 고려해 둘 이상의 감정평가법인등에 의뢰하되, 지가 변동이 작은 경우 등 대통령령 기준 해당 시 하나에 의뢰할 수 있다. (부동산공시법 제3조 제1·5항 원문, 2026-12-22 확인)"],
   ];
   return rows.map(([front, back], i) => ({
     id: `public-card-${i + 1}`,
@@ -348,6 +482,74 @@ export function publicQuestions(): Question[] {
       createdAt: now,
       unit: "헌법",
     },
+    {
+      id: "public-q-rule-5",
+      subject: "감정평가관계법규",
+      stem: "[연습용] 감정평가에 관한 규칙 제5조 제2항이 시장가치 외의 가치를 기준으로 결정할 수 있는 경우로 정하지 않은 것은?",
+      choices: [
+        "법령에 다른 규정이 있는 경우",
+        "감정평가 의뢰인이 요청하는 경우",
+        "감정평가의 목적이나 대상물건의 특성에 비추어 사회통념상 필요하다고 인정되는 경우",
+        "감정평가법인등의 업무 편의를 위해 필요한 경우",
+        "위 1~3 모두 규칙이 정한 경우이다",
+      ],
+      answerIndex: 3,
+      explanation: "규칙 제5조 제2항은 법령 규정, 의뢰인 요청, 사회통념상 필요한 경우 세 가지만 정한다. 업무 편의는 해당하지 않는다. (직접 작성한 연습 문제)",
+      source: "sample",
+      createdAt: now,
+      unit: "감정평가에 관한 규칙",
+    },
+    {
+      id: "public-q-rule-14",
+      subject: "감정평가관계법규",
+      stem: "[연습용] 감정평가에 관한 규칙 제14조 제2항 공시지가기준법의 순서로 옳은 것은?",
+      choices: [
+        "시점수정 → 비교표준지 선정 → 개별요인 비교 → 지역요인 비교 → 그 밖의 요인 보정",
+        "비교표준지 선정 → 시점수정 → 지역요인 비교 → 개별요인 비교 → 그 밖의 요인 보정",
+        "비교표준지 선정 → 지역요인 비교 → 시점수정 → 그 밖의 요인 보정 → 개별요인 비교",
+        "그 밖의 요인 보정 → 시점수정 → 비교표준지 선정 → 지역요인 비교 → 개별요인 비교",
+        "비교표준지 선정 → 시점수정 → 개별요인 비교 → 지역요인 비교 → 그 밖의 요인 보정",
+      ],
+      answerIndex: 1,
+      explanation: "규칙 제14조 제2항: 비교표준지 선정, 시점수정, 지역요인 비교, 개별요인 비교, 그 밖의 요인 보정 순이다. (직접 작성한 연습 문제)",
+      source: "sample",
+      createdAt: now,
+      unit: "감정평가에 관한 규칙",
+    },
+    {
+      id: "public-q-civil-186",
+      subject: "민법",
+      stem: "[연습용] 민법 제186조·제187조에 대한 설명으로 옳은 것은?",
+      choices: [
+        "매매로 인한 소유권 이전은 계약만으로 효력이 생긴다",
+        "상속으로 취득한 부동산은 등기하지 않으면 처분할 수 없다",
+        "판결로 취득한 부동산 물권은 등기하여야 취득 효력이 생긴다",
+        "경매로 취득한 부동산은 등기 없이 처분할 수 있다",
+        "법률행위로 인한 물권 득실변경은 인도하여야 효력이 생긴다",
+      ],
+      answerIndex: 1,
+      explanation: "민법 제186조: 법률행위로 인한 부동산 물권 득실변경은 등기하여야 효력이 생긴다. 제187조: 상속·공용징수·판결·경매 등 법률 규정에 의한 취득은 등기를 요하지 않으나, 등기하지 않으면 처분하지 못한다. (직접 작성한 연습 문제)",
+      source: "sample",
+      createdAt: now,
+      unit: "물권",
+    },
+    {
+      id: "public-q-price-act-3",
+      subject: "감정평가관계법규",
+      stem: "[연습용] 부동산 가격공시에 관한 법률 제3조 제5항의 표준지공시지가 조사·평가 의뢰 원칙은?",
+      choices: [
+        "항상 하나의 감정평가법인등에만 의뢰한다",
+        "업무실적·신인도를 고려해 둘 이상의 감정평가법인등에 의뢰하되, 지가 변동이 작은 경우 등 대통령령 기준 해당 시 하나에 의뢰할 수 있다",
+        "토지 소유자가 선정한 감정평가법인등에 의뢰한다",
+        "중앙부동산가격공시위원회가 직접 조사·평가한다",
+        "시장·군수·구청장이 의뢰한다",
+      ],
+      answerIndex: 1,
+      explanation: "부동산공시법 제3조 제5항 원문 그대로이다. 공시는 국토교통부장관이 중앙부동산가격공시위원회 심의를 거쳐 한다(제1항). (직접 작성한 연습 문제)",
+      source: "sample",
+      createdAt: now,
+      unit: "부동산 가격공시에 관한 법률",
+    },
   ];
 }
 
@@ -396,6 +598,48 @@ export function publicEssays(): EssayQuestion[] {
       source: "sample",
       createdAt: new Date().toISOString(),
     },
+    {
+      id: "public-essay-rule-5-6",
+      subject: "감정평가이론",
+      title: "[연습] 시장가치기준 원칙과 현황기준 원칙의 예외",
+      prompt:
+        "감정평가에 관한 규칙 제5조(시장가치기준 원칙)와 제6조(현황기준 원칙)를 근거로, 각 원칙의 내용과 예외가 인정되는 경우, 예외 적용 시 검토 사항과 의뢰 거부·수임 철회가 가능한 경우를 비교하여 논하시오. (직접 작성한 연습 문항)",
+      rubric: [
+        {
+          id: "r1",
+          name: "시장가치기준 원칙과 예외 3가지(규칙 제5조 제1·2항)",
+          maxScore: 8,
+          axis: "law",
+          keywords: ["시장가치", "법령", "의뢰인", "사회통념"],
+          legalBasis: "감정평가에 관한 규칙 제5조",
+        },
+        {
+          id: "r2",
+          name: "현황기준 원칙과 감정평가조건(제6조 제1·2항)",
+          maxScore: 8,
+          axis: "law",
+          keywords: ["기준시점", "이용상황", "공법상 제한", "감정평가조건"],
+          legalBasis: "감정평가에 관한 규칙 제6조",
+        },
+        {
+          id: "r3",
+          name: "검토 사항과 의뢰 거부·수임 철회(제5조 제3·4항, 제6조 제3·4항)",
+          maxScore: 9,
+          axis: "law",
+          keywords: ["합리성", "적법성", "실현가능성", "수임"],
+          legalBasis: "감정평가에 관한 규칙 제5조·제6조",
+        },
+        {
+          id: "r4",
+          name: "쟁점 구성과 결론",
+          maxScore: 5,
+          axis: "ai",
+          keywords: ["서론", "결론"],
+        },
+      ],
+      source: "sample",
+      createdAt: new Date().toISOString(),
+    },
   ];
 }
 
@@ -410,11 +654,13 @@ export interface PublicPackResult {
 
 /**
  * 공개 자료 팩을 기존 데이터에 병합한다. 사용자 데이터는 지우지 않는다.
- * - 조문: 같은 법령명+조문이 요약본(needsCheck)이면 원문으로 교체하고,
- *   사용자가 확인한 조문은 그대로 둔다. 없으면 추가한다.
- * - 카드: 앞면이 같으면 건너뛴다(복습 기록 보존).
- * - 문제·논술: id가 같으면 건너뛴다.
- * 두 번 실행해도 중복이 생기지 않는다.
+ * - 조문: 팩에서 온 조문(id가 public-)은 새 팩 원문으로 갱신한다(배치 30).
+ *   사용자가 직접 등록한 같은 조문은 요약본(needsCheck)일 때만 교체하고,
+ *   확인한 조문은 그대로 둔다. 없으면 추가한다.
+ * - 카드: 팩 카드(public-card-)는 뒷면·종류만 갱신하고 복습 기록·기한은
+ *   보존한다. 앞면이 같은 사용자 카드는 건드리지 않는다.
+ * - 문제·논술: 팩 문항(public-)은 내용만 갱신하고 북마크·등록일은 보존한다.
+ * 두 번 실행해도 중복이 생기지 않는다(멱등).
  */
 export function mergePublicPack(state: AppState, today: string): PublicPackResult {
   const statutes = [...state.statutes];
@@ -422,33 +668,61 @@ export function mergePublicPack(state: AppState, today: string): PublicPackResul
   let updatedStatutes = 0;
   for (const pub of publicStatutes()) {
     const idx = statutes.findIndex(
-      (s) => s.lawName === pub.lawName && s.article === pub.article,
+      (s) => s.id === pub.id || (s.lawName === pub.lawName && s.article === pub.article),
     );
     if (idx === -1) {
       statutes.push(pub);
       addedStatutes += 1;
-    } else if (statutes[idx].needsCheck || statutes[idx].body.includes("[요약")) {
-      statutes[idx] = { ...pub, id: statutes[idx].id };
-      updatedStatutes += 1;
+    } else if (
+      // 팩 조문은 팩 확인일이 더 새것일 때만 갱신한다. 같은 확인일이면
+      // 사용자가 대조·수정한 본문을 덮지 않는다.
+      (statutes[idx].id === pub.id && statutes[idx].checkedAt < pub.checkedAt) ||
+      statutes[idx].needsCheck ||
+      statutes[idx].body.includes("[요약")
+    ) {
+      const prev = statutes[idx];
+      const next = { ...pub, id: prev.id };
+      if (JSON.stringify(prev) !== JSON.stringify(next)) {
+        statutes[idx] = next;
+        updatedStatutes += 1;
+      }
     }
   }
 
-  const cardFronts = new Set(state.cards.map((c) => c.front));
-  const newCards = publicCards(today).filter((c) => !cardFronts.has(c.front));
+  const pubCards = publicCards(today);
+  const cards = state.cards.map((card) => {
+    const pub = pubCards.find((c) => c.id === card.id);
+    if (!pub) return card;
+    // 복습 진행(dueDate·reviews·fsrs·intervalDays)은 그대로, 내용만 갱신.
+    return { ...card, front: pub.front, back: pub.back, kind: pub.kind };
+  });
+  const cardFronts = new Set(cards.map((c) => c.front));
+  const cardIds = new Set(cards.map((c) => c.id));
+  const newCards = pubCards.filter((c) => !cardFronts.has(c.front) && !cardIds.has(c.id));
 
-  const questionIds = new Set(state.questions.map((q) => q.id));
-  const newQuestions = publicQuestions().filter((q) => !questionIds.has(q.id));
+  const pubQuestions = publicQuestions();
+  const questions = state.questions.map((q) => {
+    const pub = pubQuestions.find((x) => x.id === q.id);
+    return pub ? { ...pub, createdAt: q.createdAt, bookmarked: q.bookmarked } : q;
+  });
+  const questionIds = new Set(questions.map((q) => q.id));
+  const newQuestions = pubQuestions.filter((q) => !questionIds.has(q.id));
 
-  const essayIds = new Set(state.essays.map((e) => e.id));
-  const newEssays = publicEssays().filter((e) => !essayIds.has(e.id));
+  const pubEssays = publicEssays();
+  const essays = state.essays.map((e) => {
+    const pub = pubEssays.find((x) => x.id === e.id);
+    return pub ? { ...pub, createdAt: e.createdAt } : e;
+  });
+  const essayIds = new Set(essays.map((e) => e.id));
+  const newEssays = pubEssays.filter((e) => !essayIds.has(e.id));
 
   return {
     state: {
       ...state,
       statutes,
-      cards: [...state.cards, ...newCards],
-      questions: [...state.questions, ...newQuestions],
-      essays: [...state.essays, ...newEssays],
+      cards: [...cards, ...newCards],
+      questions: [...questions, ...newQuestions],
+      essays: [...essays, ...newEssays],
     },
     addedStatutes,
     updatedStatutes,

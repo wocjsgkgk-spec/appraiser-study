@@ -13,6 +13,7 @@ import {
   PUBLIC_DATA_CHECKED_AT, PUBLIC_SOURCES, mergePublicPack, publicPackStatus,
 } from "@/lib/publicData";
 import { uid, type Updater } from "./shared";
+import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
 
 interface LawHit {
   lawName: string;
@@ -234,8 +235,9 @@ export default function LawTab({
         <p className="muted">
           법령 조문 원문과 Q-Net 공식 안내(과목·합격기준·영어 기준점수·2027
           사전공고 일정)만 담았습니다. 학원 교재·기출 해설은 복제하지 않으며,
-          기출은 Q-Net 자료실에서 본인이 내려받아 입력하세요. 요약본 조문은
-          원문으로 교체되고, 직접 확인한 조문과 복습 기록은 그대로 남습니다.
+          기출은 Q-Net 자료실에서 본인이 내려받아 입력하세요. 팩 조문은 새
+          확인일 원문으로 갱신되고, 직접 등록·확인한 조문과 복습 기록은
+          그대로 남습니다.
         </p>
         <p>
           조문 {pack.statutes}/{pack.statutesTotal}개 · 시험 제도 카드 {pack.cards}/{pack.cardsTotal}장
@@ -269,6 +271,11 @@ export default function LawTab({
         />
         <span className="muted" role="status">조문 {visibleStatutes.length}/{state.statutes.length}개</span>
       </div>
+      <details className="today-group" open={hits.length > 0 || articles.length > 0}>
+        <summary>
+          <span>국가법령정보 API 조회</span>
+          <span className="muted">API 키가 있을 때 조문 가져오기</span>
+        </summary>
       <div className="card">
         <h3>국가법령정보 API 조회</h3>
         <p className="muted">
@@ -334,7 +341,20 @@ export default function LawTab({
         )}
       </div>
 
-      {visibleStatutes.map((st) => (
+      </details>
+
+      {/* 배치 30 통합: 조문을 법령별 접이식 그룹으로 묶는다(검색 시 자동 펼침). */}
+      {groupStatutesByLaw(visibleStatutes).map((group) => (
+        <details
+          key={group.lawName}
+          className="today-group"
+          open={Boolean(statuteFilter.trim()) || group.items.some((st) => st.id === clozeId)}
+        >
+          <summary>
+            <span>{group.lawName}</span>
+            <span className="muted">조문 {group.items.length}개</span>
+          </summary>
+          {group.items.map((st) => (
         <div key={st.id} className="card">
           <div className="row">
             <strong>{st.lawName} {st.article}</strong>
@@ -353,7 +373,7 @@ export default function LawTab({
             개정일 {st.revisedAt || "미확인"} · 마지막 확인일 {st.checkedAt || "없음"}
             <br />
             출처:{" "}
-            <a href={st.sourceUrl} target="_blank" rel="noreferrer">{st.sourceUrl}</a>
+            <a href={st.sourceUrl} target="_blank" rel="noreferrer">{sourceUrlLabel(st.sourceUrl)}</a>
           </p>
           <div className="row">
             <button className="ghost" onClick={() => markChecked(st.id)}>
@@ -384,8 +404,15 @@ export default function LawTab({
             <ClozePanel statute={st} update={update} onMessage={setMessage} existingFronts={state.cards.map((c) => c.front)} />
           )}
         </div>
+          ))}
+        </details>
       ))}
 
+      <details className="today-group" open={Boolean(form.body)}>
+        <summary>
+          <span>조문 직접 등록</span>
+          <span className="muted">원문을 붙여넣어 등록</span>
+        </summary>
       <div className="card" ref={formRef}>
         <h3>조문 직접 등록</h3>
         <label>법령명</label>
@@ -412,6 +439,7 @@ export default function LawTab({
         <input value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} />
         <p><button className="primary" onClick={addStatute}>조문 등록</button></p>
       </div>
+      </details>
     </section>
   );
 }

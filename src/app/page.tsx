@@ -264,13 +264,18 @@ export default function Home() {
       window.removeEventListener("popstate", syncFromHash);
     };
   }, []);
-  useEffect(() => { document.title = tabDocumentTitle(tab); }, [tab]);
+  // 로딩이 끝나 nav가 실제로 렌더된 뒤에도 다시 맞춘다(배치 30).
+  // 해시로 성적 탭에 바로 들어오면 로딩 중 효과 1회가 소실돼
+  // 모바일 독 활성 탭이 화면 밖에 남고 제목도 기본값으로 남았다.
+  const loaded = Boolean(state && auth);
+  useEffect(() => { document.title = tabDocumentTitle(tab); }, [tab, loaded]);
 
   useEffect(() => {
+    if (!loaded) return;
     navRef.current
       ?.querySelector<HTMLElement>("[aria-current='page']")
       ?.scrollIntoView({ block: "nearest", inline: "center", behavior: "auto" });
-  }, [tab]);
+  }, [tab, loaded]);
 
   useEffect(() => {
     fetch("/api/auth")

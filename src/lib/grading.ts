@@ -4,7 +4,7 @@ import type {
   GradeItem,
   GradeResult,
 } from "./types.ts";
-import { finalGradeTotal } from "./score.ts";
+import { effectiveItemScore, finalGradeTotal } from "./score.ts";
 
 export function splitParagraphs(text: string): string[] {
   return text
@@ -224,16 +224,16 @@ export function hasAdjustment(grade: GradeResult): boolean {
   return grade.items.some((i) => typeof i.adjustedScore === "number");
 }
 
-/** 같은 답안 재채점 편차: 총점 차이와 항목별 최대 편차 */
+/** 같은 답안 재채점 편차: 조정 점수를 반영한 최종 총점·항목 점수 기준(배치 30) */
 export function gradeVariance(a: GradeResult, b: GradeResult): { totalDiff: number; maxItemDiff: number; itemName: string } {
   let maxItemDiff = 0; let itemName = "";
   for (const item of a.items) {
     const other = b.items.find((i) => i.rubricId === item.rubricId);
     if (!other) continue;
-    const diff = Math.abs(item.score - other.score);
+    const diff = Math.abs(effectiveItemScore(item) - effectiveItemScore(other));
     if (diff > maxItemDiff) { maxItemDiff = diff; itemName = item.name; }
   }
-  return { totalDiff: Math.round(Math.abs(a.total - b.total) * 10) / 10, maxItemDiff: Math.round(maxItemDiff * 10) / 10, itemName };
+  return { totalDiff: Math.round(Math.abs(finalGradeTotal(a) - finalGradeTotal(b)) * 10) / 10, maxItemDiff: Math.round(maxItemDiff * 10) / 10, itemName };
 }
 
 /** 빠진 쟁점·키워드를 암기 카드 초안으로 (PRD 6.4 자동 생성) */

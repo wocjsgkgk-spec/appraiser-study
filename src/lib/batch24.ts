@@ -1,6 +1,7 @@
 import { SUBJECTS_1, SUBJECTS_2, type AppState } from "./types.ts";
 import { localDateKey } from "./exam.ts";
 import { finalGradeTotal } from "./score.ts";
+import { isValidDateKey } from "./batch30.ts";
 
 /** 배치 24: 7일 학습 계획표·복습 예보·주간 페이스. 합격 예측이 아닌 계획 보조다. */
 
@@ -134,7 +135,7 @@ export function normalizePlanChecks(v: unknown): Record<string, string[]> {
   if (!v || typeof v !== "object" || Array.isArray(v)) return {};
   const out: Record<string, string[]> = {};
   for (const [date, ids] of Object.entries(v as Record<string, unknown>)) {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Array.isArray(ids)) {
+    if (isValidDateKey(date) && Array.isArray(ids)) {
       out[date] = [...new Set(ids.filter((id): id is string => typeof id === "string").map((id) => id.slice(0, 40)))].slice(0, 10);
     }
   }

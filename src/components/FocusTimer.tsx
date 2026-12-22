@@ -101,7 +101,8 @@ export default function FocusTimer({ update }: { update: Updater }) {
         onClick={() => setOpen((v) => !v)}
       >
         <span aria-hidden="true">◷</span>
-        <strong>{formatPomodoroClock(remaining)}</strong>
+        {/* 유휴 상태에서는 작게 줄여 본문을 가리지 않는다(배치 30). */}
+        {started && <strong>{formatPomodoroClock(remaining)}</strong>}
         <span className="focus-timer-pill-label">{timer.running ? "집중 중" : started ? "일시정지" : "집중 타이머"}</span>
       </button>
       {open && (
