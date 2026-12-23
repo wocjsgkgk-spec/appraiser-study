@@ -11,19 +11,19 @@ const TODAY = "2026-12-22";
 
 test("배치 32 공개 팩: 조문 163·카드 44·연습 32·논술 8 (배치 33 확장 반영), 중복 없음", () => {
   const statutes = publicStatutes();
-  assert.equal(statutes.length, 173);
-  assert.equal(new Set(statutes.map((s) => s.id)).size, 173);
-  assert.equal(new Set(statutes.map((s) => `${s.lawName}|${s.article}`)).size, 173);
+  assert.equal(statutes.length, 183);
+  assert.equal(new Set(statutes.map((s) => s.id)).size, 183);
+  assert.equal(new Set(statutes.map((s) => `${s.lawName}|${s.article}`)).size, 183);
   const cards = publicCards(TODAY);
-  assert.equal(cards.length, 119);
-  assert.equal(new Set(cards.map((c) => c.id)).size, 119);
-  assert.equal(new Set(cards.map((c) => c.front)).size, 119);
+  assert.equal(cards.length, 134);
+  assert.equal(new Set(cards.map((c) => c.id)).size, 134);
+  assert.equal(new Set(cards.map((c) => c.front)).size, 134);
   const questions = publicQuestions();
-  assert.equal(questions.length, 108);
-  assert.equal(new Set(questions.map((q) => q.id)).size, 108);
+  assert.equal(questions.length, 120);
+  assert.equal(new Set(questions.map((q) => q.id)).size, 120);
   const essays = publicEssays();
-  assert.equal(essays.length, 21);
-  assert.equal(new Set(essays.map((e) => e.id)).size, 21);
+  assert.equal(essays.length, 24);
+  assert.equal(new Set(essays.map((e) => e.id)).size, 24);
   // 1차·2차 같은 비중: 민법 연습과 보상법규 논술이 함께 있다.
   assert.ok(questions.filter((q) => q.subject === "민법").length >= 3);
   assert.ok(essays.some((e) => e.subject === "감정평가 및 보상법규"));
@@ -88,12 +88,12 @@ test("배치 32 병합: 구버전(배치 30) 상태에서 확장분만 추가·�
   // 상태 표시가 연습·논술 누락을 잡는다(배치 32 결함 수정).
   const before = publicPackStatus(legacy);
   assert.equal(before.complete, false);
-  assert.equal(before.questionsTotal, 108);
-  assert.equal(before.essaysTotal, 21);
+  assert.equal(before.questionsTotal, 120);
+  assert.equal(before.essaysTotal, 24);
 
   const once = mergePublicPack(legacy, TODAY);
   assert.equal(once.addedStatutes, 4);
-  assert.equal(once.addedCards, 103);
+  assert.equal(once.addedCards, 118);
   assert.equal(once.addedQuestions, 1);
   assert.equal(once.addedEssays, 1);
   const card = once.state.cards.find((c) => c.id === "public-card-1");

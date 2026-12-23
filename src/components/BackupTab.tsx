@@ -397,6 +397,11 @@ export default function BackupTab({
     <section className="tab-section">
       <h2>백업·사용량</h2>
 
+      <details className="today-group">
+        <summary>
+          <span>AI 채점 사용량</span>
+          <span className="muted">오늘 {usage.todayCalls}회 · 이번 달 {usage.monthCalls}회(추정 한도 포함)</span>
+        </summary>
       <div className="card">
         <h3>AI 채점 사용량</h3>
         <table>
@@ -442,6 +447,7 @@ export default function BackupTab({
           </table>
         )}
       </div>
+      </details>
 
       <div className="card">
         <h3>데이터 백업 (JSON)</h3>

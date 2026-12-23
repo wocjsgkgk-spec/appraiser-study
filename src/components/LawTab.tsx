@@ -15,6 +15,7 @@ import {
   publicStatutes,
 } from "@/lib/publicData";
 import { packAudit } from "@/lib/batch42";
+import { answerPositionExtremes, thinUnitsBySubject } from "@/lib/batch43";
 import { uid, type Updater } from "./shared";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
 
@@ -269,11 +270,21 @@ export default function LawTab({
           <summary>팩 분포 점검 (얇은 단원·정답 위치)</summary>
           <p className="muted">
             연습 문제 정답 위치 1~5번: {audit.answerIndexCounts.join("·")}개
-            (보기 순서 섞기가 켜져 있으면 세션마다 섞입니다). 중복 {audit.duplicates}건 ·
-            출처·근거 누락 {audit.missingBasis}건. 연습 문제가 1개뿐인 단원{" "}
-            {audit.thinUnits.length}곳: {audit.thinUnits.slice(0, 8).join(", ")}
-            {audit.thinUnits.length > 8 ? " 등" : ""}. 다음 자료 수집은 이 단원부터
-            메우는 것이 좋습니다.
+            (보기 순서 섞기가 켜져 있으면 세션마다 섞입니다). 가장 몰린 번호는{" "}
+            {answerPositionExtremes(audit.answerIndexCounts).most}번(
+            {answerPositionExtremes(audit.answerIndexCounts).mostCount}개), 가장 적은
+            번호는 {answerPositionExtremes(audit.answerIndexCounts).least}번(
+            {answerPositionExtremes(audit.answerIndexCounts).leastCount}개)이라 새
+            문제는 적은 번호 쪽으로 분산합니다. 중복 {audit.duplicates}건 ·
+            출처·근거 누락 {audit.missingBasis}건.
+          </p>
+          <p className="muted">
+            연습 문제가 1개뿐인 단원 {audit.thinUnits.length}곳(다음 수집
+            우선순위):{" "}
+            {thinUnitsBySubject(audit.thinUnits)
+              .map((g) => `${g.subject} ${g.units.join("·")}`)
+              .join(" / ")}
+            . 다음 자료 수집은 이 단원부터 메우는 것이 좋습니다.
           </p>
         </details>
         <details>

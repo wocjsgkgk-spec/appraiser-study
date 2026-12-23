@@ -23,14 +23,14 @@ test("배치 42 감사: 팩 173·119·108·21, 중복·근거 누락 0", () => {
     publicQuestions(),
     publicEssays(),
   );
-  assert.equal(audit.statutes, 173);
-  assert.equal(audit.cards, 119);
-  assert.equal(audit.questions, 108);
-  assert.equal(audit.essays, 21);
+  assert.equal(audit.statutes, 183);
+  assert.equal(audit.cards, 134);
+  assert.equal(audit.questions, 120);
+  assert.equal(audit.essays, 24);
   assert.equal(audit.duplicates, 0);
   assert.equal(audit.missingBasis, 0);
   // 정답 위치: 기존 2번 편중(35개)을 신규분이 키우지 않았다.
-  assert.deepEqual(audit.answerIndexCounts, [16, 35, 21, 19, 17]);
+  assert.deepEqual(audit.answerIndexCounts, [21, 35, 21, 23, 20]);
   assert.ok(audit.thinUnits.length > 0);
   assert.ok(!audit.thinUnits.includes("감정평가관계법규/국토계획법"));
 });
@@ -38,21 +38,22 @@ test("배치 42 감사: 팩 173·119·108·21, 중복·근거 누락 0", () => {
 test("배치 42 분포: 카드 과목별 15장, 연습 20·20·20·28·20, 논술 과목별 7개", () => {
   const dist = publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 15, kind);
+    assert.equal(dist.cardsByKind[kind], 18, kind);
   }
   assert.equal(dist.cardsByKind["시험 제도"], 44);
-  for (const subject of ["민법", "경제학원론", "부동산학원론", "회계학"]) {
-    assert.equal(dist.questionsBySubject[subject], 20, subject);
+  assert.equal(dist.questionsBySubject["민법"], 22);
+  for (const subject of ["경제학원론", "부동산학원론", "회계학"]) {
+    assert.equal(dist.questionsBySubject[subject], 23, subject);
   }
-  assert.equal(dist.questionsBySubject["감정평가관계법규"], 28);
+  assert.equal(dist.questionsBySubject["감정평가관계법규"], 29);
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 7, subject);
+    assert.equal(dist.essaysBySubject[subject], 8, subject);
   }
 });
 
 test("배치 42 신규 조문: 2026-12-23 원문 대조분 출처·확인일", () => {
   const fresh = publicStatutes().filter((s) => s.checkedAt === "2026-12-23");
-  assert.equal(fresh.length, 10);
+  assert.equal(fresh.length, 20);
   const byId = new Map(fresh.map((s) => [s.id, s]));
   assert.match(byId.get("public-statute-civil-105").body, /그 의사에 의한다/);
   assert.match(byId.get("public-statute-civil-162").body, /채권은 10년간/);
@@ -64,19 +65,19 @@ test("배치 42 신규 조문: 2026-12-23 원문 대조분 출처·확인일", (
 });
 
 test("배치 42 신규 자료: 연습 표시·정답 검산·논술 축 분리·총점 30", () => {
-  const freshQ = publicQuestions().slice(-14);
+  const freshQ = publicQuestions().slice(-26, -12);
   assert.ok(freshQ.every((q) => q.stem.startsWith("[연습용]")));
   assert.ok(freshQ.every((q) => q.answerIndex !== 1 && q.answerIndex !== 2));
   const byId = new Map(freshQ.map((q) => [q.id, q]));
   assert.equal(byId.get("public-q-econ-fisher").choices[byId.get("public-q-econ-fisher").answerIndex], "3%");
   assert.equal(byId.get("public-q-re-ltv").choices[byId.get("public-q-re-ltv").answerIndex], "60%");
-  for (const essay of publicEssays().slice(-3)) {
+  for (const essay of publicEssays().slice(-6, -3)) {
     assert.ok(essay.title.startsWith("[연습]"), essay.id);
     assert.equal(essay.rubric.reduce((s, r) => s + r.maxScore, 0), 30, essay.id);
     assert.ok(essay.rubric.filter((r) => r.axis === "law").every((r) => r.legalBasis), essay.id);
     assert.ok(essay.rubric.some((r) => r.axis === "ai"), essay.id);
   }
-  for (const card of publicCards(TODAY).slice(-15)) {
+  for (const card of publicCards(TODAY).slice(-30, -15)) {
     assert.match(card.back, /확인\)$/, card.front);
   }
 });
@@ -86,21 +87,22 @@ test("배치 42 병합: 구버전 상태에서 확장분만 추가·기록 보�
   const freshStatuteIds = new Set(
     publicStatutes().filter((s) => s.checkedAt === "2026-12-23").map((s) => s.id),
   );
+  // 배치 43 조문 10개도 2026-12-23 확인분이라 함께 빠진다(병합 추가 20개).
   const legacy = {
     ...base,
     statutes: base.statutes.filter((s) => !freshStatuteIds.has(s.id)),
     cards: base.cards
       .filter((c) => !c.id.startsWith("public-card-") || Number(c.id.replace("public-card-", "")) <= 104)
       .map((c) => (c.id === "public-card-104" ? { ...c, reviews: 4, dueDate: "2027-01-20" } : c)),
-    questions: base.questions.slice(0, base.questions.length - 14),
-    essays: base.essays.slice(0, base.essays.length - 3),
+    questions: base.questions.slice(0, base.questions.length - 26),
+    essays: base.essays.slice(0, base.essays.length - 6),
   };
   assert.equal(publicPackStatus(legacy).complete, false);
   const once = mergePublicPack(legacy, TODAY);
-  assert.equal(once.addedStatutes, 10);
-  assert.equal(once.addedCards, 15);
-  assert.equal(once.addedQuestions, 14);
-  assert.equal(once.addedEssays, 3);
+  assert.equal(once.addedStatutes, 20);
+  assert.equal(once.addedCards, 30);
+  assert.equal(once.addedQuestions, 26);
+  assert.equal(once.addedEssays, 6);
   const kept = once.state.cards.find((c) => c.id === "public-card-104");
   assert.equal(kept.reviews, 4);
   assert.equal(kept.dueDate, "2027-01-20");

@@ -274,6 +274,7 @@ export default function EssayTab({
       <div className="row essay-picker">
         <select
           aria-label="논술 문항 선택"
+          title={essay ? `[${essay.subject}] ${essay.title}` : "논술 문항 선택"}
           style={{ maxWidth: 560 }}
           value={essay?.id ?? ""}
           onChange={(e) => switchEssay(e.target.value)}

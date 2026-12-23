@@ -2048,3 +2048,18 @@ th,td{overflow-wrap:anywhere}
 }
 /* 7일 계획표 체크: 라벨 전체가 터치 대상이 되게 */
 .plan-task{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+
+/* 배치 43: 유휴 타이머 탭을 더 좁고 옅게 해 본문 버튼 가림을 줄이고,
+   모바일 레이더를 압축해 성적 탭 높이를 줄인다 */
+.focus-timer.mode-edge .focus-timer-pill{
+  padding:8px 4px 8px 8px;min-height:52px;min-width:34px;opacity:.82;
+}
+.focus-timer.mode-edge .focus-timer-pill svg{width:18px;height:18px}
+.focus-timer.mode-edge .focus-timer-pill:hover,
+.focus-timer.mode-edge .focus-timer-pill:focus-visible{opacity:1}
+@media (max-width:720px){
+  .focus-timer.mode-edge .focus-timer-pill{min-height:52px;min-width:34px;padding:8px 4px 8px 8px}
+  .radar-svg{max-width:228px}
+  .radar-bars{gap:6px}
+  .radar-bar-row .progress{height:6px}
+}
