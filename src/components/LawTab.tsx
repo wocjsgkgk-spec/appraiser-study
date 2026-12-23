@@ -10,9 +10,11 @@ import {
 } from "@/lib/cloze";
 import type { AppState, Statute } from "@/lib/types";
 import {
-  PUBLIC_DATA_CHECKED_AT, PUBLIC_SOURCES, mergePublicPack, publicPackDistribution,
-  publicPackStatus,
+  PUBLIC_DATA_CHECKED_AT, PUBLIC_SOURCES, mergePublicPack, publicCards,
+  publicEssays, publicPackDistribution, publicPackStatus, publicQuestions,
+  publicStatutes,
 } from "@/lib/publicData";
+import { packAudit } from "@/lib/batch42";
 import { uid, type Updater } from "./shared";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
 
@@ -52,6 +54,10 @@ export default function LawTab({
   const [packMessage, setPackMessage] = useState("");
   const pack = publicPackStatus(state);
   const packDist = publicPackDistribution();
+  const audit = useMemo(
+    () => packAudit(publicStatutes(), publicCards("2000-01-01"), publicQuestions(), publicEssays()),
+    [],
+  );
   const visibleStatutes = state.statutes.filter((st) => {
     const q = statuteFilter.trim();
     return !q || st.lawName.includes(q) || st.article.includes(q) || st.body.includes(q);
@@ -259,6 +265,17 @@ export default function LawTab({
           </button>
         </div>
         {packMessage && <div className="banner" role="status">{packMessage}</div>}
+        <details>
+          <summary>팩 분포 점검 (얇은 단원·정답 위치)</summary>
+          <p className="muted">
+            연습 문제 정답 위치 1~5번: {audit.answerIndexCounts.join("·")}개
+            (보기 순서 섞기가 켜져 있으면 세션마다 섞입니다). 중복 {audit.duplicates}건 ·
+            출처·근거 누락 {audit.missingBasis}건. 연습 문제가 1개뿐인 단원{" "}
+            {audit.thinUnits.length}곳: {audit.thinUnits.slice(0, 8).join(", ")}
+            {audit.thinUnits.length > 8 ? " 등" : ""}. 다음 자료 수집은 이 단원부터
+            메우는 것이 좋습니다.
+          </p>
+        </details>
         <details>
           <summary>출처 보기</summary>
           <ul>

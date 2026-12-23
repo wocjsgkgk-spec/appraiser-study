@@ -13,22 +13,22 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("배치 38 데이터 감사: 과목 분포가 균형 쪽으로 이동했다", () => {
   const dist = publicPackDistribution();
-  assert.equal(publicStatutes().length, 163);
-  assert.equal(publicCards(TODAY).length, 104);
-  assert.equal(publicQuestions().length, 94);
-  assert.equal(publicEssays().length, 18);
+  assert.equal(publicStatutes().length, 173);
+  assert.equal(publicCards(TODAY).length, 119);
+  assert.equal(publicQuestions().length, 108);
+  assert.equal(publicEssays().length, 21);
   // 카드: 시험 제도 44장 외 과목별 10장씩
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 12, kind);
+    assert.equal(dist.cardsByKind[kind], 15, kind);
   }
   // 연습 문제: 관계법규 26개, 나머지 4과목 각 15개
-  assert.equal(dist.questionsBySubject["감정평가관계법규"], 26);
+  assert.equal(dist.questionsBySubject["감정평가관계법규"], 28);
   for (const subject of ["민법", "경제학원론", "부동산학원론", "회계학"]) {
-    assert.equal(dist.questionsBySubject[subject], 17, subject);
+    assert.equal(dist.questionsBySubject[subject], 20, subject);
   }
   // 논술: 과목별 5개 균형
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 6, subject);
+    assert.equal(dist.essaysBySubject[subject], 7, subject);
   }
 });
 

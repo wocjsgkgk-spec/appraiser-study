@@ -17,7 +17,7 @@ test("공개 자료 팩: 조문 원문·출처·확인일 기록, 요약본 없�
   assert.ok(statutes.length >= 12);
   for (const s of statutes) {
     assert.equal(s.needsCheck, false, s.article);
-    assert.ok(["2026-12-21", PUBLIC_DATA_CHECKED_AT].includes(s.checkedAt), s.article);
+    assert.ok(["2026-12-21", PUBLIC_DATA_CHECKED_AT, "2026-12-23"].includes(s.checkedAt), s.article);
     assert.match(s.sourceUrl, /^https:\/\//);
     assert.ok(!s.body.includes("[요약"), s.article);
     assert.ok(s.body.length > 20, s.article); // 배치 33: 민법 제3조처럼 짧은 원문도 있어 30→20
@@ -37,7 +37,7 @@ test("공개 자료 팩: 조문 원문·출처·확인일 기록, 요약본 없�
 test("공개 자료 팩: 카드·연습 문제·논술은 출처 표시와 정답 범위 검증", () => {
   const cards = publicCards(TODAY);
   assert.ok(cards.length >= 10);
-  assert.ok(cards.every((c) => c.back.includes("2026-12-21") || c.back.includes(PUBLIC_DATA_CHECKED_AT)));
+  assert.ok(cards.every((c) => c.back.includes("2026-12-21") || c.back.includes(PUBLIC_DATA_CHECKED_AT) || c.back.includes("2026-12-23")));
   assert.ok(cards.some((c) => c.back.includes("TOEIC 700")));
   const questions = publicQuestions();
   assert.ok(questions.length >= 4);
