@@ -10,7 +10,8 @@ import {
 } from "@/lib/cloze";
 import type { AppState, Statute } from "@/lib/types";
 import {
-  PUBLIC_DATA_CHECKED_AT, PUBLIC_SOURCES, mergePublicPack, publicPackStatus,
+  PUBLIC_DATA_CHECKED_AT, PUBLIC_SOURCES, mergePublicPack, publicPackDistribution,
+  publicPackStatus,
 } from "@/lib/publicData";
 import { uid, type Updater } from "./shared";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
@@ -50,6 +51,7 @@ export default function LawTab({
   const [statuteFilter, setStatuteFilter] = useState("");
   const [packMessage, setPackMessage] = useState("");
   const pack = publicPackStatus(state);
+  const packDist = publicPackDistribution();
   const visibleStatutes = state.statutes.filter((st) => {
     const q = statuteFilter.trim();
     return !q || st.lawName.includes(q) || st.article.includes(q) || st.body.includes(q);
@@ -243,6 +245,13 @@ export default function LawTab({
           조문 {pack.statutes}/{pack.statutesTotal}개 · 카드 {pack.cards}/{pack.cardsTotal}장 ·
           연습 문제 {pack.questions}/{pack.questionsTotal}개 · 논술 연습 {pack.essays}/{pack.essaysTotal}개
           {pack.complete ? " · 팩이 모두 들어 있습니다" : ""}
+        </p>
+        <p className="muted">
+          과목 분포 — 연습 문제 민법 {packDist.questionsBySubject["민법"]}·경제 {packDist.questionsBySubject["경제학원론"]}·
+          부동산 {packDist.questionsBySubject["부동산학원론"]}·관계법규 {packDist.questionsBySubject["감정평가관계법규"]}·
+          회계 {packDist.questionsBySubject["회계학"]}개, 논술 실무 {packDist.essaysBySubject["감정평가실무"]}·
+          이론 {packDist.essaysBySubject["감정평가이론"]}·보상법규 {packDist.essaysBySubject["감정평가 및 보상법규"]}개.
+          최신 팩 버튼 한 번이면 반영되고 중간 배치는 건너뛰어도 됩니다.
         </p>
         <div className="row">
           <button type="button" className="primary" onClick={applyPublicPack}>

@@ -29,7 +29,7 @@ test("공개 자료 팩: 조문 원문·출처·확인일 기록, 요약본 없�
   assert.match(byArticle.get("감정평가 및 감정평가사에 관한 법률 시행령 제10조(합격기준)").body, /최소합격인원/);
   assert.match(byArticle.get("감정평가 및 감정평가사에 관한 법률 시행령 제9조(시험과목 및 방법) 제4항").body, /5년이 되는 해의 1월 1일/);
   for (const src of PUBLIC_SOURCES) {
-    assert.ok(["2026-12-21", PUBLIC_DATA_CHECKED_AT].includes(src.checkedAt), src.title);
+    assert.ok(["2026-12-21", PUBLIC_DATA_CHECKED_AT, "2026-12-23"].includes(src.checkedAt), src.title);
     assert.match(src.url, /^https:\/\//);
   }
 });
