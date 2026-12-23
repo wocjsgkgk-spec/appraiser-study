@@ -6,7 +6,7 @@ import type { AppState } from "@/lib/types";
 const SIZE = 320;
 const CENTER = SIZE / 2;
 const RADIUS = 104;
-const LABEL_RADIUS = 132;
+const LABEL_RADIUS = 118;
 
 /** 약점 레이더: 1차 정답률·2차 득점률을 SVG 레이더와 막대로 함께 보여준다(배치 22). */
 export default function WeaknessRadar({ state }: { state: AppState }) {
@@ -61,7 +61,7 @@ export default function WeaknessRadar({ state }: { state: AppState }) {
               textAnchor={p.x < CENTER - 12 ? "end" : p.x > CENTER + 12 ? "start" : "middle"}
               dominantBaseline="middle"
             >
-              {radar.axes[i].label.replace("감정평가", "")}
+              {radar.axes[i].label.replace("감정평가 및 ", "").replace("감정평가", "")}
             </text>
           ))}
         </svg>

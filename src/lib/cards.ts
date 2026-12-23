@@ -78,7 +78,36 @@ export function reviewCard(card: Card, rating: CardRating, today: string): Card 
 }
 
 export function dueCards(cards: Card[], today: string): Card[] {
-  return cards
+  const due = cards
     .filter((c) => c.dueDate <= today)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  // 같은 기한 안에서는 종류별로 번갈아 배치한다(배치 36).
+  // 공개 팩처럼 한 종류가 몰려 있으면 경제·부동산·회계 카드가
+  // 수십 장 뒤로 밀려 과목 균형이 깨진다. 기한이 이른 카드는 여전히 먼저다.
+  const out: Card[] = [];
+  let i = 0;
+  while (i < due.length) {
+    let j = i;
+    while (j < due.length && due[j].dueDate === due[i].dueDate) j += 1;
+    const group = due.slice(i, j);
+    const byKind = new Map<string, Card[]>();
+    for (const card of group) {
+      const list = byKind.get(card.kind) ?? [];
+      list.push(card);
+      byKind.set(card.kind, list);
+    }
+    const queues = [...byKind.values()];
+    let remaining = group.length;
+    while (remaining > 0) {
+      for (const queue of queues) {
+        const next = queue.shift();
+        if (next) {
+          out.push(next);
+          remaining -= 1;
+        }
+      }
+    }
+    i = j;
+  }
+  return out;
 }

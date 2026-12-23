@@ -269,10 +269,12 @@ export default function EssayTab({
   return (
     <section className="tab-section">
       <h2>2차 논술</h2>
-      <EssayMock state={state} update={update} />
-      <div className="row">
+      {/* 기본 흐름은 자필 답안 업로드다. 모의고사는 아래로 내리고
+          문항 선택부터 바로 보이게 한다(배치 36). */}
+      <div className="row essay-picker">
         <select
-          style={{ maxWidth: 420 }}
+          aria-label="논술 문항 선택"
+          style={{ maxWidth: 560 }}
           value={essay?.id ?? ""}
           onChange={(e) => switchEssay(e.target.value)}
         >
@@ -412,7 +414,8 @@ export default function EssayTab({
                 }}>모범답안 저장</button>
               </div>
             )}
-            <h3>채점기준표</h3>
+            <details>
+              <summary>채점기준표 보기 (법령 근거·AI 판단 구분, 총 {essay.rubric.reduce((sum, r) => sum + r.maxScore, 0)}점)</summary>
             <table>
               <thead>
                 <tr><th>항목</th><th>배점</th><th>축</th><th>키워드</th></tr>
@@ -428,6 +431,7 @@ export default function EssayTab({
                 ))}
               </tbody>
             </table>
+            </details>
           </div>
 
           <div className="card">
@@ -702,6 +706,7 @@ export default function EssayTab({
           })()}
         </>
       )}
+      <EssayMock state={state} update={update} />
     </section>
   );
 }

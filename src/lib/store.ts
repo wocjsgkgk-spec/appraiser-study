@@ -73,7 +73,7 @@ export function normalizeFileMeta(v: unknown): HandwrittenFileMeta | undefined {
   return {
     name: name.slice(0, 200),
     mimeType: str(v.mimeType).slice(0, 100),
-    sizeBytes: Math.max(0, Math.floor(num(v.sizeBytes))),
+    sizeBytes: Math.floor(clampNumber(v.sizeBytes, 0, 2_000_000_000, 0)),
     kind: v.kind === "image" ? "image" : "pdf",
     pageCount: pageCount > 0 ? Math.min(999, pageCount) : undefined,
     uploadedAt: str(v.uploadedAt),
@@ -113,7 +113,7 @@ function normalizeGrade(v: unknown): AppState["answers"][number]["grade"] {
       rubricId: str(i.rubricId).slice(0, 100), name: str(i.name).slice(0, 100),
       axis: i.axis === "law" ? ("law" as const) : ("ai" as const),
       score: Math.max(0, Math.min(maxScore, num(i.score))), maxScore,
-      reason: str(i.reason),
+      reason: str(i.reason).slice(0, 2000),
       legalBasis: typeof i.legalBasis === "string" ? i.legalBasis.slice(0, 500) : undefined,
       missingKeywords: Array.isArray(i.missingKeywords) ? i.missingKeywords.filter((k): k is string => typeof k === "string").slice(0, 50).map((k) => k.slice(0, 100)) : [],
       needsCheck: i.needsCheck === true ? true : undefined,
@@ -124,7 +124,7 @@ function normalizeGrade(v: unknown): AppState["answers"][number]["grade"] {
   });
   if (items.length === 0) return undefined;
   const annotations = Array.isArray(v.annotations)
-    ? v.annotations.filter(isRecord).map((a) => ({
+    ? v.annotations.filter(isRecord).slice(0, 200).map((a) => ({
         paragraphIndex: Math.max(-1, Math.min(999, Math.floor(num(a.paragraphIndex, -1)))),
         kind: MEMO_KINDS.includes(a.kind as AnnotationKind) ? (a.kind as AnnotationKind) : ("structure" as const),
         axis: a.axis === "law" ? ("law" as const) : ("ai" as const),
@@ -143,7 +143,7 @@ function normalizeGrade(v: unknown): AppState["answers"][number]["grade"] {
     // 최종 총점은 finalGradeTotal이 조정 점수를 반영해 따로 계산한다.
     total: Math.round(items.reduce((s, i) => s + i.score, 0) * 10) / 10,
     maxTotal,
-    items, annotations, summary: str(v.summary), provider: str(v.provider, "rule-based"),
+    items, annotations, summary: str(v.summary).slice(0, 5000), provider: str(v.provider, "rule-based").slice(0, 50),
     referenceOnly: v.referenceOnly !== false, gradedAt: str(v.gradedAt),
   };
 }
@@ -320,7 +320,7 @@ export function parseImportedState(json: string): AppState {
       // 답을 고르지 않은(-1) 기록이 정답으로 집계되지 않게 한다(배치 30).
       correct: a.correct === true && Math.floor(num(a.selected, -1)) >= 0, at: str(a.at),
       confidence: (["sure", "vague", "guess"].includes(String(a.confidence)) ? a.confidence : undefined) as AppState["attempts"][number]["confidence"],
-      seconds: typeof a.seconds === "number" && Number.isFinite(a.seconds) ? Math.max(0, Math.floor(a.seconds)) : undefined,
+      seconds: typeof a.seconds === "number" && Number.isFinite(a.seconds) ? Math.floor(clampNumber(a.seconds, 0, 86400, 0)) : undefined,
     }))).filter((a) => a.questionId && (isValidDateKey(a.at) || !Number.isNaN(Date.parse(a.at)))),
     wrongNotes: (() => {
       const byQuestion = new Map<string, AppState["wrongNotes"][number]>();
@@ -328,11 +328,11 @@ export function parseImportedState(json: string): AppState {
         if (typeof n.questionId !== "string" || !n.questionId) continue;
         const note = {
           questionId: n.questionId.slice(0, 100),
-          wrongCount: Math.max(0, Math.floor(num(n.wrongCount))),
+          wrongCount: Math.floor(clampNumber(n.wrongCount, 0, 100000, 0)),
           lastWrongAt: str(n.lastWrongAt), graduated: n.graduated === true,
           reason: WRONG_REASONS.includes(n.reason as WrongReason) ? (n.reason as WrongReason) : undefined,
           uncertain: n.uncertain === true,
-          correctStreak: Math.max(0, Math.floor(num(n.correctStreak))),
+          correctStreak: Math.floor(clampNumber(n.correctStreak, 0, 100000, 0)),
         };
         const prev = byQuestion.get(note.questionId);
         // 중복 오답 기록은 틀린 횟수가 많은 쪽을 남긴다.
@@ -359,17 +359,17 @@ export function parseImportedState(json: string): AppState {
     mockExams: Array.isArray(raw.mockExams)
       ? dedupeById(raw.mockExams.filter(isRecord).map((m) => ({
           id: str(m.id), at: str(m.at),
-          total: Math.max(0, Math.floor(num(m.total))),
-          correct: Math.min(Math.max(0, Math.floor(num(m.total))), Math.max(0, Math.floor(num(m.correct)))),
-          seconds: Math.max(0, Math.floor(num(m.seconds))),
+          total: Math.floor(clampNumber(m.total, 0, 10000, 0)),
+          correct: Math.min(Math.floor(clampNumber(m.total, 0, 10000, 0)), Math.floor(clampNumber(m.correct, 0, 10000, 0))),
+          seconds: Math.floor(clampNumber(m.seconds, 0, 86400, 0)),
           bySubject: Array.isArray(m.bySubject)
             ? (() => {
                 // 과목 중복은 합치고 정답 수는 문항 수를 넘지 않게 자른다(배치 30).
                 const by = new Map<string, { subject: Subject1; total: number; correct: number }>();
                 for (const b of m.bySubject.filter(isRecord)) {
                   const subject = subject1(b.subject);
-                  const total = Math.max(0, Math.floor(num(b.total)));
-                  const correct = Math.min(total, Math.max(0, Math.floor(num(b.correct))));
+                  const total = Math.floor(clampNumber(b.total, 0, 10000, 0));
+                  const correct = Math.min(total, Math.floor(clampNumber(b.correct, 0, 10000, 0)));
                   const prev = by.get(subject);
                   if (prev) { prev.total += total; prev.correct += correct; }
                   else by.set(subject, { subject, total, correct });
@@ -383,25 +383,25 @@ export function parseImportedState(json: string): AppState {
       ? dedupeById(raw.essayMocks.filter(isRecord).map((m) => ({
           id: str(m.id), at: str(m.at),
           essayIds: Array.isArray(m.essayIds) ? m.essayIds.filter((v): v is string => typeof v === "string") : [],
-          seconds: Math.max(0, Math.floor(num(m.seconds))),
-          limitSeconds: Math.max(0, Math.floor(num(m.limitSeconds))),
-          maxScore: Math.max(0, num(m.maxScore)),
-          totalScore: Math.min(Math.max(0, num(m.maxScore)), Math.max(0, num(m.totalScore))),
+          seconds: Math.floor(clampNumber(m.seconds, 0, 86400, 0)),
+          limitSeconds: Math.floor(clampNumber(m.limitSeconds, 0, 86400, 0)),
+          maxScore: clampNumber(m.maxScore, 0, 10000, 0),
+          totalScore: Math.min(clampNumber(m.maxScore, 0, 10000, 0), clampNumber(m.totalScore, 0, 10000, 0)),
         })))
       : [],
     calcAttempts: Array.isArray(raw.calcAttempts)
       ? dedupeById(raw.calcAttempts.filter(isRecord).map((c) => ({
           id: str(c.id), at: str(c.at), kind: str(c.kind),
-          totalSteps: Math.max(0, Math.floor(num(c.totalSteps))),
-          correctSteps: Math.min(Math.max(0, Math.floor(num(c.totalSteps))), Math.max(0, Math.floor(num(c.correctSteps)))),
-          firstWrongStep: Math.floor(num(c.firstWrongStep, -1)),
+          totalSteps: Math.floor(clampNumber(c.totalSteps, 0, 1000, 0)),
+          correctSteps: Math.min(Math.floor(clampNumber(c.totalSteps, 0, 1000, 0)), Math.floor(clampNumber(c.correctSteps, 0, 1000, 0))),
+          firstWrongStep: Math.floor(clampNumber(c.firstWrongStep, -1, 1000, -1)),
         })))
       : [],
     clozeAttempts: Array.isArray(raw.clozeAttempts)
       ? dedupeById(raw.clozeAttempts.filter(isRecord).map((c) => ({
           id: str(c.id), at: str(c.at), statuteId: str(c.statuteId),
-          total: Math.max(0, Math.floor(num(c.total))),
-          correct: Math.min(Math.max(0, Math.floor(num(c.total))), Math.max(0, Math.floor(num(c.correct)))),
+          total: Math.floor(clampNumber(c.total, 0, 10000, 0)),
+          correct: Math.min(Math.floor(clampNumber(c.total, 0, 10000, 0)), Math.floor(clampNumber(c.correct, 0, 10000, 0))),
         })))
       : [],
     examDates,

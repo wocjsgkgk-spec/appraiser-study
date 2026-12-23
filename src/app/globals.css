@@ -1914,3 +1914,9 @@ img,svg,canvas,video{max-width:100%}
   .header-actions .palette-trigger{font-size:0}
   .header-actions .palette-trigger::before{font-size:19px}
 }
+
+/* 배치 36: 작은 터치 대상 보완(출처 링크·바로 가기) */
+details li > a{display:inline-block;padding:6px 2px;line-height:1.5}
+.focus-list .ghost,.card li>button.ghost{min-height:38px;padding:6px 12px}
+@media (max-width:720px){.essay-picker>select{flex:1 1 100%}}
+.essay-picker>select{flex:1 1 240px;min-width:0}

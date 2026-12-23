@@ -9,25 +9,25 @@ import {
 
 const TODAY = "2026-12-22";
 
-test("배치 34 균형: 조문 163·카드 62·연습 50·논술 11, 과목별 분포", () => {
+test("배치 34 균형: 조문 163·카드 70·연습 58·논술 12, 과목별 분포(배치 36 확장 반영)", () => {
   assert.equal(publicStatutes().length, 163);
   const cards = publicCards(TODAY);
-  assert.equal(cards.length, 62);
-  assert.equal(new Set(cards.map((c) => c.front)).size, 62);
+  assert.equal(cards.length, 70);
+  assert.equal(new Set(cards.map((c) => c.front)).size, 70);
   // 기존 44장 순서(id) 유지, 신규 18장은 과목 종류로 구분
   assert.match(cards[43].front, /점유취득시효/);
   for (const kind of ["경제학원론", "부동산학원론", "회계학"]) {
     assert.equal(cards.filter((c) => c.kind === kind).length, 6, kind);
   }
   const questions = publicQuestions();
-  assert.equal(questions.length, 50);
+  assert.equal(questions.length, 58);
   for (const subject of ["민법", "경제학원론", "부동산학원론", "회계학"]) {
-    assert.equal(questions.filter((q) => q.subject === subject).length, 6, subject);
+    assert.equal(questions.filter((q) => q.subject === subject).length, 8, subject);
   }
   assert.equal(questions.filter((q) => q.subject === "감정평가관계법규").length, 26);
   const essays = publicEssays();
-  assert.equal(essays.length, 11);
-  assert.equal(essays.filter((e) => e.subject === "감정평가실무").length, 3);
+  assert.equal(essays.length, 12);
+  assert.equal(essays.filter((e) => e.subject === "감정평가실무").length, 4);
   assert.equal(essays.filter((e) => e.subject === "감정평가이론").length, 4);
   assert.equal(essays.filter((e) => e.subject === "감정평가 및 보상법규").length, 4);
 });
@@ -35,7 +35,7 @@ test("배치 34 균형: 조문 163·카드 62·연습 50·논술 11, 과목별 �
 test("배치 34 신규 자료: 연습 표시·정답 검산·출처", () => {
   const fresh = publicQuestions().filter((q) =>
     ["경제학원론", "부동산학원론", "회계학"].includes(q.subject));
-  assert.equal(fresh.length, 18);
+  assert.equal(fresh.length, 24);
   for (const q of fresh) {
     assert.ok(q.stem.includes("[연습용]"), q.id);
     assert.ok(q.explanation.includes("직접 작성한 연습 문제"), q.id);
@@ -53,7 +53,7 @@ test("배치 34 신규 자료: 연습 표시·정답 검산·출처", () => {
   for (const src of PUBLIC_SOURCES) assert.ok(src.url.startsWith("https://"), src.title);
   assert.ok(PUBLIC_SOURCES.some((s) => s.url.includes("eiec.kdi.re.kr")));
   assert.ok(PUBLIC_SOURCES.some((s) => s.url.includes("kasb.or.kr")));
-  const cards = publicCards(TODAY).slice(44);
+  const cards = publicCards(TODAY).slice(44, 62);
   for (const c of cards) assert.ok(c.back.includes("직접 작성한 개념 카드"), c.front);
 });
 
@@ -72,9 +72,9 @@ test("배치 34 병합: 배치 33 상태에서 확장분만 추가·기록 보�
   };
   assert.equal(publicPackStatus(legacy).complete, false);
   const once = mergePublicPack(legacy, TODAY);
-  assert.equal(once.addedCards, 18);
-  assert.equal(once.addedQuestions, 18);
-  assert.equal(once.addedEssays, 3);
+  assert.equal(once.addedCards, 26);
+  assert.equal(once.addedQuestions, 24);
+  assert.equal(once.addedEssays, 4);
   const card = once.state.cards.find((c) => c.id === "public-card-2");
   assert.equal(card.reviews, 5);
   assert.equal(card.dueDate, "2027-01-15");
