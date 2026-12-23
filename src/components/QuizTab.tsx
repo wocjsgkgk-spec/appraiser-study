@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   activeWrongQuestions,
   applyAttemptToWrongNotes,
+  choiceOrder,
   shuffled,
   subjectStats,
   uncertainQuestions,
@@ -46,6 +47,9 @@ export default function QuizTab({
   const [unitFilter, setUnitFilter] = useState("");
   const [yearFilter, setYearFilter] = useState("");
   const [shuffleSeed, setShuffleSeed] = useState(1);
+  // 보기 순서 섞기(배치 37): 세션마다 씨앗이 바뀌어 정답 위치를 외우지 못하게 한다.
+  const [shuffleChoices, setShuffleChoices] = useState(true);
+  const [choiceSeed] = useState(() => Date.now() % 1000003);
   const startedAtRef = useRef(0);
   const [message, setMessage] = useState("");
 
@@ -73,6 +77,12 @@ export default function QuizTab({
               ? shuffled(filtered, shuffleSeed)
               : filtered.filter((q) => q.subject === mode);
   const current = pool[Math.min(index, Math.max(0, pool.length - 1))];
+  // 표시 순서대로의 원래 보기 번호. 기록은 원래 번호로 남는다.
+  const order = current
+    ? shuffleChoices
+      ? choiceOrder(current.id, current.choices.length, choiceSeed)
+      : current.choices.map((_, i) => i)
+    : [];
   // 오답 졸업 등으로 현재 문제가 바뀌면 이전 선택 표시가 새 문제에 남지 않게 한다.
   const pickedForCurrent = picked !== null && pickedQuestionId === current?.id ? picked : null;
   const currentId = current?.id;
@@ -117,7 +127,8 @@ export default function QuizTab({
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (pickedForCurrent === null && ["1", "2", "3", "4", "5"].includes(e.key)) {
-        pick(Number(e.key) - 1);
+        const original = order[Number(e.key) - 1];
+        if (original !== undefined) pick(original);
       } else if (pickedForCurrent !== null && e.key === "Enter") {
         next();
       }
@@ -209,7 +220,12 @@ export default function QuizTab({
             {years.sort((a, b) => b - a).map((y) => <option key={y} value={y}>{y}년</option>)}
           </select>
         </label>
-        <span className="muted">등록 분포: {SUBJECTS_1.map((s) => `${s} ${state.questions.filter((q) => q.subject === s).length}`).join(" · ")}</span>
+        <label style={{ margin: 0, flex: "0 1 auto" }}>
+          <input type="checkbox" checked={shuffleChoices}
+            onChange={(e) => { setShuffleChoices(e.target.checked); setPicked(null); setPickedQuestionId(null); }} />{" "}
+          보기 순서 섞기
+        </label>
+        <span className="muted">등록 분포: {SUBJECTS_1.map((s) => `${s} ${state.questions.filter((q) => q.subject === s).length}`).join(" · ")}{shuffleChoices ? " · 보기 위치는 세션마다 섞입니다(위치 암기 방지)" : ""}</span>
       </div>
       {message && <div className="banner" role="status">{message}</div>}
 
@@ -317,23 +333,23 @@ export default function QuizTab({
               <span className="muted">애매·찍음으로 맞혀도 오답 노트에 모입니다.</span>
             </div>
           )}
-          {current.choices.map((c, i) => (
+          {order.map((original, display) => (
             <button
-              key={i}
+              key={original}
               type="button"
               disabled={pickedForCurrent !== null}
-              aria-label={`${i + 1}번 보기${pickedForCurrent !== null && i === current.answerIndex ? " (정답)" : pickedForCurrent === i ? " (내 선택, 오답)" : ""}`}
+              aria-label={`${display + 1}번 보기${pickedForCurrent !== null && original === current.answerIndex ? " (정답)" : pickedForCurrent === original ? " (내 선택, 오답)" : ""}`}
               className={
                 "choice" +
-                (pickedForCurrent !== null && i === current.answerIndex
+                (pickedForCurrent !== null && original === current.answerIndex
                   ? " correct"
-                  : pickedForCurrent === i
+                  : pickedForCurrent === original
                     ? " wrong"
                     : "")
               }
-              onClick={() => pick(i)}
+              onClick={() => pick(original)}
             >
-              {i + 1}. {c}
+              {display + 1}. {current.choices[original]}
             </button>
           ))}
           {pickedForCurrent !== null && (

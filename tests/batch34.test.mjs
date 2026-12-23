@@ -9,20 +9,20 @@ import {
 
 const TODAY = "2026-12-22";
 
-test("배치 34 균형: 조문 163·카드 70·연습 58·논술 12, 과목별 분포(배치 36 확장 반영)", () => {
+test("배치 34 균형: 조문 163·카드 74·연습 66·논술 12, 과목별 분포(배치 37 확장 반영)", () => {
   assert.equal(publicStatutes().length, 163);
   const cards = publicCards(TODAY);
-  assert.equal(cards.length, 70);
-  assert.equal(new Set(cards.map((c) => c.front)).size, 70);
+  assert.equal(cards.length, 74);
+  assert.equal(new Set(cards.map((c) => c.front)).size, 74);
   // 기존 44장 순서(id) 유지, 신규 18장은 과목 종류로 구분
   assert.match(cards[43].front, /점유취득시효/);
   for (const kind of ["경제학원론", "부동산학원론", "회계학"]) {
     assert.equal(cards.filter((c) => c.kind === kind).length, 6, kind);
   }
   const questions = publicQuestions();
-  assert.equal(questions.length, 58);
+  assert.equal(questions.length, 66);
   for (const subject of ["민법", "경제학원론", "부동산학원론", "회계학"]) {
-    assert.equal(questions.filter((q) => q.subject === subject).length, 8, subject);
+    assert.equal(questions.filter((q) => q.subject === subject).length, 10, subject);
   }
   assert.equal(questions.filter((q) => q.subject === "감정평가관계법규").length, 26);
   const essays = publicEssays();
@@ -35,7 +35,7 @@ test("배치 34 균형: 조문 163·카드 70·연습 58·논술 12, 과목별 �
 test("배치 34 신규 자료: 연습 표시·정답 검산·출처", () => {
   const fresh = publicQuestions().filter((q) =>
     ["경제학원론", "부동산학원론", "회계학"].includes(q.subject));
-  assert.equal(fresh.length, 24);
+  assert.equal(fresh.length, 30);
   for (const q of fresh) {
     assert.ok(q.stem.includes("[연습용]"), q.id);
     assert.ok(q.explanation.includes("직접 작성한 연습 문제"), q.id);
@@ -72,8 +72,8 @@ test("배치 34 병합: 배치 33 상태에서 확장분만 추가·기록 보�
   };
   assert.equal(publicPackStatus(legacy).complete, false);
   const once = mergePublicPack(legacy, TODAY);
-  assert.equal(once.addedCards, 26);
-  assert.equal(once.addedQuestions, 24);
+  assert.equal(once.addedCards, 30);
+  assert.equal(once.addedQuestions, 30);
   assert.equal(once.addedEssays, 4);
   const card = once.state.cards.find((c) => c.id === "public-card-2");
   assert.equal(card.reviews, 5);

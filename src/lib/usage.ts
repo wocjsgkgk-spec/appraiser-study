@@ -1,4 +1,5 @@
 import type { UsageRecord } from "./types.ts";
+import { localDateKey } from "./exam.ts";
 
 export interface UsageSummary {
   todayCalls: number;
@@ -19,12 +20,8 @@ export function summarizeUsage(
   const pad = (n: number) => String(n).padStart(2, "0");
   const todayPrefix = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const monthPrefix = todayPrefix.slice(0, 7);
-  const localKey = (at: string) => {
-    const d = new Date(at);
-    return Number.isNaN(d.getTime())
-      ? at.slice(0, 10)
-      : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  };
+  // 깨진 날짜는 ""로 빠져 오늘·이번 달 집계에 섞이지 않는다(배치 37).
+  const localKey = (at: string) => localDateKey(at);
   const today = usage.filter((u) => localKey(u.at) === todayPrefix);
   const month = usage.filter((u) => localKey(u.at).slice(0, 7) === monthPrefix);
   const monthTokens = month.reduce((s, u) => s + u.tokensIn + u.tokensOut, 0);

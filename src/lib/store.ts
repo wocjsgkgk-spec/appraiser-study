@@ -30,6 +30,16 @@ function subject2(v: unknown): Subject2 {
   return SUBJECTS_2.includes(v as Subject2) ? (v as Subject2) : SUBJECTS_2[0];
 }
 
+/**
+ * 시각 문자열이 실제 날짜인지 본다. "2026-02-30"처럼 날짜 모양이지만
+ * 없는 날짜는 Date.parse가 다음 달로 넘기므로 따로 차단한다(배치 37).
+ */
+function isValidTimestamp(v: string): boolean {
+  if (isValidDateKey(v)) return true;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  return !Number.isNaN(Date.parse(v));
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -97,7 +107,8 @@ export function normalizePageMemos(v: unknown): PageMemo[] | undefined {
       createdAt: str(m.createdAt),
     })),
   ).filter((m) => m.text.trim());
-  return memos.length > 0 ? memos : undefined;
+  const capped = memos.slice(0, 500);
+  return capped.length > 0 ? capped : undefined;
 }
 
 /**
@@ -107,7 +118,7 @@ export function normalizePageMemos(v: unknown): PageMemo[] | undefined {
 /** 채점 결과를 방어적으로 정규화한다. 깨진 항목은 버리고 숫자는 범위로 자른다. */
 function normalizeGrade(v: unknown): AppState["answers"][number]["grade"] {
   if (!isRecord(v) || !Array.isArray(v.items)) return undefined;
-  const items = v.items.filter(isRecord).map((i) => {
+  const items = v.items.filter(isRecord).slice(0, 100).map((i) => {
     const maxScore = clampNumber(i.maxScore, 0, 1000, 0);
     return {
       rubricId: str(i.rubricId).slice(0, 100), name: str(i.name).slice(0, 100),
@@ -252,7 +263,7 @@ export function parseImportedState(json: string): AppState {
       prompt: str(e.prompt).slice(0, 20000),
       modelAnswer: typeof e.modelAnswer === "string" ? e.modelAnswer.slice(0, 50000) : undefined,
       rubric: Array.isArray(e.rubric)
-        ? e.rubric.filter(isRecord).map((r) => ({
+        ? e.rubric.filter(isRecord).slice(0, 100).map((r) => ({
             id: str(r.id).slice(0, 100),
             name: str(r.name).slice(0, 100),
             maxScore: clampNumber(r.maxScore, 0, 1000, 0),
@@ -314,14 +325,14 @@ export function parseImportedState(json: string): AppState {
     version: 1,
     questions,
     attempts: dedupeById((raw.attempts ?? []).filter(isRecord).map((a) => ({
-      id: str(a.id), questionId: str(a.questionId),
+      id: str(a.id).slice(0, 100), questionId: str(a.questionId).slice(0, 100),
       subject: subject1(a.subject),
       selected: Math.min(4, Math.max(-1, Math.floor(num(a.selected, -1)))),
       // 답을 고르지 않은(-1) 기록이 정답으로 집계되지 않게 한다(배치 30).
       correct: a.correct === true && Math.floor(num(a.selected, -1)) >= 0, at: str(a.at),
       confidence: (["sure", "vague", "guess"].includes(String(a.confidence)) ? a.confidence : undefined) as AppState["attempts"][number]["confidence"],
       seconds: typeof a.seconds === "number" && Number.isFinite(a.seconds) ? Math.floor(clampNumber(a.seconds, 0, 86400, 0)) : undefined,
-    }))).filter((a) => a.questionId && (isValidDateKey(a.at) || !Number.isNaN(Date.parse(a.at)))),
+    }))).filter((a) => a.questionId && (isValidTimestamp(a.at))),
     wrongNotes: (() => {
       const byQuestion = new Map<string, AppState["wrongNotes"][number]>();
       for (const n of (raw.wrongNotes ?? []).filter(isRecord)) {
@@ -352,13 +363,13 @@ export function parseImportedState(json: string): AppState {
     usage: dedupeById((raw.usage ?? []).filter(isRecord).map((u) => ({
       id: str(u.id).slice(0, 100), at: str(u.at), provider: str(u.provider).slice(0, 50),
       tokensIn: Math.floor(clampNumber(u.tokensIn, 0, 10000000, 0)), tokensOut: Math.floor(clampNumber(u.tokensOut, 0, 10000000, 0)),
-    }))).filter((u) => isValidDateKey(u.at) || !Number.isNaN(Date.parse(u.at))),
+    }))).filter((u) => isValidTimestamp(u.at)),
     completions,
     missionCompletions,
     // 구버전 백업 호환: 나중에 추가된 목록은 없으면 빈 배열로 채운다.
     mockExams: Array.isArray(raw.mockExams)
       ? dedupeById(raw.mockExams.filter(isRecord).map((m) => ({
-          id: str(m.id), at: str(m.at),
+          id: str(m.id).slice(0, 100), at: str(m.at),
           total: Math.floor(clampNumber(m.total, 0, 10000, 0)),
           correct: Math.min(Math.floor(clampNumber(m.total, 0, 10000, 0)), Math.floor(clampNumber(m.correct, 0, 10000, 0))),
           seconds: Math.floor(clampNumber(m.seconds, 0, 86400, 0)),
@@ -377,32 +388,34 @@ export function parseImportedState(json: string): AppState {
                 return [...by.values()];
               })()
             : [],
-        })))
+        }))).filter((m) => isValidTimestamp(m.at))
       : [],
     essayMocks: Array.isArray(raw.essayMocks)
       ? dedupeById(raw.essayMocks.filter(isRecord).map((m) => ({
-          id: str(m.id), at: str(m.at),
-          essayIds: Array.isArray(m.essayIds) ? m.essayIds.filter((v): v is string => typeof v === "string") : [],
+          id: str(m.id).slice(0, 100), at: str(m.at),
+          essayIds: Array.isArray(m.essayIds)
+            ? [...new Set(m.essayIds.filter((v): v is string => typeof v === "string").map((v) => v.slice(0, 100)))].slice(0, 20)
+            : [],
           seconds: Math.floor(clampNumber(m.seconds, 0, 86400, 0)),
           limitSeconds: Math.floor(clampNumber(m.limitSeconds, 0, 86400, 0)),
           maxScore: clampNumber(m.maxScore, 0, 10000, 0),
           totalScore: Math.min(clampNumber(m.maxScore, 0, 10000, 0), clampNumber(m.totalScore, 0, 10000, 0)),
-        })))
+        }))).filter((m) => isValidTimestamp(m.at))
       : [],
     calcAttempts: Array.isArray(raw.calcAttempts)
       ? dedupeById(raw.calcAttempts.filter(isRecord).map((c) => ({
-          id: str(c.id), at: str(c.at), kind: str(c.kind),
+          id: str(c.id).slice(0, 100), at: str(c.at), kind: str(c.kind).slice(0, 50),
           totalSteps: Math.floor(clampNumber(c.totalSteps, 0, 1000, 0)),
           correctSteps: Math.min(Math.floor(clampNumber(c.totalSteps, 0, 1000, 0)), Math.floor(clampNumber(c.correctSteps, 0, 1000, 0))),
           firstWrongStep: Math.floor(clampNumber(c.firstWrongStep, -1, 1000, -1)),
-        })))
+        }))).filter((c) => isValidTimestamp(c.at))
       : [],
     clozeAttempts: Array.isArray(raw.clozeAttempts)
       ? dedupeById(raw.clozeAttempts.filter(isRecord).map((c) => ({
-          id: str(c.id), at: str(c.at), statuteId: str(c.statuteId),
+          id: str(c.id).slice(0, 100), at: str(c.at), statuteId: str(c.statuteId).slice(0, 100),
           total: Math.floor(clampNumber(c.total, 0, 10000, 0)),
           correct: Math.min(Math.floor(clampNumber(c.total, 0, 10000, 0)), Math.floor(clampNumber(c.correct, 0, 10000, 0))),
-        })))
+        }))).filter((c) => isValidTimestamp(c.at))
       : [],
     examDates,
     studyGoals: isRecord(data.studyGoals)
@@ -421,8 +434,8 @@ export function parseImportedState(json: string): AppState {
           memo: typeof l.memo === "string" ? l.memo.slice(0, 200) : undefined,
         }))).filter((l) => l.date && l.minutes > 0)
       : [],
-    lastBackupAt: typeof data.lastBackupAt === "string" && !Number.isNaN(Date.parse(data.lastBackupAt)) ? data.lastBackupAt : undefined,
-    lastSyncAt: typeof data.lastSyncAt === "string" && !Number.isNaN(Date.parse(data.lastSyncAt)) ? data.lastSyncAt : undefined,
+    lastBackupAt: typeof data.lastBackupAt === "string" && isValidTimestamp(data.lastBackupAt) ? data.lastBackupAt : undefined,
+    lastSyncAt: typeof data.lastSyncAt === "string" && isValidTimestamp(data.lastSyncAt) ? data.lastSyncAt : undefined,
     plan: isRecord(data.plan)
       ? { targetYear: num(data.plan.targetYear) >= 2026 && num(data.plan.targetYear) <= 2100 ? Math.floor(num(data.plan.targetYear)) : undefined,
           restDays: typeof data.plan.restDays === "string" ? data.plan.restDays.slice(0, 100) : undefined }

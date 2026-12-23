@@ -1,5 +1,6 @@
 // 배치 26: 학습 배지, 주간 리포트, 화면 밀도, 토스트 문구
 import type { AppState } from "./types";
+import { localDateKey } from "./exam.ts";
 
 export type Density = "comfortable" | "compact";
 export function normalizeDensity(v: string | null | undefined): Density {
@@ -16,7 +17,10 @@ export interface Badge { id: string; label: string; detail: string; earned: bool
 
 function inLastDays(dateStr: string, today: string, days: number): boolean {
   const t = Date.parse(`${today}T00:00:00Z`);
-  const d = Date.parse(`${dateStr.slice(0, 10)}T00:00:00Z`);
+  // ISO 시각 앞 10자는 UTC 날짜라 한국시간 새벽 활동이 전날로 밀린다(배치 37).
+  // 현지 날짜로 바꿔 비교한다. 깨진 날짜는 localDateKey가 ""를 돌려 제외된다.
+  const key = localDateKey(dateStr);
+  const d = key ? Date.parse(`${key}T00:00:00Z`) : Number.NaN;
   if (Number.isNaN(t) || Number.isNaN(d)) return false;
   const diff = Math.round((t - d) / 86400000);
   return diff >= 0 && diff < days;

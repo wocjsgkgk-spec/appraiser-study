@@ -15,16 +15,16 @@ test("배치 33 공개 팩: 조문 163·카드 44·연습 32·논술 8, 중복 �
   assert.equal(new Set(statutes.map((s) => s.id)).size, 163);
   assert.equal(new Set(statutes.map((s) => `${s.lawName}|${s.article}`)).size, 163);
   const cards = publicCards(TODAY);
-  assert.equal(cards.length, 70);
-  assert.equal(new Set(cards.map((c) => c.id)).size, 70);
-  assert.equal(new Set(cards.map((c) => c.front)).size, 70);
+  assert.equal(cards.length, 74);
+  assert.equal(new Set(cards.map((c) => c.id)).size, 74);
+  assert.equal(new Set(cards.map((c) => c.front)).size, 74);
   // 카드 id는 순서 기반이라 기존 30장 앞면이 그대로여야 복습 기록이 어긋나지 않는다.
   assert.equal(cards[0].id, "public-card-1");
   assert.match(cards[29].front, /물권법정주의/);
   assert.match(cards[30].front, /관련부처/);
   const questions = publicQuestions();
-  assert.equal(questions.length, 58);
-  assert.equal(new Set(questions.map((q) => q.id)).size, 58);
+  assert.equal(questions.length, 66);
+  assert.equal(new Set(questions.map((q) => q.id)).size, 66);
   assert.ok(questions.filter((q) => q.subject === "민법").length >= 6);
   const essays = publicEssays();
   assert.equal(essays.length, 12);
@@ -96,11 +96,11 @@ test("배치 33 병합: 구버전(배치 32) 상태에서 확장분만 추가·�
   const before = publicPackStatus(legacy);
   assert.equal(before.complete, false);
   assert.equal(before.statutesTotal, 163);
-  assert.equal(before.cardsTotal, 70);
+  assert.equal(before.cardsTotal, 74);
 
   const once = mergePublicPack(legacy, TODAY);
   assert.equal(once.addedStatutes, 4);
-  assert.equal(once.addedCards, 40);
+  assert.equal(once.addedCards, 44);
   assert.equal(once.addedQuestions, 1);
   assert.equal(once.addedEssays, 1);
   const card = once.state.cards.find((c) => c.id === "public-card-1");

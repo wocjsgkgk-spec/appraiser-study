@@ -473,7 +473,6 @@ export default function EssayTab({
               <label style={{ margin: 0 }}>
                 <input
                   type="checkbox"
-                  style={{ width: "auto" }}
                   checked={autoSubmit}
                   onChange={(e) => setAutoSubmit(e.target.checked)}
                 />{" "}

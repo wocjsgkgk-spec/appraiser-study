@@ -106,6 +106,26 @@ export function shuffled<T>(items: T[], seed = 1): T[] {
   return items.map((item) => ({ item, r: rand() })).sort((a, b) => a.r - b.r).map((x) => x.item);
 }
 
+/**
+ * 보기 표시 순서(배치 37): 문제 id와 세션 씨앗으로 결정적으로 섞는다.
+ * 팩 연습 문제는 정답이 2번에 몰려(58개 중 35개) 위치만 외우면 맞히는
+ * 왜곡이 있어, 세션이 바뀔 때마다 보기 위치가 달라지게 한다.
+ * 반환값은 표시 순서대로의 원래 보기 번호다. 풀이 기록(selected)은
+ * 원래 번호로 저장해 기존 기록·모의 초안과 호환을 유지한다.
+ * 같은 순서가 나오면 한 칸 돌려 원래 순서와 같아지지 않게 한다.
+ */
+export function choiceOrder(questionId: string, count: number, seed: number): number[] {
+  const base = Array.from({ length: Math.max(0, count) }, (_, i) => i);
+  if (base.length < 2) return base;
+  let h = (seed >>> 0) || 1;
+  for (let i = 0; i < questionId.length; i++) {
+    h = ((h * 31) + questionId.charCodeAt(i)) >>> 0;
+  }
+  const order = shuffled(base, h || 1);
+  if (order.every((v, i) => v === i)) order.push(order.shift()!);
+  return order;
+}
+
 /** 오답 문제를 암기 카드 초안으로 (PRD 6.4 자동 생성) */
 export function wrongToCard(q: Question): { front: string; back: string; kind: string } {
   return {

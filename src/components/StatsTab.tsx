@@ -14,7 +14,7 @@ import { englishStatus, studySummary, weeklyBalance } from "@/lib/planner";
 import { ENGLISH_PRESETS, PUBLIC_DATA_CHECKED_AT } from "@/lib/publicData";
 import { readiness } from "@/lib/readiness";
 import { dataQuality, weeklyReview } from "@/lib/review";
-import { applyAttemptToWrongNotes, subjectStats } from "@/lib/quiz";
+import { applyAttemptToWrongNotes, choiceOrder, subjectStats } from "@/lib/quiz";
 import type { AppState, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 import {
@@ -40,6 +40,8 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     typeof window === "undefined" ? null : parseFirstMockDraft(localStorage.getItem(FIRST_MOCK_DRAFT_KEY)),
   );
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  // 모의 보기 순서 씨앗(배치 37): 시작 시각에서 만들어 이어풀기에서도 같은 순서다.
+  const [mockSeed, setMockSeed] = useState(1);
   const [seconds, setSeconds] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const startedAt = useRef(0);
@@ -95,6 +97,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     if (savedDraft) clearDraft();
     const picked = pickMockQuestions(state.questions, 20, Date.now() % 100000);
     if (picked.length === 0) return;
+    setMockSeed(Date.now() % 1000003);
     setExam(picked);
     setAnswers({});
     beginTimer(Date.now());
@@ -104,6 +107,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     if (!savedDraft) return;
     const picked = resumableMockQuestions(savedDraft, state.questions);
     if (picked.length === 0) { clearDraft(); return; }
+    setMockSeed(savedDraft.startedAt % 1000003);
     setExam(picked);
     setAnswers(savedDraft.answers);
     setMockLimit(savedDraft.limitMinutes);
@@ -464,15 +468,14 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
             {exam.map((q, i) => (
               <div key={q.id} style={{ marginBottom: 16 }}>
                 <p><span className="badge">{q.subject}</span> {i + 1}. {q.stem}</p>
-                {q.choices.map((c, ci) => (
-                  <label key={ci} style={{ display: "block" }}>
+                {choiceOrder(q.id, q.choices.length, mockSeed).map((original, display) => (
+                  <label key={original} style={{ display: "block" }}>
                     <input
                       type="radio"
-                      style={{ width: "auto" }}
                       name={q.id}
-                      checked={answers[q.id] === ci}
-                      onChange={() => setAnswers((a) => ({ ...a, [q.id]: ci }))}
-                    /> {ci + 1}. {c}
+                      checked={answers[q.id] === original}
+                      onChange={() => setAnswers((a) => ({ ...a, [q.id]: original }))}
+                    /> {display + 1}. {q.choices[original]}
                   </label>
                 ))}
               </div>

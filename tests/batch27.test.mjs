@@ -156,7 +156,7 @@ test("정규화: 답안 임의 필드 제거, 모의고사 정답 수 상한", (
   const s = mutatedState((raw) => {
     raw.answers[0].dataUrl = "data:image/png;base64,AAAA";
     raw.answers[0].secretNote = "x";
-    raw.mockExams = [{ id: "m1", at: "", total: 10, correct: 99, seconds: 0, bySubject: [{ subject: "없는과목", total: 5, correct: 3 }] }];
+    raw.mockExams = [{ id: "m1", at: "2026-12-21", total: 10, correct: 99, seconds: 0, bySubject: [{ subject: "없는과목", total: 5, correct: 3 }] }];
   });
   assert.equal("dataUrl" in s.answers[0], false);
   assert.equal("secretNote" in s.answers[0], false);
