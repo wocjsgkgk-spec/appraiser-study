@@ -19,6 +19,7 @@ import {
   type PomodoroState,
 } from "@/lib/cockpit";
 import { uid, type Updater } from "./shared";
+import { focusPillMode } from "@/lib/batch41";
 
 const STORAGE_KEY = "appraiser-pomodoro-v1";
 const SUBJECTS = [
@@ -92,7 +93,7 @@ export default function FocusTimer({ update }: { update: Updater }) {
   const started = timer.running || remaining < timer.durationMinutes * 60;
 
   return (
-    <div className={`focus-timer${open ? " open" : ""}`}>
+    <div className={`focus-timer${open ? " open" : ""} mode-${focusPillMode(started, open)}`}>
       <button
         type="button"
         className="focus-timer-pill"
@@ -100,7 +101,9 @@ export default function FocusTimer({ update }: { update: Updater }) {
         aria-label={timer.running ? `집중 타이머 실행 중, 남은 시간 ${formatPomodoroClock(remaining)}` : started ? `집중 타이머 일시정지, 남은 시간 ${formatPomodoroClock(remaining)}` : "집중 타이머 열기"}
         onClick={() => setOpen((v) => !v)}
       >
-        <span aria-hidden="true">◷</span>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2.5M9 2h6" />
+        </svg>
         {/* 유휴 상태에서는 작게 줄여 본문을 가리지 않는다(배치 30). */}
         {started && <strong>{formatPomodoroClock(remaining)}</strong>}
         <span className="focus-timer-pill-label">{timer.running ? "집중 중" : started ? "일시정지" : "집중 타이머"}</span>

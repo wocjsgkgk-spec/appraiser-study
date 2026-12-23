@@ -3,7 +3,7 @@
 // KaTeX CSS는 계산 탭에서만 필요하다(배치 27: 전역 로딩 제거).
 import "katex/dist/katex.min.css";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { todayKey } from "@/lib/cards";
 import {
   CALC_KIND_LABEL,
@@ -16,6 +16,13 @@ import {
 import type { AppState } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 import { renderFormula } from "@/lib/formula";
+import {
+  CALC_DRAFT_KEY,
+  calcKindStats,
+  parseCalcDraft,
+  serializeCalcDraft,
+  weakestCalcKind,
+} from "@/lib/batch41";
 
 const KIND_OPTIONS: { id: CalcKind | "random"; label: string }[] = [
   { id: "random", label: "무작위" },
@@ -35,11 +42,23 @@ export default function CalcTab({
   state: AppState;
   update: Updater;
 }) {
-  const [kind, setKind] = useState<CalcKind | "random">("random");
+  // 풀던 문제·입력을 기기에 보관해 탭 이동·새로고침에도 이어 푼다(배치 41).
+  const [draft] = useState(() => {
+    try {
+      return parseCalcDraft(
+        typeof window === "undefined" ? null : localStorage.getItem(CALC_DRAFT_KEY),
+      );
+    } catch {
+      return null;
+    }
+  });
+  const [kind, setKind] = useState<CalcKind | "random">(draft?.kind ?? "random");
+  const [seed, setSeed] = useState(draft?.seed ?? 20261217);
   const [problem, setProblem] = useState<CalcProblem>(() =>
-    generateCalcProblem("random", 20261217),
+    generateCalcProblem(draft?.kind ?? "random", draft?.seed ?? 20261217),
   );
-  const [inputs, setInputs] = useState<string[]>([]);
+  const [inputs, setInputs] = useState<string[]>(draft?.inputs ?? []);
+  const [restored] = useState(Boolean(draft));
   const [grade, setGrade] = useState<CalcGrade | null>(null);
   const [message, setMessage] = useState("");
   const recordedRef = useRef("");
@@ -56,8 +75,33 @@ export default function CalcTab({
     };
   }, [state.calcAttempts]);
 
+  useEffect(() => {
+    try {
+      if (inputs.some((v) => v.trim() !== "")) {
+        localStorage.setItem(
+          CALC_DRAFT_KEY,
+          serializeCalcDraft({ kind, seed, inputs, savedAt: Date.now() }),
+        );
+      } else {
+        localStorage.removeItem(CALC_DRAFT_KEY);
+      }
+    } catch { /* 저장 실패 시에도 연습은 계속된다 */ }
+  }, [kind, seed, inputs]);
+
+  const kindStats = useMemo(
+    () =>
+      calcKindStats(
+        state.calcAttempts ?? [],
+        Object.keys(CALC_KIND_LABEL) as CalcKind[],
+      ),
+    [state.calcAttempts],
+  );
+  const weakKind = weakestCalcKind(kindStats);
+
   function newProblem(nextKind: CalcKind | "random" = kind) {
-    setProblem(generateCalcProblem(nextKind, Date.now() % 100000000));
+    const nextSeed = Date.now() % 100000000;
+    setSeed(nextSeed);
+    setProblem(generateCalcProblem(nextKind, nextSeed));
     setInputs([]);
     setGrade(null);
     setMessage("");
@@ -129,9 +173,30 @@ export default function CalcTab({
         채점합니다. 수치는 직접 만든 연습용이며, 허용 오차는 단계별 1%입니다.
         {summary &&
           ` 지금까지 ${summary.count}문제, 단계 정답률 ${summary.rate}%.`}
+        {restored && " 풀던 문제와 입력을 복원했습니다."}
       </p>
 
       <div className="card">
+        {summary && (
+          <div className="calc-kind-stats" aria-label="계산 유형별 단계 정답률">
+            {kindStats.map((k) => (
+              <div key={k.kind} className="calc-kind-row">
+                <span className="calc-kind-label">{CALC_KIND_LABEL[k.kind]}</span>
+                <span className="calc-kind-bar" role="img"
+                  aria-label={`${CALC_KIND_LABEL[k.kind]} ${k.rate === null ? "기록 없음" : `단계 정답률 ${k.rate}% (${k.attempts}문제)`}`}>
+                  <span style={{ width: `${k.rate ?? 0}%` }} />
+                </span>
+                <span className="muted">{k.rate === null ? "기록 없음" : `${k.rate}% · ${k.attempts}문제`}</span>
+              </div>
+            ))}
+            {weakKind && (
+              <button type="button" className="ghost"
+                onClick={() => { setKind(weakKind); newProblem(weakKind); }}>
+                약한 유형({CALC_KIND_LABEL[weakKind]}) 바로 연습
+              </button>
+            )}
+          </div>
+        )}
         <div className="row">
           <select
             style={{ maxWidth: 300 }}
@@ -178,15 +243,7 @@ export default function CalcTab({
           return (
             <div
               key={step.label}
-              className="card"
-              style={
-                grade
-                  ? {
-                      borderColor: result ? "#1e7a34" : "#b3261e",
-                      background: result ? "#eaf6ec" : "#fdecea",
-                    }
-                  : undefined
-              }
+              className={`calc-step${grade ? (result ? " correct" : " wrong") : ""}`}
             >
               <label style={{ marginTop: 0 }}>
                 {i + 1}단계. {step.label} ({step.unit})

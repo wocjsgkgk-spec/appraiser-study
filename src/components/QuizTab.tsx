@@ -140,7 +140,9 @@ export default function QuizTab({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+    // pick/next는 current·order·pool에만 의존한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, order, pickedForCurrent, pool.length]);
 
   function startEdit(q: Question) {
     setEditingId(q.id);
@@ -423,6 +425,11 @@ export default function QuizTab({
         </div>
       )}
 
+      <details className="today-group">
+        <summary>
+          <span>과목·단원별 정답률</span>
+          <span className="muted">약한 과목·단원 확인</span>
+        </summary>
       <h3>과목별 정답률</h3>
       <div className="card">
         <table>
@@ -473,6 +480,7 @@ export default function QuizTab({
           );
         })()}
       </div>
+      </details>
     </section>
   );
 }

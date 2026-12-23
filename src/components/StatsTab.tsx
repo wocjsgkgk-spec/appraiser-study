@@ -206,7 +206,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
               <ul>
                 {issues.map((i) => (
                   <li key={i.title}>
-                    <strong>{i.level === "warn" ? "⚠ " : ""}{i.title}</strong> — {i.detail}{" "}
+                    <strong>{i.level === "warn" ? <span className="badge danger">주의</span> : null} {i.title}</strong> — {i.detail}{" "}
                     {go && <button type="button" onClick={() => go(i.tab)}>바로 가기</button>}
                   </li>
                 ))}

@@ -683,7 +683,7 @@ export default function Home() {
           )}
           <div className="section-head">
             <h3>오늘 큐</h3>
-            <span className="muted">⠿ 손잡이를 끌거나 키보드로 순서를 조정할 수 있습니다{queue.some((t) => t.carriedOver) ? " · 어제 과제는 이월로 표시됩니다" : ""}</span>
+            <span className="muted">손잡이를 끌거나 키보드로 순서를 조정할 수 있습니다{queue.some((t) => t.carriedOver) ? " · 어제 과제는 이월로 표시됩니다" : ""}</span>
           </div>
           {queue.length === 0 && (
             <div className="card empty-state">

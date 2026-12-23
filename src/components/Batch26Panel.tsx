@@ -25,7 +25,7 @@ export default function Batch26Panel({ state, today }: { state: AppState; today:
       <div className="badge-grid" aria-label="학습 배지">
         {badges.map((b) => (
           <div key={b.id} className={`study-badge${b.earned ? " earned" : ""}`}>
-            <strong>{b.earned ? "★" : "☆"} {b.label}</strong>
+            <strong>{b.label} {b.earned ? <span className="badge good">달성</span> : <span className="badge">미달성</span>}</strong>
             <span>{b.detail}</span>
             <small>{b.progress}</small>
           </div>

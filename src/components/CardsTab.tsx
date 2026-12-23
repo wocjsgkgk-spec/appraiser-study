@@ -64,7 +64,9 @@ export default function CardsTab({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+    // rate는 current·today에만 의존한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, flipped, today]);
 
   function addCard() {
     if (!form.front.trim() || !form.back.trim()) return;
@@ -127,7 +129,11 @@ export default function CardsTab({
                   u.lang = "ko-KR";
                   window.speechSynthesis.speak(u);
                 } catch { /* 음성 미지원 브라우저는 무시 */ }
-              }}>🔊 읽어주기</button>
+              }}>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={{ verticalAlign: "-3px", marginRight: 4 }}>
+                  <path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.5 9.5 0 0 1 0 13" />
+                </svg>
+                읽어주기</button>
             <button type="button" className="ghost" aria-label="읽어주기 멈춤"
               onClick={() => { try { window.speechSynthesis.cancel(); } catch { /* 무시 */ } }}>멈춤</button>
           </div>
@@ -152,8 +158,12 @@ export default function CardsTab({
         </div>
       )}
 
-      <div className="card">
-        <h3>카드 등록</h3>
+      <details className="today-group">
+        <summary>
+          <span>카드 등록</span>
+          <span className="muted">새 암기 카드 추가</span>
+        </summary>
+      <div className="card" style={{ marginTop: 12 }}>
         <label>종류</label>
         <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
           {kindOptions.map((k) => (
@@ -166,6 +176,7 @@ export default function CardsTab({
         <textarea rows={2} value={form.back} onChange={(e) => setForm({ ...form, back: e.target.value })} />
         <p><button className="primary" onClick={addCard}>등록</button></p>
       </div>
+      </details>
 
       {leechCards(state.cards).length > 0 && (
         <div className="card card-accent">

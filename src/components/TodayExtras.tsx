@@ -68,7 +68,7 @@ export function QuickNotes({ state, update }: { state: AppState; update: Update 
         <ul className="quick-notes">
           {notes.map((n) => (
             <li key={n.id}>
-              <span>{n.pinned ? "📌 " : ""}{n.text}</span>
+              <span>{n.pinned ? <span className="badge accent">고정</span> : null} {n.text}</span>
               <span className="row">
                 <button type="button" className="ghost" aria-label={n.pinned ? "고정 해제" : "고정"}
                   onClick={() => update((s) => ({ ...s, quickNotes: (s.quickNotes ?? []).map((x) => x.id === n.id ? { ...x, pinned: !x.pinned } : x) }))}>
