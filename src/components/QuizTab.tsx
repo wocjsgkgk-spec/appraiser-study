@@ -5,12 +5,18 @@ import {
   activeWrongQuestions,
   applyAttemptToWrongNotes,
   choiceOrder,
-  shuffled,
   subjectStats,
   uncertainQuestions,
   unitStats,
   wrongToCard,
 } from "@/lib/quiz";
+import {
+  quizFilterSummary,
+  quizPool,
+  quizProgressPercent,
+  quizSessionSummary,
+  type QuizMode,
+} from "@/lib/batch39";
 import { todayKey } from "@/lib/cards";
 import { SUBJECTS_1, WRONG_REASONS, type AppState, type Confidence, type Question, type Subject1, type WrongReason } from "@/lib/types";
 
@@ -18,7 +24,7 @@ const CONFIDENCE_LABEL: Record<Confidence, string> = { sure: "확실", vague: "�
 import { uid, type Updater } from "./shared";
 import Markdown from "./Markdown";
 
-type Mode = "all" | "wrong" | "bookmark" | "random" | "uncertain" | Subject1;
+type Mode = QuizMode;
 
 export default function QuizTab({
   state,
@@ -52,6 +58,8 @@ export default function QuizTab({
   const [choiceSeed] = useState(() => Date.now() % 1000003);
   const startedAtRef = useRef(0);
   const [message, setMessage] = useState("");
+  // 배치 39: 이번 접속에서 푼 세션 성적(새로고침하면 초기화되는 표시용).
+  const [session, setSession] = useState({ total: 0, correct: 0 });
 
   const wrongQs = useMemo(
     () => activeWrongQuestions(state.questions, state.wrongNotes),
@@ -61,21 +69,17 @@ export default function QuizTab({
   const uncertainQs = uncertainQuestions(state.questions, state.wrongNotes);
   const units = [...new Set(state.questions.map((q) => q.unit?.trim()).filter(Boolean))] as string[];
   const years = [...new Set(state.questions.map((q) => q.year).filter(Boolean))] as number[];
-  const filtered = state.questions.filter(
-    (q) => (!unitFilter || q.unit === unitFilter) && (!yearFilter || q.year === Number(yearFilter)),
-  );
-  const pool: Question[] =
-    mode === "all"
-      ? filtered
-      : mode === "wrong"
-        ? wrongQs
-        : mode === "bookmark"
-          ? bookmarkQs
-          : mode === "uncertain"
-            ? uncertainQs
-            : mode === "random"
-              ? shuffled(filtered, shuffleSeed)
-              : filtered.filter((q) => q.subject === mode);
+  // 배치 39: 단원·연도 필터를 모든 모드에 똑같이 적용한다.
+  const pool: Question[] = quizPool({
+    mode,
+    questions: state.questions,
+    wrong: wrongQs,
+    bookmark: bookmarkQs,
+    uncertain: uncertainQs,
+    unitFilter,
+    yearFilter,
+    shuffleSeed,
+  });
   const current = pool[Math.min(index, Math.max(0, pool.length - 1))];
   // 표시 순서대로의 원래 보기 번호. 기록은 원래 번호로 남는다.
   const order = current
@@ -94,6 +98,7 @@ export default function QuizTab({
     setPicked(choice);
     setPickedQuestionId(current.id);
     const correct = choice === current.answerIndex;
+    setSession((prev) => ({ total: prev.total + 1, correct: prev.correct + (correct ? 1 : 0) }));
     const at = new Date().toISOString();
     const seconds = startedAtRef.current ? Math.max(0, Math.round((new Date(at).getTime() - startedAtRef.current) / 1000)) : undefined;
     update((s) => ({
@@ -181,6 +186,11 @@ export default function QuizTab({
   return (
     <section className="tab-section">
       <h2>1차 객관식</h2>
+      <details className="today-group quiz-filters">
+        <summary>
+          <span>풀기 모드 · 필터</span>
+          <span className="muted">{quizFilterSummary({ mode, poolCount: pool.length, unitFilter, yearFilter, shuffleChoices })}</span>
+        </summary>
       <div className="row segmented" role="group" aria-label="문제 풀기 모드">
         <button className="ghost" aria-pressed={mode === "all"} onClick={() => { setMode("all"); setIndex(0); setPicked(null); }}>
           전체 ({state.questions.length})
@@ -227,6 +237,7 @@ export default function QuizTab({
         </label>
         <span className="muted">등록 분포: {SUBJECTS_1.map((s) => `${s} ${state.questions.filter((q) => q.subject === s).length}`).join(" · ")}{shuffleChoices ? " · 보기 위치는 세션마다 섞입니다(위치 암기 방지)" : ""}</span>
       </div>
+      </details>
       {message && <div className="banner" role="status">{message}</div>}
 
       {showForm && (
@@ -289,6 +300,9 @@ export default function QuizTab({
             {current.difficulty && <span className="badge">난이도 {current.difficulty}</span>}
             {current.source === "sample" && <span className="badge">연습용 샘플(직접 작성)</span>}
             <span className="muted">{Math.min(index + 1, pool.length)} / {pool.length}</span>
+            {session.total > 0 && (
+              <span className="badge accent">이번 세션 {session.correct}/{session.total} 정답 ({quizSessionSummary(session.total, session.correct).rate}%)</span>
+            )}
             <button
               className="ghost"
               aria-pressed={!!current.bookmarked}
@@ -320,6 +334,10 @@ export default function QuizTab({
             >
               문제 삭제
             </button>
+          </div>
+          <div className="quiz-progress" role="progressbar" aria-label="현재 풀 진행률"
+            aria-valuemin={0} aria-valuemax={100} aria-valuenow={quizProgressPercent(index, pool.length)}>
+            <span style={{ width: `${quizProgressPercent(index, pool.length)}%` }} />
           </div>
           <p className="question-stem">{current.stem}</p>
           {pickedForCurrent === null && (

@@ -1926,3 +1926,13 @@ summary{min-height:44px;cursor:pointer;padding-block:10px}
 input[type="checkbox"],input[type="radio"]{width:24px;height:24px;flex:none;vertical-align:middle}
 .queue-item input[type="checkbox"]{width:28px;height:28px}
 label:has(>input[type="checkbox"]),label:has(>input[type="radio"]){min-height:40px}
+
+/* 배치 39: 퀴즈 필터 접이식·진행 막대·터치 영역 보완 */
+.quiz-filters{margin-bottom:14px}
+.quiz-filters .row{margin-inline:14px}
+.quiz-progress{height:8px;border-radius:999px;background:var(--surface-muted,#e8e2d4);overflow:hidden;margin:10px 0 4px}
+.quiz-progress>span{display:block;height:100%;border-radius:999px;background:var(--accent,#17604a);transition:width .25s ease}
+@media (prefers-reduced-motion:reduce){.quiz-progress>span{transition:none}}
+.queue-item input[type="checkbox"]{width:32px;height:32px}
+.card p>a,.card li>a{display:inline-block;padding:8px 2px;line-height:1.5}
+.mission-item input[type="checkbox"]{width:32px;height:32px}

@@ -3,11 +3,12 @@
 import { useMemo, useState } from "react";
 import Markdown from "@/components/Markdown";
 import LocalLlmPanel from "@/components/LocalLlmPanel";
+import { buildTutorPrompt } from "@/lib/tutor";
 import {
-  buildTutorPrompt,
-  rankSnippets,
-  type KnowledgeSnippet,
-} from "@/lib/tutor";
+  buildKnowledgeSnippets,
+  selectTutorSnippets,
+  snippetKindCounts,
+} from "@/lib/batch39";
 import {
   callBrowserLocalLlm,
   loadLocalLlmSettings,
@@ -54,38 +55,9 @@ export default function TutorTab({
   const [error, setError] = useState("");
   const [result, setResult] = useState<TutorResult | null>(null);
 
-  const snippets = useMemo<KnowledgeSnippet[]>(() => {
-    const list: KnowledgeSnippet[] = [];
-    for (const s of state.statutes) {
-      list.push({
-        id: s.id,
-        kind: "조문",
-        title: `${s.lawName} ${s.article}`,
-        body: s.body,
-        meta: s.revisedAt ? `개정일 ${s.revisedAt}` : undefined,
-      });
-    }
-    for (const c of state.cards) {
-      list.push({ id: c.id, kind: "암기 카드", title: c.front, body: c.back });
-    }
-    for (const q of state.questions) {
-      list.push({
-        id: q.id,
-        kind: "1차 문제",
-        title: `${q.subject} 문제`,
-        body: `${q.stem}\n해설: ${q.explanation}`,
-      });
-    }
-    for (const e of state.essays) {
-      list.push({
-        id: e.id,
-        kind: "2차 문제",
-        title: e.title,
-        body: `${e.prompt}${e.modelAnswer ? `\n모범답안: ${e.modelAnswer}` : ""}`,
-      });
-    }
-    return list.slice(0, 300);
-  }, [state]);
+  // 배치 39: 근거 전체를 쌓는다. 이전에는 300건에서 잘려 2차 문항이 빠졌다.
+  const snippets = useMemo(() => buildKnowledgeSnippets(state), [state]);
+  const kindCounts = useMemo(() => snippetKindCounts(snippets), [snippets]);
 
   function recordUsage(provider: string, tokensIn: number, tokensOut: number) {
     update((s) => ({
@@ -111,10 +83,11 @@ export default function TutorTab({
     // 무료 로컬 LLM이 설정돼 있으면 브라우저가 직접 먼저 시도한다.
     // 근거 자료 순위화와 출처 규칙은 서버 튜터와 동일하게 유지하고,
     // 실패하면 기존 서버 경로(연결된 AI·등록 자료 검색)로 넘어간다.
+    // 전체 근거를 이 기기에서 순위화하고 관련 상위만 쓴다(종류 누락 방지).
+    const ranked = selectTutorSnippets(q, snippets);
     const local = loadLocalLlmSettings();
     if (local.useForTutor && local.model.trim()) {
       try {
-        const ranked = rankSnippets(q, snippets);
         const outcome = await callBrowserLocalLlm(
           local,
           buildTutorPrompt(q, ranked),
@@ -145,7 +118,7 @@ export default function TutorTab({
       const res = await fetch("/api/tutor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: q, snippets }),
+        body: JSON.stringify({ question: q, snippets: ranked }),
       });
       const data = (await res.json().catch(() => null)) as
         | (TutorResult & { error?: string })
@@ -170,15 +143,10 @@ export default function TutorTab({
       <h2>AI 튜터</h2>
       <p className="muted">
         등록한 조문·암기 카드·문제를 근거로 답합니다. 근거 자료가 없으면
-        없다고 말하고, 답변에는 출처 번호가 붙습니다. 아래에서 무료 로컬
-        LLM(Ollama 등)을 연결하면 이 기기에서 과금 없이 먼저 답하고,
-        실패하면 연결된 AI나 등록 자료 검색으로 동작합니다.
+        없다고 말하고, 답변에는 출처 번호가 붙습니다. 질문 아래 접이식에서
+        무료 로컬 LLM(Ollama 등)을 연결하면 이 기기에서 과금 없이 먼저
+        답하고, 실패하면 연결된 AI나 등록 자료 검색으로 동작합니다.
       </p>
-      <LocalLlmPanel
-        onUsage={(tokensIn, tokensOut) =>
-          recordUsage("local", tokensIn, tokensOut)
-        }
-      />
       <div className="card">
         <label>
           질문
@@ -194,7 +162,7 @@ export default function TutorTab({
           <button className="primary" aria-busy={busy} onClick={() => void ask()} disabled={busy || !question.trim()}>
             {busy ? "답변 중..." : "질문하기"}
           </button>
-          <span className="muted">근거 자료 {snippets.length}건 등록됨</span>
+          <span className="muted">근거 자료 {snippets.length}건 (조문 {kindCounts["조문"]} · 카드 {kindCounts["암기 카드"]} · 1차 {kindCounts["1차 문제"]} · 2차 {kindCounts["2차 문제"]})</span>
         </div>
         {error && (
           <div className="banner danger" role="alert">
@@ -202,6 +170,17 @@ export default function TutorTab({
           </div>
         )}
       </div>
+      <details className="today-group">
+        <summary>
+          <span>무료 로컬 LLM 연결 · 작은 작업</span>
+          <span className="muted">이 기기에서 직접 연결, 결과는 초안</span>
+        </summary>
+      <LocalLlmPanel
+        onUsage={(tokensIn, tokensOut) =>
+          recordUsage("local", tokensIn, tokensOut)
+        }
+      />
+      </details>
       {result && (
         <div className="card" aria-live="polite">
           <h3>
