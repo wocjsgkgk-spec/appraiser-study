@@ -1936,3 +1936,86 @@ label:has(>input[type="checkbox"]),label:has(>input[type="radio"]){min-height:40
 .queue-item input[type="checkbox"]{width:32px;height:32px}
 .card p>a,.card li>a{display:inline-block;padding:8px 2px;line-height:1.5}
 .mission-item input[type="checkbox"]{width:32px;height:32px}
+
+/* ============================================================
+   배치 40 — 디자인/UI·UX 시스템 보완
+   Vibe-Trading 연구 워크스페이스의 단계 라벨 원칙과
+   ui-ux-pro-max 체크리스트(대비·포커스·모션 축소·텍스트 탄력성·
+   이모지 아이콘 금지)를 코드 복사 없이 자체 구현한다.
+   첫 화면 카드 추가 없음: 단계 레일은 기존 히어로 안에 통합한다.
+   ============================================================ */
+button,a,summary,label:has(>input[type="checkbox"]),label:has(>input[type="radio"]){cursor:pointer}
+button:disabled{cursor:not-allowed}
+.header-actions button,.palette-trigger{display:inline-flex;align-items:center;gap:7px}
+.header-actions button svg,.palette-trigger svg{width:18px;height:18px;flex:none}
+.palette-trigger kbd{
+  font:700 11px/1 var(--font-mono);padding:4px 6px;border-radius:6px;
+  border:1px solid var(--line-strong);border-bottom-width:2px;
+  background:var(--surface-muted);color:var(--text-secondary);
+}
+.drag-handle{display:inline-grid;place-items:center}
+.drag-handle svg{width:20px;height:20px}
+.card,.today-group,.mission-item,.queue-item{overflow-wrap:anywhere}
+.card h3,.section-head h3,.queue-body strong{text-wrap:balance;word-break:keep-all}
+.badge,.chip,.dday-chip{max-width:100%;overflow-wrap:anywhere}
+table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+th,td{overflow-wrap:anywhere}
+
+/* 오늘 단계 레일: 준비 → 실행 → 마무리 */
+.study-stages{
+  list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;
+  margin:16px 0 0;padding:0;position:relative;z-index:1;
+}
+.study-stage{
+  display:flex;align-items:center;gap:10px;min-width:0;padding:10px 12px;
+  border-radius:16px;border:1px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.07);color:rgba(248,243,230,.78);
+}
+.study-stage.active{background:rgba(255,255,255,.16);border-color:rgba(233,207,143,.65);color:#fffdf8}
+.study-stage.done{color:rgba(220,239,228,.92)}
+.study-stage-num{
+  flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+  border:1px solid rgba(255,255,255,.35);font-size:13px;font-weight:800;
+  font-variant-numeric:tabular-nums;
+}
+.study-stage.active .study-stage-num{background:var(--gold);border-color:var(--gold);color:#241a05}
+.study-stage.done .study-stage-num{background:rgba(87,199,155,.28);border-color:rgba(138,219,185,.7)}
+.study-stage-body{display:grid;gap:1px;min-width:0}
+.study-stage-body strong{font-size:14px;line-height:1.3;white-space:nowrap}
+.study-stage-body small{
+  font-size:11.5px;line-height:1.4;color:inherit;opacity:.82;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+/* 포커스·모션·대비 체크리스트 */
+:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 72%,white);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{
+    animation-duration:.01ms!important;animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+  }
+}
+
+@media (max-width:720px){
+  .palette-trigger kbd{display:none}
+  .header-actions .palette-trigger{font-size:inherit}
+  .header-actions .palette-trigger::before{content:none}
+  .study-stages{gap:7px;margin-top:12px}
+  .study-stage{padding:8px 9px;border-radius:14px;gap:7px}
+  .study-stage-num{width:24px;height:24px;font-size:12px}
+  .study-stage-body strong{font-size:13px}
+  .study-stage-body small{display:none}
+  /* 큐 항목: 하러 가기를 전폭 행으로 내리지 않고 오른쪽에 붙여 높이 절감 */
+  .queue-item{flex-wrap:nowrap;align-items:center;gap:9px}
+  .queue-item .queue-body{flex:1 1 auto;min-width:0}
+  .queue-item > button.ghost:last-child{
+    flex:none;min-height:48px;padding:8px 12px;white-space:nowrap;
+  }
+  .queue-item .drag-handle{min-width:40px;min-height:44px;padding:0}
+}
+@media (max-width:380px){
+  .queue-item{gap:7px}
+  .queue-item > button.ghost:last-child{padding:8px 9px;font-size:13px}
+  .study-stage{padding:8px 7px}
+}

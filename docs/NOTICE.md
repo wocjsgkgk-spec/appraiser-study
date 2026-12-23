@@ -97,3 +97,7 @@ GitHub 저장소를 순차 조회로 검색·점검했다. 모두 npm 버전 고
 | nanoid | 6.0.2 | MIT | https://github.com/ai/nanoid | 충돌 적은 식별자 생성(uid 교체) | 별 27,148, 이슈 3, 2026-12-21 갱신 |
 
 검토 후 제외: cmdk(dip/cmdk, 별 13,374)는 기존 커맨드 팔레트와 겹쳐 가져오지 않았다.
+
+## 검토 후 코드 미복사: Vibe-Trading / ui-ux-pro-max-skill (2026-12-23, 배치 40)
+- HKUDS/Vibe-Trading: https://github.com/HKUDS/Vibe-Trading — MIT, 별 42,498, 커밋 4,775, 릴리스 18(2026-12-23 조회). 개인 거래 에이전트로 Python·FastAPI 백엔드와 React 프론트, 브로커·데이터 소스 연동을 전제해 Next.js 학습 앱에 벤더링할 작은 모듈이 없고 서버·과금 연동 위험만 늘어난다. 코드는 복사하지 않고 연구 워크스페이스의 단계 라벨·목차식 이동·빈 상태 안내 원칙만 앱에 맞게 자체 구현했다(오늘 단계 레일).
+- nextlevelbuilder/ui-ux-pro-max-skill: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill — MIT, 별 167,460, 커밋 400, 릴리스 41(2026-12-23 조회). AI 에이전트용 디자인 인텔리전스 스킬(Python/CLI·데이터 카탈로그)이라 앱 런타임에 넣을 코드가 아니다. 외부 지시문을 그대로 따르지 않고, 대비 4.5:1·포커스 표시·모션 축소·텍스트 탄력성·이모지 아이콘 금지 같은 일반 체크리스트만 자체 CSS·테스트로 반영했다.

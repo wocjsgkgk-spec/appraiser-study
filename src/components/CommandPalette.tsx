@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PALETTE_ACTIONS, filterPalette, moveIndex, type PaletteItem } from "@/lib/batch23";
 import { searchAll } from "@/lib/search";
 import type { AppState } from "@/lib/types";
+import { HEADER_ICONS } from "@/lib/batch40";
 
 /** 전역 커맨드 팔레트: Ctrl/⌘+K, 방향키·Enter·Esc, 탭 이동+통합 검색+테마 */
 export default function CommandPalette({
@@ -45,7 +46,8 @@ export default function CommandPalette({
     return (
       <button type="button" className="palette-trigger" onClick={() => setOpen(true)}
         aria-label="커맨드 팔레트 열기 (Ctrl K)">
-        ⌘K 빠른 이동·검색
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" focusable="false"><path d={HEADER_ICONS.search} /></svg>
+        <span className="header-btn-label">빠른 이동·검색</span><kbd aria-hidden="true">⌘K</kbd>
       </button>
     );
   }

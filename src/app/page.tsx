@@ -52,6 +52,7 @@ import { Toaster, toast } from "sonner";
 import { densityLabel, nextDensity, normalizeDensity, toastMessage, type Density } from "@/lib/batch26";
 import { hashForTab, msUntilNextMidnight, tabDocumentTitle, tabFromHash, type TabId } from "@/lib/batch29";
 import { SAVE_PING_KEY, dockScrollLeft, foreignSaveAction, isForeignSavePing, serializeSavePing } from "@/lib/batch31";
+import { HEADER_ICONS, studyStages } from "@/lib/batch40";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
 // 다중 탭 안전(배치 31): 탭마다 고유 id와 마지막으로 본 저장 신호를 모듈에 둔다.
@@ -137,13 +138,13 @@ function AppHeader({
           {onDensity && density && (
             <button type="button" className="ghost theme-toggle" onClick={onDensity}
               aria-label={`화면 밀도 전환, 현재 ${densityLabel(density)}`}>
-              <span aria-hidden="true">{density === "compact" ? "▦" : "▤"}</span><span className="header-btn-label"> {densityLabel(density)}</span>
+              <TabIcon d={density === "compact" ? HEADER_ICONS.densityCompact : HEADER_ICONS.densityComfortable} /><span className="header-btn-label"> {densityLabel(density)}</span>
             </button>
           )}
           {onTheme && theme && (
             <button type="button" className="ghost theme-toggle" onClick={onTheme}
               aria-label={`테마 전환, 현재 ${themeLabel(theme)}`}>
-              <span aria-hidden="true">{theme === "dark" ? "🌙" : theme === "light" ? "☀️" : "◐"}</span><span className="header-btn-label"> {themeLabel(theme)}</span>
+              <TabIcon d={theme === "dark" ? HEADER_ICONS.themeDark : theme === "light" ? HEADER_ICONS.themeLight : HEADER_ICONS.themeSystem} /><span className="header-btn-label"> {themeLabel(theme)}</span>
             </button>
           )}
         </div>
@@ -169,7 +170,7 @@ function SortableQueueItem({ task, onToggle, onGo }: { task: QueueTask; onToggle
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
   return (
     <div ref={setNodeRef} className="card queue-item" style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1 }}>
-      <button type="button" className="ghost drag-handle" aria-label={`${task.title} 순서 끌어서 조정`} {...attributes} {...listeners}>⠿</button>
+      <button type="button" className="ghost drag-handle" aria-label={`${task.title} 순서 끌어서 조정`} {...attributes} {...listeners}><TabIcon d={HEADER_ICONS.drag} /></button>
       <input type="checkbox" aria-label={`${task.title} 완료`} checked={task.done} onChange={(e) => onToggle(e.target.checked)} />
       <div className="queue-body">
         <strong className={task.done ? "done-title" : ""}>{task.title}</strong>
@@ -634,6 +635,14 @@ export default function Home() {
               ) : queue.length > 0 ? (
                 <p className="hero-done">오늘 큐를 모두 마쳤습니다. 가볍게 복습만 남겨 두세요.</p>
               ) : null}
+              <ol className="study-stages" aria-label="오늘 학습 단계">
+                {studyStages(doneCount, queue.length, nextUndoneTask(queue)?.title).map((stage, i) => (
+                  <li key={stage.id} className={`study-stage ${stage.state}`} aria-current={stage.state === "active" ? "step" : undefined}>
+                    <span className="study-stage-num" aria-hidden="true">{stage.state === "done" ? "✓" : i + 1}</span>
+                    <span className="study-stage-body"><strong>{stage.label}</strong><small>{stage.detail}</small></span>
+                  </li>
+                ))}
+              </ol>
               <div className="cockpit-strip" aria-label="학습 콕핏 요약">
                 <div className="cockpit-metric">
                   <span className="cockpit-label">다음 일정</span>
