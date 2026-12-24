@@ -16,6 +16,7 @@ import {
 } from "@/lib/publicData";
 import { packAudit } from "@/lib/batch42";
 import { answerPositionExtremes, thinUnitsBySubject } from "@/lib/batch43";
+import { nextStudyUnits, packHealth, statuteLawCounts } from "@/lib/batch45";
 import { uid, type Updater } from "./shared";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
 
@@ -279,13 +280,31 @@ export default function LawTab({
             출처·근거 누락 {audit.missingBasis}건.
           </p>
           <p className="muted">
-            연습 문제가 1개뿐인 단원 {audit.thinUnits.length}곳(다음 수집
-            우선순위):{" "}
-            {thinUnitsBySubject(audit.thinUnits)
-              .map((g) => `${g.subject} ${g.units.join("·")}`)
-              .join(" / ")}
-            . 다음 자료 수집은 이 단원부터 메우는 것이 좋습니다.
+            팩 건강도 {packHealth(audit).score}점({packHealth(audit).label}) ·
+            정답 위치 격차 {packHealth(audit).answerSpread}개 · 조문 법령별{" "}
+            {statuteLawCounts(publicStatutes())
+              .map((r) => `${r.lawName} ${r.count}개`)
+              .join(" · ")}
+            .
           </p>
+          {audit.thinUnits.length > 0 ? (
+            <p className="muted">
+              연습 문제가 1개뿐인 단원 {audit.thinUnits.length}곳(다음 수집
+              우선순위):{" "}
+              {thinUnitsBySubject(audit.thinUnits)
+                .map((g) => `${g.subject} ${g.units.join("·")}`)
+                .join(" / ")}
+              . 다음 자료 수집은 이 단원부터 메우는 것이 좋습니다.
+            </p>
+          ) : (
+            <p className="muted">
+              연습 문제가 1개뿐인 단원은 없습니다. 다음 보강·학습 우선 단원은{" "}
+              {nextStudyUnits(publicQuestions())
+                .map((r) => `${r.subject} ${r.unit} ${r.count}개`)
+                .join(" · ")}
+              순입니다.
+            </p>
+          )}
         </details>
         <details>
           <summary>출처 보기</summary>
