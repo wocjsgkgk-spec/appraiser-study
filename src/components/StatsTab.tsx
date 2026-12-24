@@ -15,6 +15,7 @@ import { ENGLISH_PRESETS, PUBLIC_DATA_CHECKED_AT } from "@/lib/publicData";
 import { readiness } from "@/lib/readiness";
 import { dataQuality, weeklyReview } from "@/lib/review";
 import { applyAttemptToWrongNotes, choiceOrder, subjectStats } from "@/lib/quiz";
+import { isCorrectAnswer } from "@/lib/gichul";
 import type { AppState, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 import {
@@ -151,7 +152,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     update((s) => {
       let notes = s.wrongNotes;
       const attempts = exam.map((q) => {
-        const correct = answers[q.id] === q.answerIndex;
+        const correct = isCorrectAnswer(q, answers[q.id]);
         notes = applyAttemptToWrongNotes(notes, q.id, correct, at);
         return { id: uid(), questionId: q.id, subject: q.subject, selected: answers[q.id] ?? -1, correct, at };
       });

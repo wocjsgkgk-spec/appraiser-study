@@ -307,6 +307,11 @@ export default function EssayTab({
           문제·채점기준표 등록
         </button>
       </div>
+      {essay?.source === "official" ? (
+        <p className="muted"><span className="badge law">공식 기출</span> {essay.year}년 제{essay.examRound}회 {essay.subject} 문제 {essay.examNumber} · 공식 모범답안·채점기준은 공개되지 않아 채점기준은 직접 작성한 예시 기준입니다. 자필 답안 업로드 후 원문 위 첨삭 흐름을 기본으로 쓰세요.</p>
+      ) : essay?.source === "sample" ? (
+        <p className="muted"><span className="badge">연습용</span> 직접 작성한 논술 연습 문항입니다.</p>
+      ) : null}
 
       {showForm && (
         <div className="card">

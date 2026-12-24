@@ -130,7 +130,7 @@ export function choiceOrder(questionId: string, count: number, seed: number): nu
 export function wrongToCard(q: Question): { front: string; back: string; kind: string } {
   return {
     front: `[${q.subject}${q.unit ? `·${q.unit}` : ""}] ${q.stem}`,
-    back: `정답: ${q.answerIndex + 1}. ${q.choices[q.answerIndex] ?? ""}${q.explanation ? `\n해설: ${q.explanation}` : ""}`,
+    back: `정답: ${(q.acceptedAnswers?.length ? q.acceptedAnswers : [q.answerIndex]).map((a) => `${a + 1}. ${q.choices[a] ?? ""}`).join(" / ")}${q.explanation ? `\n해설: ${q.explanation}` : ""}`,
     kind: "오답 복습",
   };
 }

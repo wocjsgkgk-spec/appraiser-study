@@ -24,6 +24,7 @@ const CONFIDENCE_LABEL: Record<Confidence, string> = { sure: "확실", vague: "�
 import { uid, type Updater } from "./shared";
 import type { SearchTarget } from "@/lib/batch48";
 import Markdown from "./Markdown";
+import { acceptedAnswerLabel, isCorrectAnswer } from "@/lib/gichul";
 
 type Mode = QuizMode;
 
@@ -115,7 +116,7 @@ export default function QuizTab({
     if (!current || pickedForCurrent !== null) return;
     setPicked(choice);
     setPickedQuestionId(current.id);
-    const correct = choice === current.answerIndex;
+    const correct = isCorrectAnswer(current, choice);
     setSession((prev) => ({ total: prev.total + 1, correct: prev.correct + (correct ? 1 : 0) }));
     const at = new Date().toISOString();
     const seconds = startedAtRef.current ? Math.max(0, Math.round((new Date(at).getTime() - startedAtRef.current) / 1000)) : undefined;
@@ -338,7 +339,7 @@ export default function QuizTab({
               {current.bookmarked ? "다시 볼 문제 해제" : "다시 볼 문제로 표시"}
             </button>
             <button className="ghost" onClick={() => startEdit(current)}>문제 수정</button>
-            <button
+            {current.source !== "official" && (<button
               className="ghost"
               onClick={() => {
                 if (!window.confirm("이 문제를 삭제할까요? 풀이 기록은 성적에 남습니다.")) return;
@@ -353,12 +354,17 @@ export default function QuizTab({
               }}
             >
               문제 삭제
-            </button>
+            </button>)}
           </div>
           <div className="quiz-progress" role="progressbar" aria-label="현재 풀 진행률"
             aria-valuemin={0} aria-valuemax={100} aria-valuenow={quizProgressPercent(index, pool.length)}>
             <span style={{ width: `${quizProgressPercent(index, pool.length)}%` }} />
           </div>
+          {current.source === "official" ? (
+            <p className="muted"><span className="badge law">공식 기출</span> {current.year}년 제{current.examRound}회 {current.subject} {current.examNumber}번 · 최종정답 기준{current.needsOriginal ? " · 표·그림은 Q-Net 원본 확인" : ""}</p>
+          ) : current.source === "sample" ? (
+            <p className="muted"><span className="badge">연습용</span> 직접 작성한 연습 문제입니다.</p>
+          ) : null}
           <p className="question-stem">{current.stem}</p>
           {pickedForCurrent === null && (
             <div className="row" role="group" aria-label="확신도">
@@ -376,10 +382,10 @@ export default function QuizTab({
               key={original}
               type="button"
               disabled={pickedForCurrent !== null}
-              aria-label={`${display + 1}번 보기${pickedForCurrent !== null && original === current.answerIndex ? " (정답)" : pickedForCurrent === original ? " (내 선택, 오답)" : ""}`}
+              aria-label={`${display + 1}번 보기${pickedForCurrent !== null && isCorrectAnswer(current, original) ? " (정답)" : pickedForCurrent === original ? " (내 선택, 오답)" : ""}`}
               className={
                 "choice" +
-                (pickedForCurrent !== null && original === current.answerIndex
+                (pickedForCurrent !== null && isCorrectAnswer(current, original)
                   ? " correct"
                   : pickedForCurrent === original
                     ? " wrong"
@@ -393,7 +399,7 @@ export default function QuizTab({
           {pickedForCurrent !== null && (
             <div role="status">
               <p>
-                {pickedForCurrent === current.answerIndex ? (
+                {isCorrectAnswer(current, pickedForCurrent) ? (
                   confidence === "sure"
                     ? <span className="badge good">정답</span>
                     : <span className="badge law">정답이지만 {CONFIDENCE_LABEL[confidence]} — 오답 노트에 수집됨</span>
@@ -402,8 +408,10 @@ export default function QuizTab({
                 )}{" "}
                 <button className="ghost" onClick={() => wrongCard(current)}>암기 카드로 만들기</button>
               </p>
+              <p className="muted">공식 정답: {acceptedAnswerLabel(current)}</p>
               {current.explanation && <div className="muted">해설:<Markdown text={current.explanation} /></div>}
-              {pickedForCurrent !== current.answerIndex && (
+              {current.sourceMemo && <p className="muted">{current.sourceMemo}</p>}
+              {!isCorrectAnswer(current, pickedForCurrent) && (
                 <div className="row" style={{ marginBottom: 8 }}>
                   <span className="muted">틀린 이유:</span>
                   {WRONG_REASONS.map((r) => {

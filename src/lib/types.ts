@@ -21,8 +21,14 @@ export interface Question {
   choices: string[]; // 5개
   answerIndex: number; // 0-4
   explanation: string;
-  source: "sample" | "user";
+  source: "sample" | "user" | "official";
   createdAt: string;
+  /** 복수·전원 정답인 기출의 인정 정답(0-4). 없으면 answerIndex만 정답 */
+  acceptedAnswers?: number[];
+  examRound?: number;
+  examNumber?: number;
+  /** 표·그림 등 원본 문제지 확인이 필요한 문항 */
+  needsOriginal?: boolean;
   /** 다시 볼 문제 표시 */
   bookmarked?: boolean;
   /** 단원 (예: 물권 변동) */
@@ -80,8 +86,11 @@ export interface EssayQuestion {
   rubric: RubricItem[];
   /** 모범답안·학원 채점안 (선택 업로드, 보정 자료) */
   modelAnswer?: string;
-  source: "sample" | "user";
+  source: "sample" | "user" | "official";
   createdAt: string;
+  year?: number;
+  examRound?: number;
+  examNumber?: number;
 }
 
 export interface GradeItem {

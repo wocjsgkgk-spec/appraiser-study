@@ -97,8 +97,8 @@ export const PUBLIC_SOURCES: PublicSource[] = [
     title: "감정평가사 기출문제 내려받기 목록",
     publisher: "Q-Net(한국산업인력공단)",
     url: "https://www.q-net.or.kr/cst003.do?id=cst00309&gSite=L&gId=60",
-    checkedAt: "2026-12-21",
-    note: "기출은 여기서 본인이 내려받아 입력한다. 앱에 기출 원문을 복제하지 않는다.",
+    checkedAt: "2026-12-24",
+    note: "배치 49: 2014년 자료부터 공공누리 제1유형·AI유형(출처표시) 적용을 확인해 공식 기출 1차 800문항·2차 124문항을 팩에 반영했다. 스캔본·2014년 이전은 색인·원본 링크만 둔다.",
   },
   {
     title: "부동산 가격공시에 관한 법률 제3조(표준지공시지가)",

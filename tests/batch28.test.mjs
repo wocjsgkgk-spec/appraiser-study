@@ -124,7 +124,7 @@ test("화면 연결: 법령 탭 팩 버튼·조문 검색, 첫 화면 카드 추
   const law = readFileSync(new URL("../src/components/LawTab.tsx", import.meta.url), "utf8");
   assert.match(law, /공개 자료 팩 가져오기·업데이트/);
   assert.match(law, /등록 조문 검색/);
-  assert.match(law, /기출은 Q-Net 자료실에서 본인이 내려받아/);
+  assert.match(law, /공식 기출 범위·원본 색인/); // 배치 49: 공공누리 기출 반영으로 안내 교체
   const page = readFileSync(new URL("../src/app/page.tsx", import.meta.url), "utf8");
   assert.ok(!page.includes("publicData"), "첫 화면에 공개 자료 카드를 쌓지 않는다");
   const stats = readFileSync(new URL("../src/components/StatsTab.tsx", import.meta.url), "utf8");

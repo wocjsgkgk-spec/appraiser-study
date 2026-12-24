@@ -22,6 +22,11 @@ import { subjectAnswerBias } from "@/lib/batch47";
 import { uid, type Updater } from "./shared";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
 import type { SearchTarget } from "@/lib/batch48";
+import {
+  GICHUL_ANSWER_URL, GICHUL_ATTRIBUTION, GICHUL_COVERAGE, GICHUL_QNET_URL,
+  gichulCounts, mergeGichulPack, type GichulIndexItem,
+} from "@/lib/gichul";
+import type { EssayQuestion, Question } from "@/lib/types";
 
 interface LawHit {
   lawName: string;
@@ -59,6 +64,8 @@ export default function LawTab({
   const [clozeId, setClozeId] = useState<string | null>(null);
   const [statuteFilter, setStatuteFilter] = useState("");
   const [packMessage, setPackMessage] = useState("");
+  const [packBusy, setPackBusy] = useState(false);
+  const [gichulIndex, setGichulIndex] = useState<GichulIndexItem[] | null>(null);
   const pack = publicPackStatus(state);
   const packDist = publicPackDistribution();
   const audit = useMemo(
@@ -88,21 +95,56 @@ export default function LawTab({
     return !q || st.lawName.includes(q) || st.article.includes(q) || st.body.includes(q);
   });
 
-  function applyPublicPack() {
-    let result: ReturnType<typeof mergePublicPack> | null = null;
-    update((s) => {
-      result = mergePublicPack(s, todayKey());
-      return result.state;
-    });
-    if (result) {
-      const r = result as ReturnType<typeof mergePublicPack>;
-      const total = r.addedStatutes + r.updatedStatutes + r.addedCards + r.addedQuestions + r.addedEssays + r.updatedItems;
-      const preserved = r.preservedEdits > 0
-        ? ` 직접 고친 팩 항목 ${r.preservedEdits}개는 되돌리지 않고 보존했습니다.`
-        : "";
-      setPackMessage(total === 0
-        ? `공개 자료 팩이 이미 모두 들어 있습니다. 중복으로 넣지 않았습니다.${preserved}`
-        : `공개 자료 팩을 반영했습니다: 조문 추가 ${r.addedStatutes}·원문 교체 ${r.updatedStatutes}, 카드 ${r.addedCards}장, 연습 문제 ${r.addedQuestions}개, 논술 연습 ${r.addedEssays}개, 기존 팩 항목 갱신 ${r.updatedItems}개. 기존 기록은 그대로입니다.${preserved}`);
+  async function applyPublicPack() {
+    if (packBusy) return;
+    setPackBusy(true);
+    setPackMessage("공개 자료 팩과 공식 기출을 내려받는 중입니다…");
+    try {
+      const [r1, r2] = await Promise.all([
+        fetch("/data/gichul1.json"), fetch("/data/gichul2.json"),
+      ]);
+      if (!r1.ok || !r2.ok) throw new Error("gichul fetch failed");
+      const d1 = (await r1.json()) as { questions: Question[] };
+      const d2 = (await r2.json()) as { essays: EssayQuestion[] };
+      let msg = "";
+      update((s) => {
+        const r = mergePublicPack(s, todayKey());
+        const g = mergeGichulPack(r.state, d1.questions, d2.essays);
+        const preservedCount = r.preservedEdits + g.preservedEdits;
+        const preserved = preservedCount > 0
+          ? ` 직접 고친 팩·기출 항목 ${preservedCount}개는 되돌리지 않고 보존했습니다.`
+          : "";
+        const total = r.addedStatutes + r.updatedStatutes + r.addedCards +
+          r.addedQuestions + r.addedEssays + r.updatedItems +
+          g.addedQuestions + g.addedEssays + g.updatedItems;
+        msg = total === 0
+          ? `공개 자료 팩과 공식 기출이 이미 모두 들어 있습니다. 중복으로 넣지 않았습니다.${preserved}`
+          : `반영했습니다: 조문 추가 ${r.addedStatutes}·원문 교체 ${r.updatedStatutes}, 카드 ${r.addedCards}장, 연습 문제 ${r.addedQuestions}개, 논술 연습 ${r.addedEssays}개, 공식 기출 1차 ${g.addedQuestions}문항·2차 ${g.addedEssays}문항 추가, 기존 항목 갱신 ${r.updatedItems + g.updatedItems}개. 기존 기록은 그대로입니다.${preserved}`;
+        return g.state;
+      });
+      setPackMessage(msg);
+    } catch {
+      // 기출 파일을 못 받아도 기존 공개 자료 팩은 반영한다.
+      let msg = "";
+      update((s) => {
+        const r = mergePublicPack(s, todayKey());
+        msg = `공개 자료 팩은 반영했지만 공식 기출 파일을 내려받지 못했습니다. 연결을 확인하고 버튼을 다시 눌러 주세요. (조문 추가 ${r.addedStatutes}, 카드 ${r.addedCards}장, 연습 문제 ${r.addedQuestions}개)`;
+        return r.state;
+      });
+      setPackMessage(msg);
+    } finally {
+      setPackBusy(false);
+    }
+  }
+
+  async function loadGichulIndex() {
+    if (gichulIndex) return;
+    try {
+      const res = await fetch("/data/gichul-index.json");
+      const data = (await res.json()) as { items: GichulIndexItem[] };
+      setGichulIndex(data.items);
+    } catch {
+      setGichulIndex([]);
     }
   }
   const [form, setForm] = useState({
@@ -269,16 +311,16 @@ export default function LawTab({
       <div className="card card-accent">
         <h3>공개 자료 팩 (최신 확인 {latestCheckedAt(publicStatutes(), PUBLIC_SOURCES)})</h3>
         <p className="muted">
-          법령 조문 원문과 Q-Net 공식 안내(과목·합격기준·영어 기준점수·2027
-          사전공고 일정)만 담았습니다. 학원 교재·기출 해설은 복제하지 않으며,
-          기출은 Q-Net 자료실에서 본인이 내려받아 입력하세요. 팩 조문은 새
-          확인일 원문으로 갱신되고, 직접 등록·확인한 조문과 복습 기록은
-          그대로 남습니다.
+          법령 조문 원문, Q-Net 공식 안내, 공공누리 제1유형으로 공개된 공식
+          기출을 담았습니다. 학원 교재·해설·모범답안은 복제하지 않습니다.
+          {GICHUL_COVERAGE.first}. {GICHUL_COVERAGE.second}.
+          직접 등록·확인한 조문과 복습 기록, 직접 고친 기출 해설은 그대로 남습니다.
         </p>
         <p>
           조문 {pack.statutes}/{pack.statutesTotal}개 · 카드 {pack.cards}/{pack.cardsTotal}장 ·
-          연습 문제 {pack.questions}/{pack.questionsTotal}개 · 논술 연습 {pack.essays}/{pack.essaysTotal}개
-          {pack.complete ? " · 팩이 모두 들어 있습니다" : ""}
+          연습 문제 {pack.questions}/{pack.questionsTotal}개 · 논술 연습 {pack.essays}/{pack.essaysTotal}개 ·
+          공식 기출 1차 {gichulCounts(state).questions}/800문항 · 2차 {gichulCounts(state).essays}/124문항
+          {pack.complete && gichulCounts(state).questions >= 800 ? " · 팩이 모두 들어 있습니다" : ""}
         </p>
         <p className="muted">
           과목 분포 — 연습 문제 민법 {packDist.questionsBySubject["민법"]}·경제 {packDist.questionsBySubject["경제학원론"]}·
@@ -288,11 +330,35 @@ export default function LawTab({
           최신 팩 버튼 한 번이면 반영되고 중간 배치는 건너뛰어도 됩니다.
         </p>
         <div className="row">
-          <button type="button" className="primary" onClick={applyPublicPack}>
+          <button type="button" className="primary" disabled={packBusy} onClick={() => void applyPublicPack()}>
             공개 자료 팩 가져오기·업데이트
           </button>
         </div>
         {packMessage && <div className="banner" role="status">{packMessage}</div>}
+        <details onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) void loadGichulIndex(); }}>
+          <summary>공식 기출 범위·원본 색인 (2014~2026)</summary>
+          <p className="muted">{GICHUL_ATTRIBUTION}</p>
+          <p className="muted">{GICHUL_COVERAGE.remaining}</p>
+          <p className="muted">
+            원본: <a href={GICHUL_QNET_URL} target="_blank" rel="noreferrer">Q-Net 기출문제 내려받기</a>
+            {" · "}
+            <a href={GICHUL_ANSWER_URL} target="_blank" rel="noreferrer">Q-Net 최종정답</a>
+          </p>
+          {gichulIndex === null ? (
+            <p className="muted">색인을 불러오는 중입니다…</p>
+          ) : gichulIndex.length === 0 ? (
+            <p className="muted">색인을 불러오지 못했습니다. 위 Q-Net 링크에서 확인하세요.</p>
+          ) : (
+            <ul>
+              {gichulIndex.map((it) => (
+                <li key={`${it.board}-${it.seq}`}>
+                  <a href={it.url} target="_blank" rel="noreferrer">{it.title}</a>
+                  <span className="muted"> · {it.board === "answer" ? "최종정답" : "기출문제"} · {it.date} · 첨부 {it.files.join(", ")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
         <details>
           <summary>팩 분포 점검 (얇은 단원·정답 위치)</summary>
           <p className="muted">

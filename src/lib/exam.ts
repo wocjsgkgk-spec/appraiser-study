@@ -3,6 +3,7 @@ import { SUBJECTS_1, WRONG_REASONS } from "./types.ts";
 import type { GradeResult } from "./types.ts";
 import { finalGradeTotal } from "./score.ts";
 import { isValidDateKey } from "./batch30.ts";
+import { isCorrectAnswer } from "./gichul.ts";
 
 /** 결정적 셔플(seed 고정 가능) 후 모의고사 문항을 고른다. 과목 균형을 맞춘다. */
 export function pickMockQuestions(questions: Question[], count: number, seed = 1): Question[] {
@@ -26,7 +27,7 @@ export function pickMockQuestions(questions: Question[], count: number, seed = 1
 export function scoreMock(questions: Question[], answers: Record<string, number>, seconds: number, at: string, id: string): MockExamRecord {
   const bySubject = SUBJECTS_1.map((subject) => {
     const mine = questions.filter((q) => q.subject === subject);
-    return { subject, total: mine.length, correct: mine.filter((q) => answers[q.id] === q.answerIndex).length };
+    return { subject, total: mine.length, correct: mine.filter((q) => isCorrectAnswer(q, answers[q.id])).length };
   }).filter((x) => x.total > 0);
   return { id, at, total: questions.length, correct: bySubject.reduce((a,b)=>a+b.correct,0), seconds, bySubject };
 }
