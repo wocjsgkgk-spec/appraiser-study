@@ -22,10 +22,10 @@ test("배치 51: 2차 스캔본 OCR 전사 21문항, 총 145문항", () => {
   assert.ok(g.GICHUL_COVERAGE.remaining.includes("2021·2022년 1차"));
 });
 
-test("배치 51: 카드 204·연습 192·논술 39 (배치 52 반영), 병합 멱등성", () => {
-  assert.equal(pd.publicCards("2026-12-24").length, 204);
-  assert.equal(pd.publicQuestions().length, 192);
-  assert.equal(pd.publicEssays().length, 39);
+test("배치 51: 카드 229·연습 217·논술 39 (배치 52 반영), 병합 멱등성", () => {
+  assert.equal(pd.publicCards("2026-12-24").length, 229);
+  assert.equal(pd.publicQuestions().length, 217);
+  assert.equal(pd.publicEssays().length, 45);
   const base = seedState("2026-12-24");
   const once = pd.mergePublicPack(base, "2026-12-24");
   const twice = pd.mergePublicPack(once.state, "2026-12-24");

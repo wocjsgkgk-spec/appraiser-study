@@ -32,6 +32,9 @@
  * 배치 52에서 관계법규 공백 법령 6종(건축법·공간정보법·국유재산법·
  * 도시정비법·부동산등기법·동산채권담보법) 핵심 조문 30개를 원문 대조로
  * 추가해 조문 254개, 카드 204장, 연습 192개, 논술 39개.
+ * 배치 53에서 얇은 법령 6종 각 5개와 국토계획법 6개 조문을 원문 대조로
+ * 추가하고 카드·연습·논술을 직접 작성해 조문 290개, 카드 229장,
+ * 연습 217개, 논술 45개(src/lib/batch53.ts).
  *
  * 넣는 것: 법령 조문 원문(저작권법 제7조상 보호 대상이 아님), 시행령의
  * 시험 제도 규정, 한국산업인력공단(Q-Net) 공식 안내의 사실 정보(과목·
@@ -43,6 +46,7 @@
  */
 import type { AppState, Card, EssayQuestion, Question, Statute } from "./types.ts";
 import { contentFingerprint, packMergeDecision } from "./batch48.ts";
+import { batch53CardRows, batch53Essays, batch53Questions, batch53Statutes } from "./batch53.ts";
 
 export const PUBLIC_DATA_CHECKED_AT = "2026-12-22";
 
@@ -215,6 +219,13 @@ export const PUBLIC_SOURCES: PublicSource[] = [
     url: "https://www.law.go.kr",
     checkedAt: "2026-12-24",
     note: "배치 52 원문 대조(2026-12-24). 관계법규 출제 법령 중 조문이 없던 6종에서 각 5개씩 30개 조문을 추가했다. 긴 조문은 핵심 항을 발췌했고, 전체 원문은 출처 링크에서 확인한다.",
+  },
+  {
+    title: "건축법·공간정보법·국유재산법·도시정비법·부동산등기법·동산채권담보법·국토계획법 추가 조문",
+    publisher: "국가법령정보센터(법제처)",
+    url: "https://www.law.go.kr",
+    checkedAt: "2026-12-25",
+    note: "배치 53 원문 대조(2026-12-25). 얇은 법령 6종 각 5개와 국토계획법 6개, 총 36개 조문을 추가했다. 긴 조문은 핵심 항을 발췌했고, 전체 원문은 각 조문 출처 링크에서 확인한다.",
   },
 ];
 
@@ -995,6 +1006,8 @@ export function publicStatutes(): Statute[] {
       body: "① 법인 등이 담보약정에 따라 금전의 지급을 목적으로 하는 지명채권을 담보로 제공하는 경우에는 담보등기를 할 수 있다.\n② 여러 개의 채권(장래에 발생할 채권을 포함한다)이더라도 채권의 종류, 발생 원인, 발생 연월일을 정하거나 이와 유사한 방법으로 특정할 수 있는 경우에는 담보등기를 할 수 있다." },
     { ...mov52, id: "public-statute-mov-35", article: "제35조(담보등기의 효력)",
       body: "① 약정에 따른 채권담보권의 득실변경은 담보등기부에 등기한 때에 지명채권의 채무자 외의 제3자에게 대항할 수 있다.\n② 담보권자 또는 담보권설정자는 제3채무자에게 등기사항증명서를 건네주는 방법으로 통지하거나 제3채무자가 승낙하지 아니하면 제3채무자에게 대항하지 못한다." },
+    // 배치 53: 얇은 법령 6종 각 5개 + 국토계획법 6개(src/lib/batch53.ts)
+    ...batch53Statutes,
   ];
 }
 
@@ -1233,6 +1246,8 @@ export function publicCards(today: string): Card[] {
     ["[부동산] 부동산시장의 국지성과 정보 불완전성은?", "부동성·개별성 때문에 시장은 지역별로 나뉘고 거래 정보가 표준화되기 어려워 가격 탐색 비용이 크다. (직접 작성한 개념 카드, 2026-12-24 확인·작성)", "부동산학원론"],
     ["[부동산] 지역요인과 개별요인의 구분은?", "지역요인은 인근지역의 표준적 이용과 지가 수준을 정하는 요인이고, 개별요인은 대상 토지 자체의 형상·접면도로 등 개별 특성이 가격에 미치는 요인이다. (직접 작성한 개념 카드, 2026-12-24 확인·작성)", "부동산학원론"],
     ["[부동산] DSCR의 의미와 공식은?", "DSCR = 순영업소득 ÷ 부채상환액으로, 소득으로 원리금을 감당할 능력을 나타낸다. 1보다 작으면 소득이 상환액을 못 미친다. (직접 작성한 개념 카드, 2026-12-24 확인·작성)", "부동산학원론"],
+    // 배치 53: 과목별 카드 각 5장(src/lib/batch53.ts)
+    ...batch53CardRows,
   ];
   return rows.map(([front, back, kind], i) => ({
     id: `public-card-${i + 1}`,
@@ -2551,6 +2566,8 @@ export function publicQuestions(): Question[] {
       answerIndex: 4,
       explanation: "6억원/8억원×100=75%이다. (직접 작성한 연습 문제)",
       source: "sample", createdAt: now, unit: "부동산 금융" },
+    // 배치 53: 과목별 연습 문제 각 5개(src/lib/batch53.ts)
+    ...batch53Questions,
   ];
 }
 
@@ -3136,6 +3153,8 @@ export function publicEssays(): EssayQuestion[] {
       ],
       source: "sample", createdAt: new Date().toISOString(),
     },
+    // 배치 53: 과목별 논술 연습 각 2개(src/lib/batch53.ts)
+    ...batch53Essays,
   ];
 }
 

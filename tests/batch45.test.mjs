@@ -18,16 +18,16 @@ test("배치 45 감사: 팩 224·184·158·33, 얇은 단원 0, 중복·근거 �
     data.publicQuestions(),
     data.publicEssays(),
   );
-  assert.equal(audit.statutes, 254);
-  assert.equal(audit.cards, 204);
-  assert.equal(audit.questions, 192);
-  assert.equal(audit.essays, 39);
+  assert.equal(audit.statutes, 290);
+  assert.equal(audit.cards, 229);
+  assert.equal(audit.questions, 217);
+  assert.equal(audit.essays, 45);
   assert.equal(audit.duplicates, 0);
   assert.equal(audit.missingBasis, 0);
   assert.deepEqual(audit.thinUnits, []);
-  assert.deepEqual(audit.answerIndexCounts, [39, 40, 36, 40, 37]);
+  assert.deepEqual(audit.answerIndexCounts, [44, 46, 42, 44, 41]);
   const health = packHealth(audit);
-  assert.equal(health.answerSpread, 4);
+  assert.equal(health.answerSpread, 5);
   assert.ok(health.score >= 90, String(health.score));
   assert.equal(health.label, "균형 양호");
 });
@@ -35,19 +35,19 @@ test("배치 45 감사: 팩 224·184·158·33, 얇은 단원 0, 중복·근거 �
 test("배치 45 분포: 카드 과목별 24장, 연습 28·27·27·30·32, 논술 과목별 10개", () => {
   const dist = data.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 32, kind);
+    assert.equal(dist.cardsByKind[kind], 37, kind);
   }
   assert.equal(dist.cardsByKind["시험 제도"], 44);
-  assert.equal(dist.questionsBySubject["민법"], 41);
-  assert.equal(dist.questionsBySubject["경제학원론"], 36);
-  assert.equal(dist.questionsBySubject["부동산학원론"], 36);
-  assert.equal(dist.questionsBySubject["감정평가관계법규"], 40);
-  assert.equal(dist.questionsBySubject["회계학"], 39);
+  assert.equal(dist.questionsBySubject["민법"], 46);
+  assert.equal(dist.questionsBySubject["경제학원론"], 41);
+  assert.equal(dist.questionsBySubject["부동산학원론"], 41);
+  assert.equal(dist.questionsBySubject["감정평가관계법규"], 45);
+  assert.equal(dist.questionsBySubject["회계학"], 44);
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 13, subject);
+    assert.equal(dist.essaysBySubject[subject], 15, subject);
   }
   const laws = statuteLawCounts(data.publicStatutes());
-  assert.equal(laws.reduce((s, r) => s + r.count, 0), 254);
+  assert.equal(laws.reduce((s, r) => s + r.count, 0), 290);
   assert.ok(laws[0].count >= laws[laws.length - 1].count);
 });
 
@@ -71,7 +71,7 @@ test("배치 45 신규 조문: 민법 점유보호·상린관계·공유 원문�
 });
 
 test("배치 45 신규 자료: 연습 표시·정답 검산·논술 축 분리·총점 30", () => {
-  const freshQ = data.publicQuestions().slice(-72, -58);
+  const freshQ = data.publicQuestions().slice(-97, -83);
   assert.ok(freshQ.every((q) => q.stem.startsWith("[연습용]")));
   const byId = new Map(freshQ.map((q) => [q.id, q]));
   const answer = (id) => byId.get(id).choices[byId.get(id).answerIndex];
@@ -79,13 +79,13 @@ test("배치 45 신규 자료: 연습 표시·정답 검산·논술 축 분리·
   assert.equal(answer("public-q-re-finance-leverage"), "총자본수익률이 대출금리보다 높을 때");
   assert.equal(answer("public-q-acc-receivable-ecl"), "기대신용손실을 추정해 손실충당금을 인식한다");
   assert.equal(answer("public-q-acc-lease-45"), "사용권자산과 리스부채를 함께 인식하는 것이 원칙이다");
-  for (const essay of data.publicEssays().slice(-12, -9)) {
+  for (const essay of data.publicEssays().slice(-18, -15)) {
     assert.ok(essay.title.startsWith("[연습]"), essay.id);
     assert.equal(essay.rubric.reduce((s, r) => s + r.maxScore, 0), 30, essay.id);
     assert.ok(essay.rubric.filter((r) => r.axis === "law").every((r) => r.legalBasis), essay.id);
     assert.ok(essay.rubric.some((r) => r.axis === "ai"), essay.id);
   }
-  for (const card of data.publicCards(TODAY).slice(-60, -50)) {
+  for (const card of data.publicCards(TODAY).slice(-85, -75)) {
     assert.match(card.back, /확인\)$/, card.front);
   }
 });
@@ -123,7 +123,7 @@ test("배치 45 병합: 구버전 상태에서 확장분만 추가·기록 보�
   assert.equal(publicPackStatus(legacy).complete, false);
   const once = mergePublicPack(legacy, TODAY);
   assert.equal(once.addedStatutes, 71);
-  assert.equal(once.addedCards, 70);
+  assert.equal(once.addedCards, 95);
   assert.equal(once.addedQuestions, 24);
   assert.equal(once.addedEssays, 6);
   const kept = once.state.cards.find((c) => c.id === "public-card-134");

@@ -13,23 +13,23 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("배치 38 데이터 감사: 과목 분포가 균형 쪽으로 이동했다", () => {
   const dist = publicPackDistribution();
-  assert.equal(publicStatutes().length, 254);
-  assert.equal(publicCards(TODAY).length, 204);
-  assert.equal(publicQuestions().length, 192);
-  assert.equal(publicEssays().length, 39);
+  assert.equal(publicStatutes().length, 290);
+  assert.equal(publicCards(TODAY).length, 229);
+  assert.equal(publicQuestions().length, 217);
+  assert.equal(publicEssays().length, 45);
   // 카드: 시험 제도 44장 외 과목별 10장씩
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 32, kind);
+    assert.equal(dist.cardsByKind[kind], 37, kind);
   }
   // 연습 문제: 관계법규 26개, 나머지 4과목 각 15개
-  assert.equal(dist.questionsBySubject["감정평가관계법규"], 40);
-  assert.equal(dist.questionsBySubject["민법"], 41);
-  assert.equal(dist.questionsBySubject["경제학원론"], 36);
-  assert.equal(dist.questionsBySubject["부동산학원론"], 36);
-  assert.equal(dist.questionsBySubject["회계학"], 39);
+  assert.equal(dist.questionsBySubject["감정평가관계법규"], 45);
+  assert.equal(dist.questionsBySubject["민법"], 46);
+  assert.equal(dist.questionsBySubject["경제학원론"], 41);
+  assert.equal(dist.questionsBySubject["부동산학원론"], 41);
+  assert.equal(dist.questionsBySubject["회계학"], 44);
   // 논술: 과목별 5개 균형
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 13, subject);
+    assert.equal(dist.essaysBySubject[subject], 15, subject);
   }
 });
 
@@ -49,7 +49,7 @@ test("배치 38 신규 자료: 중복 없음·연습 표시·해설·채점기�
     assert.ok(q.explanation.trim().length >= 20, q.id);
   }
   // 신규 20개는 정답이 2번(index 1)에 몰리지 않는다
-  const fresh = questions.slice(-62, -42);
+  const fresh = questions.slice(-87, -67);
   assert.equal(fresh.filter((q) => q.answerIndex === 0).length, 6);
   const positions = [0, 1, 2, 3, 4].map(
     (i) => questions.filter((q) => q.answerIndex === i).length,
@@ -67,9 +67,9 @@ test("배치 38 신규 자료: 중복 없음·연습 표시·해설·채점기�
 
 test("배치 38 병합: 멱등하고 복습·사용자 기록을 보존한다", () => {
   const base = seedState(TODAY);
-  const newQuestionIds = new Set(publicQuestions().slice(-62, -42).map((q) => q.id));
-  const newCardIds = new Set(publicCards(TODAY).slice(-65, -45).map((c) => c.id));
-  const newEssayIds = new Set(publicEssays().slice(-12, -9).map((e) => e.id));
+  const newQuestionIds = new Set(publicQuestions().slice(-87, -67).map((q) => q.id));
+  const newCardIds = new Set(publicCards(TODAY).slice(-90, -70).map((c) => c.id));
+  const newEssayIds = new Set(publicEssays().slice(-18, -15).map((e) => e.id));
   const old = {
     ...base,
     questions: base.questions.filter((q) => !newQuestionIds.has(q.id)),
