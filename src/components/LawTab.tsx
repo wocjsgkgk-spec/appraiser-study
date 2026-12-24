@@ -319,7 +319,7 @@ export default function LawTab({
         <p>
           조문 {pack.statutes}/{pack.statutesTotal}개 · 카드 {pack.cards}/{pack.cardsTotal}장 ·
           연습 문제 {pack.questions}/{pack.questionsTotal}개 · 논술 연습 {pack.essays}/{pack.essaysTotal}개 ·
-          공식 기출 1차 {gichulCounts(state).questions}/2,120문항 · 2차 {gichulCounts(state).essays}/124문항
+          공식 기출 1차 {gichulCounts(state).questions}/2,120문항 · 2차 {gichulCounts(state).essays}/145문항
           {pack.complete && gichulCounts(state).questions >= 2120 ? " · 팩이 모두 들어 있습니다" : ""}
         </p>
         <p className="muted">

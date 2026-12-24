@@ -157,18 +157,18 @@ test("배치 37 백업 정규화: 항목 개수 상한·깨진 시각 필터", (
 test("배치 37 공개 팩: 과목 균형 확장·멱등·기록 보존", () => {
   const questions = publicQuestions();
   const cards = publicCards(TODAY);
-  assert.equal(questions.length, 158);
-  assert.equal(cards.length, 174);
-  assert.equal(publicEssays().length, 33);
+  assert.equal(questions.length, 172);
+  assert.equal(cards.length, 184);
+  assert.equal(publicEssays().length, 36);
   const bySubject = {};
   for (const q of questions) bySubject[q.subject] = (bySubject[q.subject] ?? 0) + 1;
   assert.deepEqual(bySubject, {
-    "감정평가관계법규": 33, "민법": 34, "경제학원론": 29, "부동산학원론": 29, "회계학": 33,
+    "감정평가관계법규": 36, "민법": 37, "경제학원론": 32, "부동산학원론": 32, "회계학": 35,
   });
   const byKind = {};
   for (const c of cards) byKind[c.kind] = (byKind[c.kind] ?? 0) + 1;
-  assert.equal(byKind["민법"], 26);
-  assert.equal(byKind["감정평가관계법규"], 26);
+  assert.equal(byKind["민법"], 28);
+  assert.equal(byKind["감정평가관계법규"], 28);
   // 새 문제는 정답 위치가 분산돼 있다(1·5번 포함).
   const fresh = questions.slice(-58, -50);
   assert.ok(fresh.some((q) => q.answerIndex === 0));

@@ -8,7 +8,7 @@ const { packAudit } = await import("../src/lib/batch42.ts");
 const { checkedAtCounts, latestCheckedAt } = await import("../src/lib/batch46.ts");
 const { seedState } = await import("../src/lib/seed.ts");
 
-test("배치 46 감사: 팩 224·174·158·33, 얇은 단원·중복·근거 누락 0", () => {
+test("배치 46 감사: 팩 224·184·158·33, 얇은 단원·중복·근거 누락 0", () => {
   const audit = packAudit(
     data.publicStatutes(),
     data.publicCards(TODAY),
@@ -16,13 +16,13 @@ test("배치 46 감사: 팩 224·174·158·33, 얇은 단원·중복·근거 누
     data.publicEssays(),
   );
   assert.equal(audit.statutes, 224);
-  assert.equal(audit.cards, 174);
-  assert.equal(audit.questions, 158);
-  assert.equal(audit.essays, 33);
+  assert.equal(audit.cards, 184);
+  assert.equal(audit.questions, 172);
+  assert.equal(audit.essays, 36);
   assert.equal(audit.duplicates, 0);
   assert.equal(audit.missingBasis, 0);
   assert.deepEqual(audit.thinUnits, []);
-  assert.deepEqual(audit.answerIndexCounts, [31, 36, 30, 33, 28]);
+  assert.deepEqual(audit.answerIndexCounts, [34, 40, 31, 35, 32]);
 });
 
 test("배치 46 최신성: 팩 제목 확인일은 실제 최신 확인일", () => {
@@ -58,7 +58,7 @@ test("배치 46 신규 조문: 민법 제269~278조 원문·출처·확인일", 
 });
 
 test("배치 46 신규 자료: 연습 표시·정답 검산·논술 축 분리·총점 30", () => {
-  const freshQ = data.publicQuestions().slice(-24, -14);
+  const freshQ = data.publicQuestions().slice(-38, -28);
   assert.ok(freshQ.every((q) => q.stem.startsWith("[연습용]")));
   assert.ok(freshQ.every((q) => q.answerIndex !== 1), "신규 정답 2번 회피");
   const byId = new Map(freshQ.map((q) => [q.id, q]));
@@ -66,13 +66,13 @@ test("배치 46 신규 자료: 연습 표시·정답 검산·논술 축 분리·
   assert.equal(answer("public-q-civil-272"), "합유자 전원의 동의");
   assert.equal(answer("public-q-econ-gdp-deflator"), "5"); // 배치 47에서 승수 문항으로 교체
   assert.equal(answer("public-q-acc-balance-sheet-46"), "자산=부채+자본");
-  for (const essay of data.publicEssays().slice(-6, -3)) {
+  for (const essay of data.publicEssays().slice(-9, -6)) {
     assert.ok(essay.title.startsWith("[연습]"), essay.id);
     assert.equal(essay.rubric.reduce((s, r) => s + r.maxScore, 0), 30, essay.id);
     assert.ok(essay.rubric.filter((r) => r.axis === "law").every((r) => r.legalBasis), essay.id);
     assert.ok(essay.rubric.some((r) => r.axis === "ai"), essay.id);
   }
-  for (const card of data.publicCards(TODAY).slice(-20, -10)) {
+  for (const card of data.publicCards(TODAY).slice(-30, -20)) {
     assert.match(card.back, /확인\)$/, card.front);
   }
 });
@@ -91,7 +91,7 @@ test("배치 46 병합: 구버전 상태에서 확장분만 추가·기록 보�
   assert.equal(data.publicPackStatus(legacy).complete, false);
   const once = data.mergePublicPack(legacy, TODAY);
   assert.equal(once.addedStatutes, 22);
-  assert.equal(once.addedCards, 20);
+  assert.equal(once.addedCards, 30);
   assert.equal(once.addedQuestions, 22);
   assert.equal(once.addedEssays, 6);
   const kept = once.state.cards.find((c) => c.id === "public-card-154");
