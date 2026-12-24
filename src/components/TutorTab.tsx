@@ -14,6 +14,7 @@ import {
   loadLocalLlmSettings,
 } from "@/lib/localLlm";
 import type { AppState } from "@/lib/types";
+import { runRagBenchmark, type RagBenchmarkResult } from "@/lib/batch44";
 
 /**
  * AI 튜터: 등록된 조문·카드·문제를 근거로 질문에 답한다.
@@ -54,6 +55,7 @@ export default function TutorTab({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<TutorResult | null>(null);
+  const [benchmark, setBenchmark] = useState<RagBenchmarkResult | null>(null);
 
   // 배치 39: 근거 전체를 쌓는다. 이전에는 300건에서 잘려 2차 문항이 빠졌다.
   const snippets = useMemo(() => buildKnowledgeSnippets(state), [state]);
@@ -170,7 +172,54 @@ export default function TutorTab({
           </div>
         )}
       </div>
-      <details className="today-group">
+      <details className="today-group motion-resize">
+        <summary>
+          <span>RAG 프롬프트 품질 벤치마크</span>
+          <span className="muted">모델 호출 없음 · 근거/출처/축 분리 자동 점검</span>
+        </summary>
+        <div className="card">
+          <p className="muted">
+            같은 probe 질문 4개로 프롬프트 변형 3종(기본·근거 강화·간결)을
+            비교합니다. 등록 자료 검색과 추출형 답변만 쓰므로 과금이 없고,
+            결과는 채점 근거가 아닌 프롬프트 점검용입니다.
+          </p>
+          <button type="button" className="primary" onClick={() => setBenchmark(runRagBenchmark(snippets))}>
+            벤치마크 실행
+          </button>
+          {benchmark && (
+            <div aria-live="polite">
+              <p>
+                가장 높은 변형: <strong>{benchmark.variants.find((v) => v.id === benchmark.bestVariantId)?.label}</strong>
+              </p>
+              <div className="table-scroll">
+                <table>
+                  <thead><tr><th>변형</th><th>점수</th><th>미통과 기준</th></tr></thead>
+                  <tbody>
+                    {benchmark.variants.map((v) => (
+                      <tr key={v.id}>
+                        <td>{v.label}</td>
+                        <td>{v.score}점</td>
+                        <td>{v.criteria.filter((c) => !c.pass).map((c) => c.label).join(", ") || "없음"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ul>
+                {benchmark.probes.map((probe) => (
+                  <li key={probe.question}>
+                    {probe.question} — 근거 {probe.rankedCount}건
+                    {probe.kinds.length > 0 ? ` (${probe.kinds.join("·")})` : ""},
+                    인용 커버리지 {probe.citationCoverage}%
+                  </li>
+                ))}
+              </ul>
+              <p className="muted">{benchmark.note}</p>
+            </div>
+          )}
+        </div>
+      </details>
+      <details className="today-group motion-resize">
         <summary>
           <span>무료 로컬 LLM 연결 · 작은 작업</span>
           <span className="muted">이 기기에서 직접 연결, 결과는 초안</span>

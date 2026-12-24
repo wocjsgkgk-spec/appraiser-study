@@ -36,6 +36,7 @@ import { tinykeys } from "tinykeys";
 import { SHORTCUT_HINT, shortcutBindings } from "@/lib/shortcuts";
 import type { QueueTask } from "@/lib/queue";
 import { formatMinutes, nextUndoneTask, remainingMinutes } from "@/lib/ux";
+import AnimatedNumber from "@/components/AnimatedNumber";
 import ScheduleCard from "@/components/ScheduleCard";
 import DailyMissions from "@/components/DailyMissions";
 import FocusTimer from "@/components/FocusTimer";
@@ -651,12 +652,12 @@ export default function Home() {
                 </div>
                 <div className="cockpit-metric">
                   <span className="cockpit-label">오늘 진행</span>
-                  <strong>{doneCount}/{queue.length}개</strong>
+                  <strong><AnimatedNumber value={`${doneCount}/${queue.length}`} />개</strong>
                   <span className="cockpit-detail">남은 예상 {formatMinutes(remainingMinutes(queue))} · 공부 {cockpit.todayStudyMinutes}/{cockpit.dailyGoalMinutes}분</span>
                 </div>
                 <div className="cockpit-metric">
                   <span className="cockpit-label">연속 학습</span>
-                  <strong>{cockpit.streak}일</strong>
+                  <strong><AnimatedNumber value={`${cockpit.streak}`} />일</strong>
                   <span className="cockpit-detail">오답 {cockpit.wrongCount}문항 · 카드 {cockpit.dueCardCount}장 대기</span>
                 </div>
                 <div className="cockpit-metric cockpit-balance">
@@ -673,7 +674,7 @@ export default function Home() {
             </div>
             <div className="study-ring" role="img" aria-label={`오늘 진행률 ${queuePercent}%`}
               style={{ background: `conic-gradient(var(--gold) ${queuePercent * 3.6}deg, rgba(255,255,255,.18) 0deg)` }}>
-              <span>{queuePercent}%</span>
+              <span><AnimatedNumber value={`${queuePercent}`} />%</span>
             </div>
           </div>
           {cockpit.riskSubjects.length > 0 && (

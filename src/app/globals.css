@@ -2063,3 +2063,51 @@ th,td{overflow-wrap:anywhere}
   .radar-bars{gap:6px}
   .radar-bar-row .progress{height:6px}
 }
+
+/* 배치 44: transitions.dev 원칙 자체 구현 — 카드 리사이즈·숫자 팝인·모달 전환.
+   원본 CSS 복사 없음. 움직임은 짧고, reduced-motion에서는 전역 규칙으로 꺼진다. */
+:root{
+  --motion-resize-dur:280ms;
+  --motion-pop-dur:420ms;
+  --motion-modal-dur:220ms;
+  --motion-ease:cubic-bezier(.22,1,.36,1);
+}
+/* 카드 리사이즈: 접이식 카드가 열리고 닫힐 때 높이 변화가 끊기지 않게 */
+.today-group.motion-resize,.card.motion-resize{
+  transition:border-color var(--motion-resize-dur) var(--motion-ease),
+    box-shadow var(--motion-resize-dur) var(--motion-ease);
+}
+.today-group.motion-resize[open]{box-shadow:var(--shadow-sm)}
+.today-group.motion-resize>summary{transition:background var(--motion-resize-dur) var(--motion-ease)}
+/* 숫자 팝인: 자리마다 아래에서 떠오르며 살짝 커졌다 제자리로 */
+.number-pop{display:inline-flex;font-variant-numeric:tabular-nums}
+.number-pop-digit{display:inline-block;animation:number-pop-in var(--motion-pop-dur) var(--motion-ease) both}
+@keyframes number-pop-in{
+  0%{transform:translateY(.32em) scale(.82);opacity:0;filter:blur(2px)}
+  55%{transform:translateY(-.04em) scale(1.04);opacity:1;filter:blur(0)}
+  100%{transform:translateY(0) scale(1);opacity:1}
+}
+/* 모달 전환: 커맨드 팔레트는 origin-aware하게, 모바일 시트는 페이드+상승 */
+.palette-backdrop{animation:modal-fade-in var(--motion-modal-dur) ease both}
+.palette{animation:modal-pop-in var(--motion-modal-dur) var(--motion-ease) both;transform-origin:50% 0}
+@keyframes modal-fade-in{from{opacity:0}to{opacity:1}}
+@keyframes modal-pop-in{
+  from{opacity:0;transform:translateY(-8px) scale(.98)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+.sheet-overlay{animation:modal-fade-in var(--motion-modal-dur) ease both}
+.sheet-content{animation:sheet-rise-in var(--motion-modal-dur) var(--motion-ease) both}
+@keyframes sheet-rise-in{from{opacity:.6}to{opacity:1}}
+/* ui-ux-pro-max·MengTo 원칙: 명세 우선, 긴 라벨 탄력성, 강제 색상 모드 */
+.cockpit-metric strong,.cockpit-detail{text-wrap:balance;overflow-wrap:anywhere}
+.table-scroll{overflow-x:auto;max-width:100%}
+@media (forced-colors:active){
+  :focus-visible{outline:2px solid Highlight;outline-offset:2px}
+  .number-pop-digit,.palette,.sheet-content{animation:none!important}
+}
+@media (prefers-reduced-motion:reduce){
+  .number-pop-digit,.palette-backdrop,.palette,.sheet-overlay,.sheet-content{animation:none!important}
+  .today-group.motion-resize,.card.motion-resize{transition:none!important}
+}
+.study-ring>span{white-space:nowrap}
+.number-pop{white-space:nowrap}
