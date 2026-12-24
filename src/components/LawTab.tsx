@@ -319,8 +319,8 @@ export default function LawTab({
         <p>
           조문 {pack.statutes}/{pack.statutesTotal}개 · 카드 {pack.cards}/{pack.cardsTotal}장 ·
           연습 문제 {pack.questions}/{pack.questionsTotal}개 · 논술 연습 {pack.essays}/{pack.essaysTotal}개 ·
-          공식 기출 1차 {gichulCounts(state).questions}/800문항 · 2차 {gichulCounts(state).essays}/124문항
-          {pack.complete && gichulCounts(state).questions >= 800 ? " · 팩이 모두 들어 있습니다" : ""}
+          공식 기출 1차 {gichulCounts(state).questions}/2,120문항 · 2차 {gichulCounts(state).essays}/124문항
+          {pack.complete && gichulCounts(state).questions >= 2120 ? " · 팩이 모두 들어 있습니다" : ""}
         </p>
         <p className="muted">
           과목 분포 — 연습 문제 민법 {packDist.questionsBySubject["민법"]}·경제 {packDist.questionsBySubject["경제학원론"]}·
@@ -336,7 +336,7 @@ export default function LawTab({
         </div>
         {packMessage && <div className="banner" role="status">{packMessage}</div>}
         <details onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) void loadGichulIndex(); }}>
-          <summary>공식 기출 범위·원본 색인 (2014~2026)</summary>
+          <summary>공식 기출 범위·원본 색인 (2008~2026)</summary>
           <p className="muted">{GICHUL_ATTRIBUTION}</p>
           <p className="muted">{GICHUL_COVERAGE.remaining}</p>
           <p className="muted">
