@@ -34,7 +34,10 @@
  * 추가해 조문 254개, 카드 204장, 연습 192개, 논술 39개.
  * 배치 53에서 얇은 법령 6종 각 5개와 국토계획법 6개 조문을 원문 대조로
  * 추가하고 카드·연습·논술을 직접 작성해 조문 290개, 카드 229장,
- * 연습 217개, 논술 45개(src/lib/batch53.ts).
+ * 연습 217개, 논술 45개(src/lib/batch53.ts). 배치 54에서 새 출처 종류인
+ * 감정평가 실무기준·토지보상법 시행령/시행규칙과 국토계획법·시행령
+ * 조문 37개를 원문 대조로 추가하고 카드·연습·논술을 직접 작성해
+ * 조문 327개, 카드 254장, 연습 242개, 논술 51개(src/lib/batch54.ts).
  *
  * 넣는 것: 법령 조문 원문(저작권법 제7조상 보호 대상이 아님), 시행령의
  * 시험 제도 규정, 한국산업인력공단(Q-Net) 공식 안내의 사실 정보(과목·
@@ -47,6 +50,7 @@
 import type { AppState, Card, EssayQuestion, Question, Statute } from "./types.ts";
 import { contentFingerprint, packMergeDecision } from "./batch48.ts";
 import { batch53CardRows, batch53Essays, batch53Questions, batch53Statutes } from "./batch53.ts";
+import { batch54CardRows, batch54Essays, batch54Questions, batch54Statutes } from "./batch54.ts";
 
 export const PUBLIC_DATA_CHECKED_AT = "2026-12-22";
 
@@ -1008,6 +1012,8 @@ export function publicStatutes(): Statute[] {
       body: "① 약정에 따른 채권담보권의 득실변경은 담보등기부에 등기한 때에 지명채권의 채무자 외의 제3자에게 대항할 수 있다.\n② 담보권자 또는 담보권설정자는 제3채무자에게 등기사항증명서를 건네주는 방법으로 통지하거나 제3채무자가 승낙하지 아니하면 제3채무자에게 대항하지 못한다." },
     // 배치 53: 얇은 법령 6종 각 5개 + 국토계획법 6개(src/lib/batch53.ts)
     ...batch53Statutes,
+    // 배치 54: 실무기준·토지보상 시행령/시행규칙·국토계획법·시행령(src/lib/batch54.ts)
+    ...batch54Statutes,
   ];
 }
 
@@ -1248,6 +1254,8 @@ export function publicCards(today: string): Card[] {
     ["[부동산] DSCR의 의미와 공식은?", "DSCR = 순영업소득 ÷ 부채상환액으로, 소득으로 원리금을 감당할 능력을 나타낸다. 1보다 작으면 소득이 상환액을 못 미친다. (직접 작성한 개념 카드, 2026-12-24 확인·작성)", "부동산학원론"],
     // 배치 53: 과목별 카드 각 5장(src/lib/batch53.ts)
     ...batch53CardRows,
+    // 배치 54: 과목별 카드 각 5장(src/lib/batch54.ts)
+    ...batch54CardRows,
   ];
   return rows.map(([front, back, kind], i) => ({
     id: `public-card-${i + 1}`,
@@ -2568,6 +2576,8 @@ export function publicQuestions(): Question[] {
       source: "sample", createdAt: now, unit: "부동산 금융" },
     // 배치 53: 과목별 연습 문제 각 5개(src/lib/batch53.ts)
     ...batch53Questions,
+    // 배치 54: 얇은 단원 연습 문제 25개(src/lib/batch54.ts)
+    ...batch54Questions,
   ];
 }
 
@@ -3155,6 +3165,8 @@ export function publicEssays(): EssayQuestion[] {
     },
     // 배치 53: 과목별 논술 연습 각 2개(src/lib/batch53.ts)
     ...batch53Essays,
+    // 배치 54: 과목별 논술 연습 각 2개(src/lib/batch54.ts)
+    ...batch54Essays,
   ];
 }
 
