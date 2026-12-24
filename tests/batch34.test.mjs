@@ -10,33 +10,33 @@ import {
 const TODAY = "2026-12-22";
 
 test("배치 34 균형: 조문 163·카드 74·연습 66·논술 12, 과목별 분포(배치 37 확장 반영)", () => {
-  assert.equal(publicStatutes().length, 202);
+  assert.equal(publicStatutes().length, 212);
   const cards = publicCards(TODAY);
-  assert.equal(cards.length, 154);
-  assert.equal(new Set(cards.map((c) => c.front)).size, 154);
+  assert.equal(cards.length, 164);
+  assert.equal(new Set(cards.map((c) => c.front)).size, 164);
   // 기존 44장 순서(id) 유지, 신규 18장은 과목 종류로 구분
   assert.match(cards[43].front, /점유취득시효/);
   for (const kind of ["경제학원론", "부동산학원론", "회계학"]) {
-    assert.equal(cards.filter((c) => c.kind === kind).length, 22, kind);
+    assert.equal(cards.filter((c) => c.kind === kind).length, 24, kind);
   }
   const questions = publicQuestions();
-  assert.equal(questions.length, 134);
-  assert.equal(questions.filter((q) => q.subject === "민법").length, 25);
-  assert.equal(questions.filter((q) => q.subject === "경제학원론").length, 24);
-  assert.equal(questions.filter((q) => q.subject === "부동산학원론").length, 25);
-  assert.equal(questions.filter((q) => q.subject === "회계학").length, 30);
+  assert.equal(questions.length, 144);
+  assert.equal(questions.filter((q) => q.subject === "민법").length, 28);
+  assert.equal(questions.filter((q) => q.subject === "경제학원론").length, 27);
+  assert.equal(questions.filter((q) => q.subject === "부동산학원론").length, 27);
+  assert.equal(questions.filter((q) => q.subject === "회계학").length, 32);
   assert.equal(questions.filter((q) => q.subject === "감정평가관계법규").length, 30);
   const essays = publicEssays();
-  assert.equal(essays.length, 27);
-  assert.equal(essays.filter((e) => e.subject === "감정평가실무").length, 9);
-  assert.equal(essays.filter((e) => e.subject === "감정평가이론").length, 9);
-  assert.equal(essays.filter((e) => e.subject === "감정평가 및 보상법규").length, 9);
+  assert.equal(essays.length, 30);
+  assert.equal(essays.filter((e) => e.subject === "감정평가실무").length, 10);
+  assert.equal(essays.filter((e) => e.subject === "감정평가이론").length, 10);
+  assert.equal(essays.filter((e) => e.subject === "감정평가 및 보상법규").length, 10);
 });
 
 test("배치 34 신규 자료: 연습 표시·정답 검산·출처", () => {
   const fresh = publicQuestions().filter((q) =>
     ["경제학원론", "부동산학원론", "회계학"].includes(q.subject));
-  assert.equal(fresh.length, 79);
+  assert.equal(fresh.length, 86);
   for (const q of fresh) {
     assert.ok(q.stem.includes("[연습용]"), q.id);
     assert.ok(q.explanation.includes("직접 작성한 연습 문제"), q.id);
@@ -73,9 +73,9 @@ test("배치 34 병합: 배치 33 상태에서 확장분만 추가·기록 보�
   };
   assert.equal(publicPackStatus(legacy).complete, false);
   const once = mergePublicPack(legacy, TODAY);
-  assert.equal(once.addedCards, 110);
-  assert.equal(once.addedQuestions, 79);
-  assert.equal(once.addedEssays, 9);
+  assert.equal(once.addedCards, 120);
+  assert.equal(once.addedQuestions, 86);
+  assert.equal(once.addedEssays, 10);
   const card = once.state.cards.find((c) => c.id === "public-card-2");
   assert.equal(card.reviews, 5);
   assert.equal(card.dueDate, "2027-01-15");

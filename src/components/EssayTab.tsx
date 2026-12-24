@@ -460,7 +460,7 @@ export default function EssayTab({
             </p>
             <div className="row">
               <select
-                style={{ maxWidth: 220 }}
+                style={{ maxWidth: 180, flex: "1 1 150px" }}
                 value={limitMinutes}
                 onChange={(e) => setLimitMinutes(Number(e.target.value))}
                 aria-label="답안 훈련 제한 시간"
@@ -471,13 +471,13 @@ export default function EssayTab({
                   </option>
                 ))}
               </select>
-              <label style={{ margin: 0 }}>
+              <label className="check-label">
                 <input
                   type="checkbox"
                   checked={autoSubmit}
                   onChange={(e) => setAutoSubmit(e.target.checked)}
                 />{" "}
-                시간 종료 시 자동 제출·채점 (컴퓨터 작성)
+                <span>시간 종료 시 자동 제출·채점<br /><span className="muted">컴퓨터 작성만 적용</span></span>
               </label>
             </div>
             <TimerBar

@@ -11,49 +11,49 @@ const { nextStudyUnits, packHealth, statuteLawCounts } = await import(
 const { mergePublicPack, publicPackStatus } = data;
 const { seedState } = await import("../src/lib/seed.ts");
 
-test("배치 45 감사: 팩 202·154·134·27, 얇은 단원 0, 중복·근거 누락 0", () => {
+test("배치 45 감사: 팩 212·164·144·30, 얇은 단원 0, 중복·근거 누락 0", () => {
   const audit = packAudit(
     data.publicStatutes(),
     data.publicCards(TODAY),
     data.publicQuestions(),
     data.publicEssays(),
   );
-  assert.equal(audit.statutes, 202);
-  assert.equal(audit.cards, 154);
-  assert.equal(audit.questions, 134);
-  assert.equal(audit.essays, 27);
+  assert.equal(audit.statutes, 212);
+  assert.equal(audit.cards, 164);
+  assert.equal(audit.questions, 144);
+  assert.equal(audit.essays, 30);
   assert.equal(audit.duplicates, 0);
   assert.equal(audit.missingBasis, 0);
   assert.deepEqual(audit.thinUnits, []);
-  assert.deepEqual(audit.answerIndexCounts, [24, 36, 24, 27, 23]);
+  assert.deepEqual(audit.answerIndexCounts, [27, 36, 27, 29, 25]);
   const health = packHealth(audit);
-  assert.equal(health.answerSpread, 13);
+  assert.equal(health.answerSpread, 11);
   assert.ok(health.score >= 90, String(health.score));
   assert.equal(health.label, "균형 양호");
 });
 
-test("배치 45 분포: 카드 과목별 22장, 연습 25·24·25·30·30, 논술 과목별 9개", () => {
+test("배치 45 분포: 카드 과목별 24장, 연습 28·27·27·30·32, 논술 과목별 10개", () => {
   const dist = data.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 22, kind);
+    assert.equal(dist.cardsByKind[kind], 24, kind);
   }
   assert.equal(dist.cardsByKind["시험 제도"], 44);
-  assert.equal(dist.questionsBySubject["민법"], 25);
-  assert.equal(dist.questionsBySubject["경제학원론"], 24);
-  assert.equal(dist.questionsBySubject["부동산학원론"], 25);
+  assert.equal(dist.questionsBySubject["민법"], 28);
+  assert.equal(dist.questionsBySubject["경제학원론"], 27);
+  assert.equal(dist.questionsBySubject["부동산학원론"], 27);
   assert.equal(dist.questionsBySubject["감정평가관계법규"], 30);
-  assert.equal(dist.questionsBySubject["회계학"], 30);
+  assert.equal(dist.questionsBySubject["회계학"], 32);
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 9, subject);
+    assert.equal(dist.essaysBySubject[subject], 10, subject);
   }
   const laws = statuteLawCounts(data.publicStatutes());
-  assert.equal(laws.reduce((s, r) => s + r.count, 0), 202);
+  assert.equal(laws.reduce((s, r) => s + r.count, 0), 212);
   assert.ok(laws[0].count >= laws[laws.length - 1].count);
 });
 
 test("배치 45 신규 조문: 민법 점유보호·상린관계·공유 원문·출처·확인일", () => {
   const fresh = data.publicStatutes().filter((s) => s.checkedAt === TODAY);
-  assert.equal(fresh.length, 19);
+  assert.equal(fresh.length, 29);
   const byId = new Map(fresh.map((s) => [s.id, s]));
   assert.match(byId.get("public-statute-civil-204").body, /점유의 침탈을 당한 때/);
   assert.match(byId.get("public-statute-civil-217").body, /적당한 조처를 할 의무/);
@@ -71,7 +71,7 @@ test("배치 45 신규 조문: 민법 점유보호·상린관계·공유 원문�
 });
 
 test("배치 45 신규 자료: 연습 표시·정답 검산·논술 축 분리·총점 30", () => {
-  const freshQ = data.publicQuestions().slice(-14);
+  const freshQ = data.publicQuestions().slice(-24, -10);
   assert.ok(freshQ.every((q) => q.stem.startsWith("[연습용]")));
   const byId = new Map(freshQ.map((q) => [q.id, q]));
   const answer = (id) => byId.get(id).choices[byId.get(id).answerIndex];
@@ -117,15 +117,15 @@ test("배치 45 병합: 구버전 상태에서 확장분만 추가·기록 보�
     cards: base.cards
       .filter((c) => !c.id.startsWith("public-card-") || Number(c.id.replace("public-card-", "")) <= 134)
       .map((c) => (c.id === "public-card-134" ? { ...c, reviews: 6, dueDate: "2027-01-25" } : c)),
-    questions: base.questions.slice(0, base.questions.length - 14),
-    essays: base.essays.slice(0, base.essays.length - 3),
+    questions: base.questions.slice(0, base.questions.length - 24),
+    essays: base.essays.slice(0, base.essays.length - 6),
   };
   assert.equal(publicPackStatus(legacy).complete, false);
   const once = mergePublicPack(legacy, TODAY);
-  assert.equal(once.addedStatutes, 19);
-  assert.equal(once.addedCards, 20);
-  assert.equal(once.addedQuestions, 14);
-  assert.equal(once.addedEssays, 3);
+  assert.equal(once.addedStatutes, 29);
+  assert.equal(once.addedCards, 30);
+  assert.equal(once.addedQuestions, 24);
+  assert.equal(once.addedEssays, 6);
   const kept = once.state.cards.find((c) => c.id === "public-card-134");
   assert.equal(kept.reviews, 6);
   assert.equal(kept.dueDate, "2027-01-25");

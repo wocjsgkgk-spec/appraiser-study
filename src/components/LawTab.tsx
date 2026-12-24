@@ -10,13 +10,14 @@ import {
 } from "@/lib/cloze";
 import type { AppState, Statute } from "@/lib/types";
 import {
-  PUBLIC_DATA_CHECKED_AT, PUBLIC_SOURCES, mergePublicPack, publicCards,
+  PUBLIC_SOURCES, mergePublicPack, publicCards,
   publicEssays, publicPackDistribution, publicPackStatus, publicQuestions,
   publicStatutes,
 } from "@/lib/publicData";
 import { packAudit } from "@/lib/batch42";
 import { answerPositionExtremes, thinUnitsBySubject } from "@/lib/batch43";
 import { nextStudyUnits, packHealth, statuteLawCounts } from "@/lib/batch45";
+import { checkedAtCounts, latestCheckedAt } from "@/lib/batch46";
 import { uid, type Updater } from "./shared";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
 
@@ -241,7 +242,7 @@ export default function LawTab({
     <section className="tab-section">
       <h2>법령 조문</h2>
       <div className="card card-accent">
-        <h3>공개 자료 팩 ({PUBLIC_DATA_CHECKED_AT} 확인)</h3>
+        <h3>공개 자료 팩 (최신 확인 {latestCheckedAt(publicStatutes(), PUBLIC_SOURCES)})</h3>
         <p className="muted">
           법령 조문 원문과 Q-Net 공식 안내(과목·합격기준·영어 기준점수·2027
           사전공고 일정)만 담았습니다. 학원 교재·기출 해설은 복제하지 않으며,
@@ -280,7 +281,10 @@ export default function LawTab({
             출처·근거 누락 {audit.missingBasis}건.
           </p>
           <p className="muted">
-            팩 건강도 {packHealth(audit).score}점({packHealth(audit).label}) ·
+            조문 확인일별 {checkedAtCounts(publicStatutes())
+              .map((r) => `${r.checkedAt} ${r.count}개`)
+              .join(" · ")}
+            . 팩 건강도 {packHealth(audit).score}점({packHealth(audit).label}) ·
             정답 위치 격차 {packHealth(audit).answerSpread}개 · 조문 법령별{" "}
             {statuteLawCounts(publicStatutes())
               .map((r) => `${r.lawName} ${r.count}개`)

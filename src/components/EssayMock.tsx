@@ -216,7 +216,7 @@ export default function EssayMock({
           </p>
           <div className="row">
             <select
-              style={{ maxWidth: 220 }}
+              style={{ maxWidth: 180, flex: "1 1 150px" }}
               value={limitMinutes}
               onChange={(e) => setLimitMinutes(Number(e.target.value))}
               aria-label="제한 시간"
@@ -227,13 +227,13 @@ export default function EssayMock({
                 </option>
               ))}
             </select>
-            <label style={{ margin: 0 }}>
+            <label className="check-label">
               <input
                 type="checkbox"
                 checked={autoSubmit}
                 onChange={(e) => setAutoSubmit(e.target.checked)}
               />{" "}
-              시간 종료 시 자동 제출
+              <span>시간 종료 시 자동 제출</span>
             </label>
             <button
               className="primary"

@@ -2111,3 +2111,13 @@ th,td{overflow-wrap:anywhere}
 }
 .study-ring>span{white-space:nowrap}
 .number-pop{white-space:nowrap}
+
+/* 배치 46: 팩 최신성·모바일 실행 흐름 */
+.check-label{display:inline-flex;flex:1 1 170px;align-items:center;gap:8px;margin:0;min-height:44px;line-height:1.4;overflow-wrap:anywhere}
+.check-label input{flex:none}
+.focus-item{display:flex;align-items:flex-start;gap:10px}
+.focus-item-main{flex:1;min-width:0}
+.focus-list .focus-go{flex:none;min-height:44px;padding:6px 12px}
+.app-qr{margin-top:14px}
+.app-qr>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.study-ring>span{display:inline-flex;align-items:baseline;justify-content:center;white-space:nowrap}

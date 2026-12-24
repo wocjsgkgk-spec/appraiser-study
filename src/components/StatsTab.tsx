@@ -168,10 +168,12 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
             <h3>지금 집중할 과제</h3>
             <ul className="focus-list">
               {focusPlan(state, todayKey()).map((f) => (
-                <li key={f.side + f.title}>
-                  <span className="badge">{f.side}</span> <strong>{f.title}</strong>
-                  <span className="muted"> — {f.detail}</span>{" "}
-                  {go && <button type="button" className="ghost" onClick={() => go(f.tab)}>바로 가기</button>}
+                <li key={f.side + f.title} className="focus-item">
+                  <span className="focus-item-main">
+                    <span className="badge">{f.side}</span> <strong>{f.title}</strong>
+                    <span className="muted"> — {f.detail}</span>
+                  </span>
+                  {go && <button type="button" className="ghost focus-go" onClick={() => go(f.tab)}>바로 가기</button>}
                 </li>
               ))}
             </ul>
