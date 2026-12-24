@@ -65,20 +65,20 @@ test("타이머 표시: 유휴는 가장자리 탭, 실행·열림은 알약", (
 });
 
 test("자료 팩 확장: 카드 104·연습 94·논술 18, 과목 균형과 축 분리", () => {
-  assert.equal(publicCards("2026-12-23").length, 254);
-  assert.equal(publicQuestions().length, 242);
-  assert.equal(publicEssays().length, 51);
+  assert.equal(publicCards("2026-12-23").length, 274);
+  assert.equal(publicQuestions().length, 262);
+  assert.equal(publicEssays().length, 54);
   const dist = publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 42, kind);
+    assert.equal(dist.cardsByKind[kind], 46, kind);
   }
-  assert.equal(dist.questionsBySubject["민법"], 51);
-  assert.equal(dist.questionsBySubject["경제학원론"], 46);
-  assert.equal(dist.questionsBySubject["부동산학원론"], 46);
-  assert.equal(dist.questionsBySubject["회계학"], 49);
-  assert.equal(dist.questionsBySubject["감정평가관계법규"], 50);
+  assert.equal(dist.questionsBySubject["민법"], 55);
+  assert.equal(dist.questionsBySubject["경제학원론"], 50);
+  assert.equal(dist.questionsBySubject["부동산학원론"], 50);
+  assert.equal(dist.questionsBySubject["회계학"], 53);
+  assert.equal(dist.questionsBySubject["감정평가관계법규"], 54);
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 17, subject);
+    assert.equal(dist.essaysBySubject[subject], 18, subject);
   }
   for (const essay of publicEssays()) {
     assert.ok(essay.rubric.some((r) => r.axis === "law"), essay.id);
@@ -86,7 +86,7 @@ test("자료 팩 확장: 카드 104·연습 94·논술 18, 과목 균형과 축 
     assert.equal(essay.rubric.reduce((s, r) => s + r.maxScore, 0), 30, essay.id);
   }
   // 신규 연습 문제 정답 위치 분산(2번 편중 방지)
-  const fresh = publicQuestions().slice(-156, -148); // 배치 41 신규분
+  const fresh = publicQuestions().slice(-176, -168); // 배치 41 신규분
   assert.ok(fresh.every((q) => q.stem.startsWith("[연습용]")));
   assert.ok(new Set(fresh.map((q) => q.answerIndex)).size >= 4);
 });

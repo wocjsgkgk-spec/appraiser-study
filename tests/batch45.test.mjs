@@ -18,14 +18,14 @@ test("배치 45 감사: 팩 224·184·158·33, 얇은 단원 0, 중복·근거 �
     data.publicQuestions(),
     data.publicEssays(),
   );
-  assert.equal(audit.statutes, 327);
-  assert.equal(audit.cards, 254);
-  assert.equal(audit.questions, 242);
-  assert.equal(audit.essays, 51);
+  assert.equal(audit.statutes, 360);
+  assert.equal(audit.cards, 274);
+  assert.equal(audit.questions, 262);
+  assert.equal(audit.essays, 54);
   assert.equal(audit.duplicates, 0);
   assert.equal(audit.missingBasis, 0);
   assert.deepEqual(audit.thinUnits, []);
-  assert.deepEqual(audit.answerIndexCounts, [49, 51, 47, 49, 46]);
+  assert.deepEqual(audit.answerIndexCounts, [53, 55, 51, 53, 50]);
   const health = packHealth(audit);
   assert.equal(health.answerSpread, 5);
   assert.ok(health.score >= 90, String(health.score));
@@ -35,19 +35,19 @@ test("배치 45 감사: 팩 224·184·158·33, 얇은 단원 0, 중복·근거 �
 test("배치 45 분포: 카드 과목별 24장, 연습 28·27·27·30·32, 논술 과목별 10개", () => {
   const dist = data.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 42, kind);
+    assert.equal(dist.cardsByKind[kind], 46, kind);
   }
   assert.equal(dist.cardsByKind["시험 제도"], 44);
-  assert.equal(dist.questionsBySubject["민법"], 51);
-  assert.equal(dist.questionsBySubject["경제학원론"], 46);
-  assert.equal(dist.questionsBySubject["부동산학원론"], 46);
-  assert.equal(dist.questionsBySubject["감정평가관계법규"], 50);
-  assert.equal(dist.questionsBySubject["회계학"], 49);
+  assert.equal(dist.questionsBySubject["민법"], 55);
+  assert.equal(dist.questionsBySubject["경제학원론"], 50);
+  assert.equal(dist.questionsBySubject["부동산학원론"], 50);
+  assert.equal(dist.questionsBySubject["감정평가관계법규"], 54);
+  assert.equal(dist.questionsBySubject["회계학"], 53);
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 17, subject);
+    assert.equal(dist.essaysBySubject[subject], 18, subject);
   }
   const laws = statuteLawCounts(data.publicStatutes());
-  assert.equal(laws.reduce((s, r) => s + r.count, 0), 327);
+  assert.equal(laws.reduce((s, r) => s + r.count, 0), 360);
   assert.ok(laws[0].count >= laws[laws.length - 1].count);
 });
 
@@ -71,7 +71,7 @@ test("배치 45 신규 조문: 민법 점유보호·상린관계·공유 원문�
 });
 
 test("배치 45 신규 자료: 연습 표시·정답 검산·논술 축 분리·총점 30", () => {
-  const freshQ = data.publicQuestions().slice(-122, -108);
+  const freshQ = data.publicQuestions().slice(-142, -128);
   assert.ok(freshQ.every((q) => q.stem.startsWith("[연습용]")));
   const byId = new Map(freshQ.map((q) => [q.id, q]));
   const answer = (id) => byId.get(id).choices[byId.get(id).answerIndex];
@@ -79,13 +79,13 @@ test("배치 45 신규 자료: 연습 표시·정답 검산·논술 축 분리·
   assert.equal(answer("public-q-re-finance-leverage"), "총자본수익률이 대출금리보다 높을 때");
   assert.equal(answer("public-q-acc-receivable-ecl"), "기대신용손실을 추정해 손실충당금을 인식한다");
   assert.equal(answer("public-q-acc-lease-45"), "사용권자산과 리스부채를 함께 인식하는 것이 원칙이다");
-  for (const essay of data.publicEssays().slice(-24, -21)) {
+  for (const essay of data.publicEssays().slice(-27, -24)) {
     assert.ok(essay.title.startsWith("[연습]"), essay.id);
     assert.equal(essay.rubric.reduce((s, r) => s + r.maxScore, 0), 30, essay.id);
     assert.ok(essay.rubric.filter((r) => r.axis === "law").every((r) => r.legalBasis), essay.id);
     assert.ok(essay.rubric.some((r) => r.axis === "ai"), essay.id);
   }
-  for (const card of data.publicCards(TODAY).slice(-110, -100)) {
+  for (const card of data.publicCards(TODAY).slice(-130, -120)) {
     assert.match(card.back, /확인\)$/, card.front);
   }
 });
@@ -123,7 +123,7 @@ test("배치 45 병합: 구버전 상태에서 확장분만 추가·기록 보�
   assert.equal(publicPackStatus(legacy).complete, false);
   const once = mergePublicPack(legacy, TODAY);
   assert.equal(once.addedStatutes, 71);
-  assert.equal(once.addedCards, 120);
+  assert.equal(once.addedCards, 140);
   assert.equal(once.addedQuestions, 24);
   assert.equal(once.addedEssays, 6);
   const kept = once.state.cards.find((c) => c.id === "public-card-134");

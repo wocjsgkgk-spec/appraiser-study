@@ -5,9 +5,9 @@ const pd = await import("../src/lib/publicData.ts");
 const { seedState } = await import("../src/lib/seed.ts");
 const { packAudit } = await import("../src/lib/batch42.ts");
 
-test("배치 54: 새 출처 실무기준·토지보상 시행령/시행규칙 등 조문 37개 추가, 총 327개", () => {
+test("배치 54: 새 출처 실무기준·토지보상 시행령/시행규칙 등 조문 37개 추가, 총 360개", () => {
   const st = pd.publicStatutes();
-  assert.equal(st.length, 327);
+  assert.equal(st.length, 360);
   assert.equal(st.filter((s) => s.lawName === "감정평가 실무기준").length, 12);
   assert.equal(
     st.filter((s) => s.lawName === "공익사업을 위한 토지 등의 취득 및 보상에 관한 법률 시행규칙").length, 8);
@@ -27,28 +27,28 @@ test("배치 54: 새 출처 실무기준·토지보상 시행령/시행규칙 �
   assert.equal(new Set(st.map((s) => `${s.lawName}|${s.article}`)).size, st.length);
 });
 
-test("배치 54: 카드 254·연습 242·논술 51, 과목 균형·정답 분산·축 분리", () => {
+test("배치 54: 카드 274·연습 262·논술 51, 과목 균형·정답 분산·축 분리", () => {
   const cards = pd.publicCards("2026-12-25");
   const questions = pd.publicQuestions();
   const essays = pd.publicEssays();
-  assert.equal(cards.length, 254);
-  assert.equal(questions.length, 242);
-  assert.equal(essays.length, 51);
+  assert.equal(cards.length, 274);
+  assert.equal(questions.length, 262);
+  assert.equal(essays.length, 54);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 42, kind);
+    assert.equal(dist.cardsByKind[kind], 46, kind);
   }
   assert.deepEqual(dist.questionsBySubject, {
-    "민법": 51, "경제학원론": 46, "부동산학원론": 46,
-    "감정평가관계법규": 50, "회계학": 49,
+    "민법": 55, "경제학원론": 50, "부동산학원론": 50,
+    "감정평가관계법규": 54, "회계학": 53,
   });
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 17, subject);
+    assert.equal(dist.essaysBySubject[subject], 18, subject);
   }
   const audit = packAudit(pd.publicStatutes(), cards, questions, essays);
   assert.equal(audit.duplicates, 0);
   assert.equal(audit.missingBasis, 0);
-  assert.deepEqual(audit.answerIndexCounts, [49, 51, 47, 49, 46]);
+  assert.deepEqual(audit.answerIndexCounts, [53, 55, 51, 53, 50]);
   for (const q of questions.filter((x) => x.id.endsWith("-54"))) {
     assert.ok(q.stem.startsWith("[연습용]"), q.id);
     assert.equal(q.choices.length, 5, q.id);

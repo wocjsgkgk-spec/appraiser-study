@@ -2126,3 +2126,99 @@ th,td{overflow-wrap:anywhere}
 /* 배치 48: 검색 결과 항목 강조 */
 .search-highlight { outline: 2px solid var(--gold); outline-offset: 2px; }
 tr.search-highlight { outline-offset: -2px; background: var(--gold-soft); }
+
+/* ============================================================
+   배치 55 — 디자인/UI·UX 전반 변경
+   감사 발견: 히어로가 첫 화면 절반 차지·링 숫자 역순 깨짐,
+   골드 대비 미달(3.44:1), 경계선 1.4:1, pill·큰 radius 일변도,
+   카드마다 그림자, 입력 15px, 타이머 상시 가림, 토스트 잘림.
+   방향: 실행 중심 위계 — 히어로는 얇은 실행 바, 카드는 평면,
+   버튼은 primary/secondary/텍스트, radius 8/12/16 통일.
+   첫 화면 카드 추가 없음.
+   ============================================================ */
+:root{
+  --gold:#8a5f0a; --line:#d8cbae; --line-strong:#b8a67e;
+  --radius-sm:8px; --radius-md:12px; --radius-lg:16px;
+  --shadow-sm:none; --shadow-md:0 8px 24px rgba(58,45,20,.12);
+}
+html[data-theme="light"]{--gold:#8a5f0a;--line:#d8cbae}
+body{background:var(--bg)}
+h1,h2,.brand-title,.study-hero-title{font-family:var(--font-sans);letter-spacing:-.02em}
+.card{border-radius:16px;box-shadow:none;padding:18px 20px}
+button.primary,button.ghost,button.danger{border-radius:12px;min-height:44px}
+input,select,textarea{border-radius:10px;font-size:16px}
+.choice{border-radius:14px}
+.flip-card{border-radius:20px}
+.tab-section>h2:first-child,section>h2:first-child{font-size:21px;margin-top:18px}
+.badge,.chip{border-radius:999px}
+/* 히어로: 어두운 대형 패널에서 얇은 실행 바로 */
+.study-hero{
+  background:var(--surface);color:var(--text);border:1px solid var(--line-strong);
+  border-left:6px solid var(--accent);border-radius:16px;box-shadow:none;
+  padding:20px 24px;margin:12px 0 14px;gap:20px;
+}
+.study-hero::after{display:none}
+.study-eyebrow{color:var(--gold);font-size:12px;letter-spacing:.08em}
+.study-hero-title{font-size:clamp(22px,2.4vw,30px);margin-bottom:10px;color:var(--text)}
+.study-goal-label{color:var(--muted)}
+.study-goal-input{background:var(--surface-muted);border:1px solid var(--line-strong);color:var(--text)}
+.study-goal-input::placeholder{color:var(--muted)}
+.hero-next{background:var(--accent);color:var(--accent-contrast);border:none;border-radius:12px;min-height:48px;font-weight:700}
+.hero-done{color:var(--good)}
+.study-ring{width:104px;height:104px}
+.study-ring::before{inset:10px;background:var(--surface)}
+.study-ring span{display:inline-flex;flex-direction:row;align-items:baseline;justify-content:center;white-space:nowrap;font-size:26px;color:var(--text)}
+.study-stages{gap:8px;margin-top:12px}
+.study-stage{background:var(--surface-muted);border:1px solid var(--line);color:var(--muted);border-radius:12px;padding:8px 10px}
+.study-stage.active{background:var(--accent-soft);border-color:var(--accent);color:var(--text)}
+.study-stage.done{color:var(--good)}
+.study-stage-num{border-color:var(--line-strong)}
+.cockpit-strip{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.cockpit-metric{background:transparent;border:none;padding:4px 6px}
+.cockpit-label{color:var(--gold);font-size:11px}
+.cockpit-metric strong{font-size:19px;color:var(--text)}
+.cockpit-detail{color:var(--muted)}
+/* 큐: 카드 나열에서 행 목록으로 */
+.queue-item{border-radius:14px;padding:12px 14px;margin:8px 0}
+.queue-item input[type="checkbox"]{width:28px;height:28px}
+/* 내비: 데스크톱 레일 평면화, 모바일 독 라벨 가독 */
+nav.tabs{box-shadow:none}
+@media (min-width:1180px){
+  nav.tabs{border-radius:16px;background:var(--surface)}
+  nav.tabs button{border-radius:10px;min-height:48px}
+  nav.tabs button.active{background:var(--accent)}
+}
+@media (max-width:720px){
+  .study-hero{padding:16px;border-left-width:5px}
+  .study-hero-title{font-size:20px}
+  .study-ring{width:76px;height:76px}
+  .study-ring span{font-size:19px}
+  .cockpit-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .cockpit-detail{display:block;font-size:11.5px}
+  .cockpit-label{font-size:10.5px;white-space:normal}
+  nav.tabs{border-radius:20px}
+  nav.tabs button{font-size:11px;border-radius:14px}
+  .card{padding:15px;border-radius:14px}
+  .queue-item{gap:8px;padding:11px 12px}
+  .queue-item .drag-handle{min-width:36px}
+}
+/* 표: 가로 스크롤 가능함을 그림자로 표시 */
+table{border:1px solid var(--line);border-radius:12px;background:
+  linear-gradient(to right,var(--surface) 30%,transparent) left/40px 100% no-repeat,
+  linear-gradient(to left,var(--surface) 30%,transparent) right/40px 100% no-repeat,var(--surface)}
+th{background:var(--surface-muted)}
+/* 플로팅: 타이머 가림 완화, 토스트 화면 안 배치 */
+.focus-timer.mode-edge .focus-timer-pill{opacity:.68;min-width:30px}
+[data-sonner-toaster]{max-width:calc(100vw - 24px)!important}
+[data-sonner-toast]{max-width:calc(100vw - 24px)}
+/* 설명 문단 줄 길이 제한 */
+.card>p,.tab-section>p{max-width:68ch}
+@media (max-width:720px){
+  .study-hero{gap:10px;padding:14px}
+  .study-goal-label{display:none}
+  .study-goal-input{min-height:44px}
+  .hero-next{min-height:46px;padding:10px 12px}
+  .study-stages{margin-top:8px}
+  .cockpit-strip{margin-top:8px;padding-top:8px;gap:6px}
+  .cockpit-metric strong{font-size:17px}
+}

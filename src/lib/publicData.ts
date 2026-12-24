@@ -37,7 +37,7 @@
  * 연습 217개, 논술 45개(src/lib/batch53.ts). 배치 54에서 새 출처 종류인
  * 감정평가 실무기준·토지보상법 시행령/시행규칙과 국토계획법·시행령
  * 조문 37개를 원문 대조로 추가하고 카드·연습·논술을 직접 작성해
- * 조문 327개, 카드 254장, 연습 242개, 논술 51개(src/lib/batch54.ts).
+ * 조문 327개, 카드 254장, 연습 242개, 논술 51개(src/lib/batch54.ts). 배치 55에서 0개 출처 3종(감정평가법 시행규칙·부동산공시법 시행령/시행규칙)과 헌법·토지보상법 협의취득 조문 33개를 원문 대조로 추가하고 카드·연습·논술을 직접 작성해 조문 360개, 카드 274장, 연습 262개, 논술 54개(src/lib/batch55.ts).
  *
  * 넣는 것: 법령 조문 원문(저작권법 제7조상 보호 대상이 아님), 시행령의
  * 시험 제도 규정, 한국산업인력공단(Q-Net) 공식 안내의 사실 정보(과목·
@@ -51,6 +51,7 @@ import type { AppState, Card, EssayQuestion, Question, Statute } from "./types.t
 import { contentFingerprint, packMergeDecision } from "./batch48.ts";
 import { batch53CardRows, batch53Essays, batch53Questions, batch53Statutes } from "./batch53.ts";
 import { batch54CardRows, batch54Essays, batch54Questions, batch54Statutes } from "./batch54.ts";
+import { batch55CardRows, batch55Essays, batch55Questions, batch55Statutes } from "./batch55.ts";
 
 export const PUBLIC_DATA_CHECKED_AT = "2026-12-22";
 
@@ -1014,6 +1015,8 @@ export function publicStatutes(): Statute[] {
     ...batch53Statutes,
     // 배치 54: 실무기준·토지보상 시행령/시행규칙·국토계획법·시행령(src/lib/batch54.ts)
     ...batch54Statutes,
+    // 배치 55: 0개 출처 3종·헌법·협의취득(src/lib/batch55.ts)
+    ...batch55Statutes,
   ];
 }
 
@@ -1256,6 +1259,8 @@ export function publicCards(today: string): Card[] {
     ...batch53CardRows,
     // 배치 54: 과목별 카드 각 5장(src/lib/batch54.ts)
     ...batch54CardRows,
+    // 배치 55: 과목별 카드 각 4장(src/lib/batch55.ts)
+    ...batch55CardRows,
   ];
   return rows.map(([front, back, kind], i) => ({
     id: `public-card-${i + 1}`,
@@ -2578,6 +2583,8 @@ export function publicQuestions(): Question[] {
     ...batch53Questions,
     // 배치 54: 얇은 단원 연습 문제 25개(src/lib/batch54.ts)
     ...batch54Questions,
+    // 배치 55: 얇은/없는 단원 연습 문제 20개(src/lib/batch55.ts)
+    ...batch55Questions,
   ];
 }
 
@@ -3167,6 +3174,8 @@ export function publicEssays(): EssayQuestion[] {
     ...batch53Essays,
     // 배치 54: 과목별 논술 연습 각 2개(src/lib/batch54.ts)
     ...batch54Essays,
+    // 배치 55: 과목별 논술 연습 각 1개(src/lib/batch55.ts)
+    ...batch55Essays,
   ];
 }
 

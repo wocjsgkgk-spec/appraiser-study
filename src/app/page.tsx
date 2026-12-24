@@ -713,7 +713,7 @@ export default function Home() {
               </div>
             </div>
             <div className="study-ring" role="img" aria-label={`오늘 진행률 ${queuePercent}%`}
-              style={{ background: `conic-gradient(var(--gold) ${queuePercent * 3.6}deg, rgba(255,255,255,.18) 0deg)` }}>
+              style={{ background: `conic-gradient(var(--gold) ${queuePercent * 3.6}deg, var(--line) 0deg)` }}>
               <span><AnimatedNumber value={`${queuePercent}`} />%</span>
             </div>
           </div>
@@ -850,7 +850,7 @@ export default function Home() {
       )}
       </main>
       <FocusTimer update={update} />
-      <Toaster position="top-center" richColors closeButton />
+      <Toaster position="top-center" richColors closeButton offset={72} mobileOffset={64} />
       <footer className="app-footer">
         감정평가사 학습 프로그램 · 데이터는 이 브라우저 IndexedDB에 저장됩니다
       </footer>
