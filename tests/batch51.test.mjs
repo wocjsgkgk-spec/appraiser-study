@@ -7,8 +7,8 @@ const pd = await import("../src/lib/publicData.ts");
 const { seedState } = await import("../src/lib/seed.ts");
 const d2 = JSON.parse(readFileSync(new URL("../public/data/gichul2.json", import.meta.url), "utf8"));
 
-test("배치 51: 2차 스캔본 OCR 전사 21문항, 총 145문항", () => {
-  assert.equal(d2.essays.length, 145);
+test("배치 51: 2차 스캔본 OCR 전사 21문항, 총 156문항", () => {
+  assert.equal(d2.essays.length, 156);
   const ocr = d2.essays.filter((e) => e.prompt.includes("OCR"));
   assert.equal(ocr.length, 21);
   for (const e of ocr) {

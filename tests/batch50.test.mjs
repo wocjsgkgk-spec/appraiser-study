@@ -15,8 +15,8 @@ test("배치 50 기출 확장: 2014~2020년 반영, 2021·2022 스캔본 제외"
   assert.equal(byYear[2014], 160); // 4과목 체제
   assert.equal(byYear[2015], 160);
   for (const y of [2016, 2017, 2018, 2019, 2020]) assert.equal(byYear[y], 200);
-  assert.equal(byYear[2021], undefined); // 스캔본 OCR 품질 미검증
-  assert.equal(byYear[2022], undefined);
+  assert.equal(byYear[2021], 200); // 배치 56 육안 검수 반영
+  assert.equal(byYear[2022], 200);
   const added = d1.questions.filter((q) => q.year >= 2014 && q.year <= 2020);
   assert.equal(added.length, 1320);
   for (const q of added) {
@@ -42,13 +42,13 @@ test("배치 50 색인 확장: 2008~2026, 2014년 이전은 색인만", () => {
   // 원문 반영은 공공누리 범위(2014년 이후)로 한정된다.
   assert.ok(d1.questions.every((q) => q.year >= 2014));
   assert.ok(g.GICHUL_COVERAGE.remaining.includes("2021·2022년"));
-  assert.ok(g.GICHUL_COVERAGE.first.includes("2,120"));
+  assert.ok(g.GICHUL_COVERAGE.first.includes("2,520"));
 });
 
 test("배치 50 병합 멱등성·사용자 수정 보존 (확장 팩)", () => {
   const base = seedState("2026-12-24");
   const once = g.mergeGichulPack(base, d1.questions, d2.essays);
-  assert.equal(once.addedQuestions, 2120);
+  assert.equal(once.addedQuestions, 2520);
   const twice = g.mergeGichulPack(once.state, d1.questions, d2.essays);
   assert.equal(twice.addedQuestions, 0);
   assert.equal(twice.state.questions.length, once.state.questions.length);
