@@ -38,6 +38,7 @@
  * 출처와 확인일은 docs/PUBLIC_DATA.md에 기록한다.
  */
 import type { AppState, Card, EssayQuestion, Question, Statute } from "./types.ts";
+import { contentFingerprint, packMergeDecision } from "./batch48.ts";
 
 export const PUBLIC_DATA_CHECKED_AT = "2026-12-22";
 
@@ -2750,6 +2751,10 @@ export interface PublicPackResult {
   addedCards: number;
   addedQuestions: number;
   addedEssays: number;
+  /** 새 팩 내용으로 갱신한 기존 팩 항목 수(배치 48) */
+  updatedItems: number;
+  /** 사용자 수정으로 보고 보존한 팩 항목 수(배치 48) */
+  preservedEdits: number;
 }
 
 /** 팩 자료의 과목별 분포(법령 탭 표시·균형 점검용). */
@@ -2775,9 +2780,9 @@ export function publicPackDistribution(): {
  * - 조문: 팩에서 온 조문(id가 public-)은 새 팩 원문으로 갱신한다(배치 30).
  *   사용자가 직접 등록한 같은 조문은 요약본(needsCheck)일 때만 교체하고,
  *   확인한 조문은 그대로 둔다. 없으면 추가한다.
- * - 카드: 팩 카드(public-card-)는 뒷면·종류만 갱신하고 복습 기록·기한은
- *   보존한다. 앞면이 같은 사용자 카드는 건드리지 않는다.
- * - 문제·논술: 팩 문항(public-)은 내용만 갱신하고 북마크·등록일은 보존한다.
+ * - 카드·문제·논술: 적용 시점 지문(배치 48)과 현재 내용이 같을 때만 새
+ *   팩으로 갱신하고, 사용자가 고친 항목은 보존한다. 복습 기록·북마크·
+ *   등록일은 어느 경우에도 보존한다.
  * 두 번 실행해도 중복이 생기지 않는다(멱등).
  */
 export function mergePublicPack(state: AppState, today: string): PublicPackResult {
@@ -2807,32 +2812,73 @@ export function mergePublicPack(state: AppState, today: string): PublicPackResul
     }
   }
 
+  // 배치 48: 적용 시점 지문과 비교해 사용자가 고친 팩 항목은 보존한다.
+  const fingerprints: Record<string, string> = { ...(state.packFingerprints ?? {}) };
+  let updatedItems = 0;
+  let preservedEdits = 0;
+  const cardContent = (c: Card) => ({ front: c.front, back: c.back, kind: c.kind });
+  const questionContent = (q: Question) => ({
+    subject: q.subject, stem: q.stem, choices: q.choices,
+    answerIndex: q.answerIndex, explanation: q.explanation,
+    unit: q.unit, year: q.year, difficulty: q.difficulty, sourceMemo: q.sourceMemo,
+  });
+  const essayContent = (e: EssayQuestion) => ({
+    subject: e.subject, title: e.title, prompt: e.prompt,
+    modelAnswer: e.modelAnswer, rubric: e.rubric,
+  });
+
   const pubCards = publicCards(today);
   const cards = state.cards.map((card) => {
     const pub = pubCards.find((c) => c.id === card.id);
     if (!pub) return card;
+    const packFp = contentFingerprint(cardContent(pub));
+    const decision = packMergeDecision(
+      contentFingerprint(cardContent(card)), packFp, fingerprints[card.id],
+    );
+    fingerprints[card.id] = packFp;
+    if (decision === "preserve-edit") { preservedEdits += 1; return card; }
+    if (decision === "update") updatedItems += 1;
     // 복습 진행(dueDate·reviews·fsrs·intervalDays)은 그대로, 내용만 갱신.
     return { ...card, front: pub.front, back: pub.back, kind: pub.kind };
   });
   const cardFronts = new Set(cards.map((c) => c.front));
   const cardIds = new Set(cards.map((c) => c.id));
   const newCards = pubCards.filter((c) => !cardFronts.has(c.front) && !cardIds.has(c.id));
+  for (const c of newCards) fingerprints[c.id] = contentFingerprint(cardContent(c));
 
   const pubQuestions = publicQuestions();
   const questions = state.questions.map((q) => {
     const pub = pubQuestions.find((x) => x.id === q.id);
-    return pub ? { ...pub, createdAt: q.createdAt, bookmarked: q.bookmarked } : q;
+    if (!pub) return q;
+    const packFp = contentFingerprint(questionContent(pub));
+    const decision = packMergeDecision(
+      contentFingerprint(questionContent(q)), packFp, fingerprints[q.id],
+    );
+    fingerprints[q.id] = packFp;
+    if (decision === "preserve-edit") { preservedEdits += 1; return q; }
+    if (decision === "update") updatedItems += 1;
+    return { ...pub, createdAt: q.createdAt, bookmarked: q.bookmarked };
   });
   const questionIds = new Set(questions.map((q) => q.id));
   const newQuestions = pubQuestions.filter((q) => !questionIds.has(q.id));
+  for (const q of newQuestions) fingerprints[q.id] = contentFingerprint(questionContent(q));
 
   const pubEssays = publicEssays();
   const essays = state.essays.map((e) => {
     const pub = pubEssays.find((x) => x.id === e.id);
-    return pub ? { ...pub, createdAt: e.createdAt } : e;
+    if (!pub) return e;
+    const packFp = contentFingerprint(essayContent(pub));
+    const decision = packMergeDecision(
+      contentFingerprint(essayContent(e)), packFp, fingerprints[e.id],
+    );
+    fingerprints[e.id] = packFp;
+    if (decision === "preserve-edit") { preservedEdits += 1; return e; }
+    if (decision === "update") updatedItems += 1;
+    return { ...pub, createdAt: e.createdAt };
   });
   const essayIds = new Set(essays.map((e) => e.id));
   const newEssays = pubEssays.filter((e) => !essayIds.has(e.id));
+  for (const e of newEssays) fingerprints[e.id] = contentFingerprint(essayContent(e));
 
   return {
     state: {
@@ -2841,12 +2887,15 @@ export function mergePublicPack(state: AppState, today: string): PublicPackResul
       cards: [...cards, ...newCards],
       questions: [...questions, ...newQuestions],
       essays: [...essays, ...newEssays],
+      packFingerprints: fingerprints,
     },
     addedStatutes,
     updatedStatutes,
     addedCards: newCards.length,
     addedQuestions: newQuestions.length,
     addedEssays: newEssays.length,
+    updatedItems,
+    preservedEdits,
   };
 }
 

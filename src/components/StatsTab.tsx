@@ -24,11 +24,26 @@ import {
 
 export default function StatsTab({ state, update, go }: { state: AppState; update: Updater; go?: (tab: string) => void }) {
   const [copied, setCopied] = useState(false);
-  const stats = subjectStats(state.attempts);
-  const activity = last7DaysActivity(state, todayKey());
-  const reasons = wrongReasonStats(state.wrongNotes);
-  const streak = studyStreak(state, todayKey());
-  const heatmap = activityHeatmap(state, todayKey(), 12);
+  // 배치 48: 모의 타이머 초 단위 렌더에서 전체 재계산·차트 재생성을 막는다.
+  const today = todayKey();
+  const stats = useMemo(() => subjectStats(state.attempts), [state.attempts]);
+  const activity = useMemo(() => last7DaysActivity(state, today), [state, today]);
+  const reasons = useMemo(() => wrongReasonStats(state.wrongNotes), [state.wrongNotes]);
+  const streak = useMemo(() => studyStreak(state, today), [state, today]);
+  const heatmap = useMemo(() => activityHeatmap(state, today, 12), [state, today]);
+  const derived = useMemo(() => ({
+    readiness: readiness(state),
+    focus: focusPlan(state, today),
+    review: weeklyReview(state, today),
+    issues: dataQuality(state, today),
+    balance: weeklyBalance(state, today),
+    english: englishStatus(state, today),
+    summary: studySummary(state.studyLogs, today, state.studyGoals?.dailyMinutes ?? 60),
+    weak: weakRubrics(state.answers),
+    axis: axisRates(state.answers),
+    essayRates: essaySubjectRates(state.essays, state.answers),
+    trend: trendSeries(state, today, 28),
+  }), [state, today]);
   const heatColors = ["var(--bg-subtle)", "#bfe3d2", "#7fc7a5", "#3d9a71", "#1f6b4a"];
   const maxActivity = Math.max(1, ...activity.map((d) => d.attempts));
 
@@ -155,7 +170,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
       <h2>성적 분석·모의고사</h2>
 
       {(() => {
-        const r = readiness(state);
+        const r = derived.readiness;
         return (
           <div className="card">
             <h3>1차·2차 균형 준비도 {r.score === null ? "" : `${r.score}점`}</h3>
@@ -167,7 +182,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
             <p className="muted">{r.sampleNote}</p>
             <h3>지금 집중할 과제</h3>
             <ul className="focus-list">
-              {focusPlan(state, todayKey()).map((f) => (
+              {derived.focus.map((f) => (
                 <li key={f.side + f.title} className="focus-item">
                   <span className="focus-item-main">
                     <span className="badge">{f.side}</span> <strong>{f.title}</strong>
@@ -192,8 +207,8 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
         </summary>
 
       {(() => {
-        const review = weeklyReview(state, todayKey());
-        const issues = dataQuality(state, todayKey());
+        const review = derived.review;
+        const issues = derived.issues;
         return (
           <div className="card">
             <h3>주간 회고·다음 주 집중</h3>
@@ -219,7 +234,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
       })()}
 
       {(() => {
-        const balance = weeklyBalance(state, todayKey());
+        const balance = derived.balance;
         return (
           <div className="card">
             <h3>최근 7일 1차·2차 균형</h3>
@@ -231,7 +246,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
               <label>하루 목표(분) <input type="number" min={0} style={{ width: 90 }} value={state.studyGoals?.dailyMinutes ?? 60} onChange={(e) => update((s) => ({ ...s, studyGoals: { ...s.studyGoals, dailyMinutes: Math.max(0, Number(e.target.value) || 0) } }))} /></label>
             </div>
             <h3>영어 성적</h3>
-            <p className="muted">{englishStatus(state, todayKey())}</p>
+            <p className="muted">{derived.english}</p>
             <p className="muted">
               기준점수 프리셋(시행령 별표 2, {PUBLIC_DATA_CHECKED_AT} 확인·응시 연도 공고 재확인).
               성적은 접수마감일 역산 5년이 되는 해 1월 1일 이후 실시·1차 시험일 전까지
@@ -257,7 +272,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
       })()}
 
       {(() => {
-        const summary = studySummary(state.studyLogs, todayKey(), state.studyGoals?.dailyMinutes ?? 60);
+        const summary = derived.summary;
         const logs = [...(state.studyLogs ?? [])].reverse().slice(0, 7);
         return (
           <div className="card">
@@ -349,10 +364,10 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
 
       <div className="card">
         <h3>2차 약점 분석</h3>
-        {(() => { const weak = weakRubrics(state.answers); const ax = axisRates(state.answers);
+        {(() => { const weak = derived.weak; const ax = derived.axis;
           return weak.length === 0 ? <p className="muted">채점 기록이 쌓이면 항목별 약점이 표시됩니다.</p> : (<>
             <p className="muted">법령 근거 {ax.law ?? "-"}% · AI 판단 {ax.ai ?? "-"}% (누적 득점률, 조정 점수 반영)</p>
-            {essaySubjectRates(state.essays, state.answers).map((s) => (
+            {derived.essayRates.map((s) => (
               <div key={s.subject} style={{ marginBottom: 8 }}>
                 <div className="row" style={{ justifyContent: "space-between" }}>
                   <span>{s.subject}</span>
@@ -368,7 +383,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
       </div>
       <div className="card">
         <h3>최근 28일 추세</h3>
-        <TrendChart points={trendSeries(state, todayKey(), 28)} />
+        <TrendChart points={derived.trend} />
       </div>
 
       <div className="card">

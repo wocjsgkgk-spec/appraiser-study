@@ -7,13 +7,16 @@ import { leechCards } from "@/lib/ops";
 import { ratingPreviews, reviewProgress } from "@/lib/batch29";
 import type { AppState, CardRating } from "@/lib/types";
 import { uid, type Updater } from "./shared";
+import type { SearchTarget } from "@/lib/batch48";
 
 export default function CardsTab({
   state,
   update,
+  searchTarget,
 }: {
   state: AppState;
   update: Updater;
+  searchTarget?: SearchTarget | null;
 }) {
   const today = todayKey();
   const due = dueCards(state.cards, today);
@@ -39,6 +42,26 @@ export default function CardsTab({
       (!q || c.front.toLowerCase().includes(q) || c.back.toLowerCase().includes(q)));
   }, [state.cards, listQuery, listKind]);
   const current = due[Math.min(index, Math.max(0, due.length - 1))];
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  // 배치 48: 검색 결과에서 오면 목록에서 그 카드만 남기고 강조·스크롤한다.
+  const [seenTargetNonce, setSeenTargetNonce] = useState(0);
+  if (searchTarget && searchTarget.tab === "cards" && seenTargetNonce !== searchTarget.nonce) {
+    setSeenTargetNonce(searchTarget.nonce);
+    const card = state.cards.find((c) => c.id === searchTarget.id);
+    if (card) {
+      setListKind("전체");
+      setListQuery(card.front.slice(0, 40));
+      setListLimit(30);
+      setHighlightId(card.id);
+    }
+  }
+  useEffect(() => {
+    if (!highlightId) return;
+    const t = setTimeout(() => {
+      document.getElementById(`card-row-${highlightId}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 80);
+    return () => clearTimeout(t);
+  }, [highlightId]);
 
   function rate(rating: CardRating) {
     if (!current) return;
@@ -164,16 +187,16 @@ export default function CardsTab({
           <span className="muted">새 암기 카드 추가</span>
         </summary>
       <div className="card" style={{ marginTop: 12 }}>
-        <label>종류</label>
-        <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+        <label htmlFor="card-form-kind">종류</label>
+        <select id="card-form-kind" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
           {kindOptions.map((k) => (
             <option key={k} value={k}>{k}</option>
           ))}
         </select>
-        <label>앞면 (질문)</label>
-        <textarea rows={2} value={form.front} onChange={(e) => setForm({ ...form, front: e.target.value })} />
-        <label>뒷면 (답)</label>
-        <textarea rows={2} value={form.back} onChange={(e) => setForm({ ...form, back: e.target.value })} />
+        <label htmlFor="card-form-front">앞면 (질문)</label>
+        <textarea id="card-form-front" rows={2} value={form.front} onChange={(e) => setForm({ ...form, front: e.target.value })} />
+        <label htmlFor="card-form-back">뒷면 (답)</label>
+        <textarea id="card-form-back" rows={2} value={form.back} onChange={(e) => setForm({ ...form, back: e.target.value })} />
         <p><button className="primary" onClick={addCard}>등록</button></p>
       </div>
       </details>
@@ -220,7 +243,7 @@ export default function CardsTab({
             </thead>
             <tbody>
               {visibleCards.slice(0, listLimit).map((c) => (
-                <tr key={c.id}>
+                <tr key={c.id} id={`card-row-${c.id}`} className={c.id === highlightId ? "search-highlight" : undefined}>
                   <td>{c.front}</td>
                   <td>{c.kind}</td>
                   <td>{c.dueDate}</td>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { todayKey } from "@/lib/cards";
 import {
   clozeToCard,
@@ -21,6 +21,7 @@ import { checkedAtCounts, latestCheckedAt } from "@/lib/batch46";
 import { subjectAnswerBias } from "@/lib/batch47";
 import { uid, type Updater } from "./shared";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
+import type { SearchTarget } from "@/lib/batch48";
 
 interface LawHit {
   lawName: string;
@@ -42,9 +43,11 @@ interface LawArticle {
 export default function LawTab({
   state,
   update,
+  searchTarget,
 }: {
   state: AppState;
   update: Updater;
+  searchTarget?: SearchTarget | null;
 }) {
   const [query, setQuery] = useState("감정평가 및 감정평가사에 관한 법률");
   const [hits, setHits] = useState<LawHit[]>([]);
@@ -62,6 +65,24 @@ export default function LawTab({
     () => packAudit(publicStatutes(), publicCards("2000-01-01"), publicQuestions(), publicEssays()),
     [],
   );
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  // 배치 48: 검색 결과에서 오면 그 조문만 남기고 강조·스크롤한다.
+  const [seenTargetNonce, setSeenTargetNonce] = useState(0);
+  if (searchTarget && searchTarget.tab === "law" && seenTargetNonce !== searchTarget.nonce) {
+    setSeenTargetNonce(searchTarget.nonce);
+    const st = state.statutes.find((x) => x.id === searchTarget.id);
+    if (st) {
+      setStatuteFilter(st.article);
+      setHighlightId(st.id);
+    }
+  }
+  useEffect(() => {
+    if (!highlightId) return;
+    const t = setTimeout(() => {
+      document.getElementById(`statute-${highlightId}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 80);
+    return () => clearTimeout(t);
+  }, [highlightId]);
   const visibleStatutes = state.statutes.filter((st) => {
     const q = statuteFilter.trim();
     return !q || st.lawName.includes(q) || st.article.includes(q) || st.body.includes(q);
@@ -75,10 +96,13 @@ export default function LawTab({
     });
     if (result) {
       const r = result as ReturnType<typeof mergePublicPack>;
-      const total = r.addedStatutes + r.updatedStatutes + r.addedCards + r.addedQuestions + r.addedEssays;
+      const total = r.addedStatutes + r.updatedStatutes + r.addedCards + r.addedQuestions + r.addedEssays + r.updatedItems;
+      const preserved = r.preservedEdits > 0
+        ? ` 직접 고친 팩 항목 ${r.preservedEdits}개는 되돌리지 않고 보존했습니다.`
+        : "";
       setPackMessage(total === 0
-        ? "공개 자료 팩이 이미 모두 들어 있습니다. 중복으로 넣지 않았습니다."
-        : `공개 자료 팩을 반영했습니다: 조문 추가 ${r.addedStatutes}·원문 교체 ${r.updatedStatutes}, 카드 ${r.addedCards}장, 연습 문제 ${r.addedQuestions}개, 논술 연습 ${r.addedEssays}개. 기존 기록은 그대로입니다.`);
+        ? `공개 자료 팩이 이미 모두 들어 있습니다. 중복으로 넣지 않았습니다.${preserved}`
+        : `공개 자료 팩을 반영했습니다: 조문 추가 ${r.addedStatutes}·원문 교체 ${r.updatedStatutes}, 카드 ${r.addedCards}장, 연습 문제 ${r.addedQuestions}개, 논술 연습 ${r.addedEssays}개, 기존 팩 항목 갱신 ${r.updatedItems}개. 기존 기록은 그대로입니다.${preserved}`);
     }
   }
   const [form, setForm] = useState({
@@ -420,14 +444,14 @@ export default function LawTab({
         <details
           key={group.lawName}
           className="today-group"
-          open={Boolean(statuteFilter.trim()) || group.items.some((st) => st.id === clozeId)}
+          open={Boolean(statuteFilter.trim()) || group.items.some((st) => st.id === clozeId || st.id === highlightId)}
         >
           <summary>
             <span>{group.lawName}</span>
             <span className="muted">조문 {group.items.length}개</span>
           </summary>
           {group.items.map((st) => (
-        <div key={st.id} className="card">
+        <div key={st.id} id={`statute-${st.id}`} className={st.id === highlightId ? "card search-highlight" : "card"}>
           <div className="row">
             <strong>{st.lawName} {st.article}</strong>
             {st.needsCheck && <span className="badge danger">원문 확인 필요</span>}
@@ -487,28 +511,28 @@ export default function LawTab({
         </summary>
       <div className="card" ref={formRef}>
         <h3>조문 직접 등록</h3>
-        <label>법령명</label>
-        <input value={form.lawName} onChange={(e) => setForm({ ...form, lawName: e.target.value })} />
-        <label>조문 (예: 제2조(정의))</label>
-        <input value={form.article} onChange={(e) => setForm({ ...form, article: e.target.value })} />
-        <label>본문</label>
-        <textarea rows={4} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
+        <label htmlFor="law-form-name">법령명</label>
+        <input id="law-form-name" value={form.lawName} onChange={(e) => setForm({ ...form, lawName: e.target.value })} />
+        <label htmlFor="law-form-article">조문 (예: 제2조(정의))</label>
+        <input id="law-form-article" value={form.article} onChange={(e) => setForm({ ...form, article: e.target.value })} />
+        <label htmlFor="law-form-body">본문</label>
+        <textarea id="law-form-body" rows={4} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
         <div className="row">
           <div style={{ flex: 1 }}>
-            <label>공포일</label>
-            <input type="date" value={form.promulgatedAt} onChange={(e) => setForm({ ...form, promulgatedAt: e.target.value })} />
+            <label htmlFor="law-form-promulgated">공포일</label>
+            <input id="law-form-promulgated" type="date" value={form.promulgatedAt} onChange={(e) => setForm({ ...form, promulgatedAt: e.target.value })} />
           </div>
           <div style={{ flex: 1 }}>
-            <label>시행일</label>
-            <input type="date" value={form.effectiveAt} onChange={(e) => setForm({ ...form, effectiveAt: e.target.value })} />
+            <label htmlFor="law-form-effective">시행일</label>
+            <input id="law-form-effective" type="date" value={form.effectiveAt} onChange={(e) => setForm({ ...form, effectiveAt: e.target.value })} />
           </div>
           <div style={{ flex: 1 }}>
-            <label>개정일</label>
-            <input type="date" value={form.revisedAt} onChange={(e) => setForm({ ...form, revisedAt: e.target.value })} />
+            <label htmlFor="law-form-revised">개정일</label>
+            <input id="law-form-revised" type="date" value={form.revisedAt} onChange={(e) => setForm({ ...form, revisedAt: e.target.value })} />
           </div>
         </div>
-        <label>출처 URL</label>
-        <input value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} />
+        <label htmlFor="law-form-source">출처 URL</label>
+        <input id="law-form-source" value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} />
         <p><button className="primary" onClick={addStatute}>조문 등록</button></p>
       </div>
       </details>

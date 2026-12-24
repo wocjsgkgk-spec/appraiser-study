@@ -64,17 +64,21 @@ export function validateSyncPayload(body: unknown): SyncValidation {
 }
 
 /**
- * 충돌 판정: 서버에 행이 있고, 클라이언트 기준 시각과 서버 시각이 다르면
- * 다른 기기가 먼저 올린 것으로 본다. 기준 시각이 없으면(첫 동기화) 충돌로 보지 않는다.
+ * 충돌 판정(배치 48): 서버에 행이 있는데 클라이언트 기준 시각이 없으면
+ * 이 기기가 서버 상태를 확인한 적이 없는 것이므로 충돌로 본다.
+ * 기준 시각이 있고 서버 시각과 다르면 다른 기기가 먼저 올린 것이다.
+ * 서버 행이 없을 때만 충돌이 아니다(첫 업로드).
  */
 export function hasSyncConflict(
   serverUpdatedAt: string | null,
   baseUpdatedAt: string | null,
 ): boolean {
-  if (!serverUpdatedAt || !baseUpdatedAt) return false;
+  if (!serverUpdatedAt) return false;
   const server = Date.parse(serverUpdatedAt);
+  if (Number.isNaN(server)) return true;
+  if (!baseUpdatedAt) return true;
   const base = Date.parse(baseUpdatedAt);
-  if (Number.isNaN(server) || Number.isNaN(base)) return false;
+  if (Number.isNaN(base)) return true;
   return server !== base;
 }
 

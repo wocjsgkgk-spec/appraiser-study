@@ -7,16 +7,19 @@ import { HEADER_ICONS } from "@/lib/batch40";
 
 /** 전역 커맨드 팔레트: Ctrl/⌘+K, 방향키·Enter·Esc, 탭 이동+통합 검색+테마 */
 export default function CommandPalette({
-  state, go, onTheme,
+  state, go, onTheme, goHit,
 }: {
   state: AppState;
   go: (tab: string) => void;
   onTheme: () => void;
+  goHit?: (hit: { tab: string; id: string; kind: string }) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -30,13 +33,21 @@ export default function CommandPalette({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  useEffect(() => { if (open) inputRef.current?.focus(); }, [open]);
+  useEffect(() => {
+    if (open) { wasOpenRef.current = true; inputRef.current?.focus(); }
+    else if (wasOpenRef.current) {
+      // 배치 48: 닫으면 열었던 버튼으로 포커스를 되돌린다.
+      wasOpenRef.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [open]);
 
   const items: PaletteItem[] = useMemo(() => {
     const actions = filterPalette(PALETTE_ACTIONS, query);
     const hits = query.trim()
       ? searchAll(state, query, 8).map((h, i) => ({
-          id: `hit-${i}-${h.title}`, label: h.title, detail: `${h.kind} · ${h.detail}`, tab: h.tab,
+          id: `hit-${i}-${h.id}`, label: h.title, detail: `${h.kind} · ${h.detail}`, tab: h.tab,
+          targetId: h.id, targetKind: h.kind,
         }))
       : [];
     return [...actions, ...hits];
@@ -44,7 +55,7 @@ export default function CommandPalette({
 
   if (!open) {
     return (
-      <button type="button" className="palette-trigger" onClick={() => setOpen(true)}
+      <button type="button" ref={triggerRef} className="palette-trigger" onClick={() => setOpen(true)}
         aria-label="커맨드 팔레트 열기 (Ctrl K)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" focusable="false"><path d={HEADER_ICONS.search} /></svg>
         <span className="header-btn-label">빠른 이동·검색</span><kbd aria-hidden="true">⌘K</kbd>
@@ -55,7 +66,9 @@ export default function CommandPalette({
     if (!item) return;
     setOpen(false);
     if (item.action === "theme") onTheme();
-    else if (item.tab) go(item.tab);
+    else if (item.tab && item.targetId && goHit) {
+      goHit({ tab: item.tab, id: item.targetId, kind: item.targetKind ?? "" });
+    } else if (item.tab) go(item.tab);
   };
   return (
     <div className="palette-backdrop" role="presentation" onClick={() => setOpen(false)}>

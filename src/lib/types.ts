@@ -257,6 +257,8 @@ export interface AppState {
   quickNotes?: QuickNote[];
   /** 7일 계획표 체크 (배치 24, 날짜 -> first/second) */
   planChecks?: Record<string, string[]>;
+  /** 공개 팩 적용 시점 내용 지문 (배치 48, 항목 id -> 지문). 사용자 수정 보존용 */
+  packFingerprints?: Record<string, string>;
 }
 
 export interface QuickNote {

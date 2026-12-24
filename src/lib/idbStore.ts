@@ -1,5 +1,6 @@
 // jakearchibald/idb 8.0.4 (ISC) — 출처 docs/NOTICE.md
 import { openDB, type IDBPDatabase } from "idb";
+import { orderStoredCandidates } from "./batch48.ts";
 
 const DB_NAME = "appraiser-study-db";
 const STORE = "state";
@@ -83,15 +84,13 @@ export function createSaveSerializer(
 }
 
 /**
- * 초기 데이터 후보 순서(배치 27): IndexedDB를 먼저, 손상됐으면
- * localStorage 정상본으로 폴백할 수 있게 후보 목록을 만든다.
+ * 초기 데이터 후보 순서(배치 27, 48): 저장 세대·시각이 최신인 본부터,
+ * 손상됐으면 다음 후보로 폴백할 수 있게 후보 목록을 만든다.
+ * 구버전 원문(세대 0)끼리는 IndexedDB를 먼저 둔다.
  */
 export function initialRawCandidates(
   idbRaw: string | null,
   localRaw: string | null,
-): { raw: string; source: "idb" | "local" }[] {
-  const out: { raw: string; source: "idb" | "local" }[] = [];
-  if (idbRaw) out.push({ raw: idbRaw, source: "idb" });
-  if (localRaw && localRaw !== idbRaw) out.push({ raw: localRaw, source: "local" });
-  return out;
+): { raw: string; source: "idb" | "local"; generation: number; savedAt: number }[] {
+  return orderStoredCandidates(idbRaw, localRaw);
 }

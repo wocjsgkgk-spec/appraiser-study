@@ -26,6 +26,9 @@ export interface PaletteItem {
   detail: string;
   tab?: string;
   action?: "theme";
+  /** 검색 항목 id와 종류(배치 48: 항목까지 이동) */
+  targetId?: string;
+  targetKind?: string;
 }
 export const PALETTE_ACTIONS: PaletteItem[] = [
   { id: "tab-today", label: "오늘 학습으로 이동", detail: "콕핏·미션·큐", tab: "today" },

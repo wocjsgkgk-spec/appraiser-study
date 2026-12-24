@@ -75,6 +75,8 @@ export default function HandwrittenPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const urlsRef = useRef<string[]>([]);
+  // 배치 48: 파일 교체 세대. 늦게 끝난 이전 파일 추출 결과를 버린다.
+  const fileGenRef = useRef(0);
   const [seenEditingId, setSeenEditingId] = useState<string | null>(null);
 
   // 세션 미리보기 URL은 화면을 떠날 때 해제한다. 파일 본문은 저장하지 않는다.
@@ -116,6 +118,7 @@ export default function HandwrittenPanel({
       setMessage(check.error);
       return;
     }
+    const gen = ++fileGenRef.current;
     urlsRef.current.forEach((u) => URL.revokeObjectURL(u));
     const urls = files.map((f) => URL.createObjectURL(f));
     urlsRef.current = urls;
@@ -134,6 +137,10 @@ export default function HandwrittenPanel({
     setSelectedMemoId(null);
     setSavedNote("");
     setMessage("");
+    // 배치 48: 새 파일로 바꾸면 이전 파일의 전사 텍스트를 비운다.
+    // 첨삭 메모는 기록 편집 중(같은 파일 재업로드 확인)일 때만 유지한다.
+    setTranscript("");
+    if (!editing) setMemos([]);
 
     if (check.kind === "image") {
       setExtractState("none");
@@ -143,8 +150,10 @@ export default function HandwrittenPanel({
     setExtractState("extracting");
     try {
       const bytes = new Uint8Array(await first.arrayBuffer());
+      if (gen !== fileGenRef.current) return;
       // pdf.js 추출을 먼저 쓰고, 실패하면 기존 경량 추출로 폴백한다.
       const result = await extractPdfTextWithPdfJs(bytes).catch(() => extractPdfText(bytes));
+      if (gen !== fileGenRef.current) return;
       setFile((prev) =>
         prev ? { ...prev, pageCount: result.pageCount > 0 ? result.pageCount : prev.pageCount } : prev,
       );
@@ -157,12 +166,14 @@ export default function HandwrittenPanel({
         setMessage("텍스트 레이어가 없는 PDF입니다(스캔본 등). 아래 칸에 답안 내용을 직접 입력해 채점하세요.");
       }
     } catch {
+      if (gen !== fileGenRef.current) return;
       setExtractState("error");
       setMessage("PDF 텍스트 추출에 실패했습니다. 아래 칸에 답안 내용을 직접 입력해 채점하세요.");
     }
   }
 
   function resetAll() {
+    fileGenRef.current += 1;
     urlsRef.current.forEach((u) => URL.revokeObjectURL(u));
     urlsRef.current = [];
     setFile(null);
@@ -383,8 +394,9 @@ export default function HandwrittenPanel({
           {pending && (
             <div className="card">
               <h3>{pending.page}쪽 첨삭 메모 추가 (x {pending.x}%, y {pending.y}%)</h3>
-              <label>종류</label>
+              <label htmlFor="hw-memo-kind">종류</label>
               <select
+                id="hw-memo-kind"
                 value={pendingKind}
                 onChange={(e) => setPendingKind(e.target.value as AnnotationKind)}
               >
@@ -392,8 +404,9 @@ export default function HandwrittenPanel({
                   <option key={kind} value={kind}>{label}</option>
                 ))}
               </select>
-              <label>메모</label>
+              <label htmlFor="hw-memo-text">메모</label>
               <textarea
+                id="hw-memo-text"
                 rows={2}
                 value={pendingText}
                 aria-label="첨삭 메모 내용"

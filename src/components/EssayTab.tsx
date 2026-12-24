@@ -35,6 +35,7 @@ import {
   uid,
   type Updater,
 } from "./shared";
+import type { SearchTarget } from "@/lib/batch48";
 
 interface RubricDraft {
   name: string;
@@ -47,9 +48,11 @@ interface RubricDraft {
 export default function EssayTab({
   state,
   update,
+  searchTarget,
 }: {
   state: AppState;
   update: Updater;
+  searchTarget?: SearchTarget | null;
 }) {
   const [essayId, setEssayId] = useState(state.essays[0]?.id ?? "");
   const [answerText, setAnswerText] = useState(() => {
@@ -96,6 +99,21 @@ export default function EssayTab({
   const [viewAnswerId, setViewAnswerId] = useState<string | null>(null);
 
   const essay = state.essays.find((e) => e.id === essayId) ?? state.essays[0];
+  // 배치 48: 검색 결과에서 오면 그 문항을 선택한다(초안 복원 포함).
+  const [seenTargetNonce, setSeenTargetNonce] = useState(0);
+  if (searchTarget && searchTarget.tab === "essay" && seenTargetNonce !== searchTarget.nonce) {
+    setSeenTargetNonce(searchTarget.nonce);
+    if (state.essays.some((e) => e.id === searchTarget.id) && essayId !== searchTarget.id) {
+      setEssayId(searchTarget.id);
+      setViewAnswerId(null);
+      setMemoEditing(null);
+      const draft = typeof window === "undefined"
+        ? undefined
+        : parseEssayDraftMap(localStorage.getItem(DRAFT_KEY))[searchTarget.id];
+      setAnswerText(draft?.text ?? "");
+      setDraftSavedAt(draft?.savedAt ?? "");
+    }
+  }
 
   /** 답안 입력 + 문항별 임시저장 (탭 이동·새로고침·문항 전환에도 유지, 배치 27) */
   function applyAnswerText(text: string) {
@@ -293,8 +311,9 @@ export default function EssayTab({
       {showForm && (
         <div className="card">
           <h3>논술 문항 등록</h3>
-          <label>과목</label>
+          <label htmlFor="essay-form-subject">과목</label>
           <select
+            id="essay-form-subject"
             value={form.subject}
             onChange={(e) => setForm({ ...form, subject: e.target.value as Subject2 })}
           >
@@ -302,17 +321,18 @@ export default function EssayTab({
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
-          <label>제목</label>
-          <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-          <label>문제 지문</label>
-          <textarea rows={3} value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
-          <label>모범답안·학원 채점안 (선택, 보정 자료)</label>
-          <textarea rows={4} value={form.modelAnswer} placeholder="있으면 채점 결과에서 내 답안과 나란히 비교할 수 있습니다." onChange={(e) => setForm({ ...form, modelAnswer: e.target.value })} />
+          <label htmlFor="essay-form-title">제목</label>
+          <input id="essay-form-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          <label htmlFor="essay-form-prompt">문제 지문</label>
+          <textarea id="essay-form-prompt" rows={3} value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
+          <label htmlFor="essay-form-model">모범답안·학원 채점안 (선택, 보정 자료)</label>
+          <textarea id="essay-form-model" rows={4} value={form.modelAnswer} placeholder="있으면 채점 결과에서 내 답안과 나란히 비교할 수 있습니다." onChange={(e) => setForm({ ...form, modelAnswer: e.target.value })} />
           <h3>채점기준표 항목</h3>
           {rubricDrafts.map((r, i) => (
             <div key={i} className="card">
-              <label>항목명</label>
+              <label htmlFor={`rubric-name-${i}`}>항목명</label>
               <input
+                id={`rubric-name-${i}`}
                 value={r.name}
                 onChange={(e) => {
                   const next = [...rubricDrafts];
@@ -322,8 +342,9 @@ export default function EssayTab({
               />
               <div className="row">
                 <div style={{ flex: 1 }}>
-                  <label>배점</label>
+                  <label htmlFor={`rubric-score-${i}`}>배점</label>
                   <input
+                    id={`rubric-score-${i}`}
                     type="number"
                     value={r.maxScore}
                     onChange={(e) => {
@@ -334,8 +355,9 @@ export default function EssayTab({
                   />
                 </div>
                 <div style={{ flex: 1 }}>
-                  <label>축 구분</label>
+                  <label htmlFor={`rubric-axis-${i}`}>축 구분</label>
                   <select
+                    id={`rubric-axis-${i}`}
                     value={r.axis}
                     onChange={(e) => {
                       const next = [...rubricDrafts];
@@ -348,8 +370,9 @@ export default function EssayTab({
                   </select>
                 </div>
               </div>
-              <label>필수 키워드 (쉼표 구분)</label>
+              <label htmlFor={`rubric-keywords-${i}`}>필수 키워드 (쉼표 구분)</label>
               <input
+                id={`rubric-keywords-${i}`}
                 value={r.keywords}
                 onChange={(e) => {
                   const next = [...rubricDrafts];
@@ -357,8 +380,9 @@ export default function EssayTab({
                   setRubricDrafts(next);
                 }}
               />
-              <label>근거 법령·조문 (법령 근거 항목)</label>
+              <label htmlFor={`rubric-basis-${i}`}>근거 법령·조문 (법령 근거 항목)</label>
               <input
+                id={`rubric-basis-${i}`}
                 value={r.legalBasis}
                 onChange={(e) => {
                   const next = [...rubricDrafts];

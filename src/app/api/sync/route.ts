@@ -98,7 +98,7 @@ export async function PUT(req: Request) {
   const { state, baseUpdatedAt, force } = validated.upload;
 
   try {
-    if (!force && baseUpdatedAt) {
+    if (!force) {
       const current = await fetchRow(cfg);
       if (current && hasSyncConflict(current.updatedAt, baseUpdatedAt)) {
         return json(

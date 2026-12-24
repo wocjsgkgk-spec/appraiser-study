@@ -54,6 +54,7 @@ import { densityLabel, nextDensity, normalizeDensity, toastMessage, type Density
 import { hashForTab, msUntilNextMidnight, tabDocumentTitle, tabFromHash, type TabId } from "@/lib/batch29";
 import { SAVE_PING_KEY, dockScrollLeft, foreignSaveAction, isForeignSavePing, serializeSavePing } from "@/lib/batch31";
 import { HEADER_ICONS, studyStages } from "@/lib/batch40";
+import { wrapStoredState, type SearchTarget } from "@/lib/batch48";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
 // 다중 탭 안전(배치 31): 탭마다 고유 id와 마지막으로 본 저장 신호를 모듈에 둔다.
@@ -239,6 +240,12 @@ export default function Home() {
   }, [theme]);
   const [recovered, setRecovered] = useState(false);
   const [foreignSave, setForeignSave] = useState(false);
+  // 배치 48: 저장 세대와 다른 탭 저장 배너 상태를 ref로도 들고 있어
+  // update가 최신본을 덮지 않게 한다.
+  const generationRef = useRef(0);
+  const foreignSaveRef = useRef(false);
+  const foreignChainRef = useRef<Promise<void>>(Promise.resolve());
+  const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
   // 다중 탭 안전(배치 31): 탭마다 고유 id를 갖고 저장 성공 시 신호를 남긴다.
   const stateRef = useRef<AppState | null>(null);
   const [queueRef] = useAutoAnimate<HTMLDivElement>();
@@ -261,6 +268,11 @@ export default function Home() {
       return next;
     });
   }, []);
+
+  const goSearchHit = useCallback((hit: { tab: string; id: string; kind: string }) => {
+    setSearchTarget({ tab: hit.tab, id: hit.id, kind: hit.kind, nonce: Date.now() });
+    goTab(hit.tab as Tab);
+  }, [goTab]);
 
   // 처음 열 때 해시 탭 복원 + 뒤로/앞으로 가기 동기화 + 탭별 문서 제목
   useEffect(() => {
@@ -320,7 +332,8 @@ export default function Home() {
         const seed = seedState(todayKey());
         stateRef.current = seed;
         setState(seed);
-        void saveStateToIdb(JSON.stringify(seed));
+        generationRef.current = 1;
+        void saveStateToIdb(wrapStoredState(JSON.stringify(seed), 1, Date.now()));
         return;
       }
       let lastCorrupt: string | null = null;
@@ -329,7 +342,11 @@ export default function Home() {
           const parsed = parseImportedState(candidate.raw);
           stateRef.current = parsed;
           setState(parsed);
-          if (candidate.source === "local") void saveStateToIdb(JSON.stringify(parsed));
+          generationRef.current = candidate.generation;
+          if (candidate.source === "local") {
+            // 폴백본이 최신이면 같은 세대로 IndexedDB에도 옮겨 둔다.
+            void saveStateToIdb(wrapStoredState(JSON.stringify(parsed), candidate.generation, candidate.savedAt || Date.now()));
+          }
           if (lastCorrupt !== null) setRecovered(true);
           return;
         } catch {
@@ -380,37 +397,59 @@ export default function Home() {
       () => { writeSavePing(); setStorageError(""); },
     ),
   ).current;
-  const update = useCallback((fn: (s: AppState) => AppState) => {
+  const applyUpdate = useCallback((fn: (s: AppState) => AppState) => {
     const prev = stateRef.current;
     if (!prev) return;
     const next = fn(prev);
     stateRef.current = next;
     setState(next);
-    saveSerialized(JSON.stringify(next));
+    generationRef.current += 1;
+    saveSerialized(wrapStoredState(JSON.stringify(next), generationRef.current, Date.now()));
   }, [saveSerialized]);
 
   // 다른 탭이 저장하면 최신본을 다시 불러온다(배치 31).
   // 입력 중이면 쓰던 내용을 지키기 위해 배너로만 알리고, 버튼으로 불러온다.
+  // 배치 48: 세대·시각이 최신인 본(IndexedDB/localStorage 중)을 고른다.
   const reloadLatest = useCallback(async () => {
-    const raw = (await loadStateFromIdb()) ?? localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    try {
-      const parsed = parseImportedState(raw);
-      if (JSON.stringify(parsed) !== JSON.stringify(stateRef.current)) {
-        stateRef.current = parsed;
-        setState(parsed);
-        toast.success("다른 탭의 최신 학습 기록을 불러왔습니다.");
-      }
-      setForeignSave(false);
-    } catch { /* 깨진 최신본이면 현재 화면을 유지한다 */ }
+    const candidates = initialRawCandidates(
+      await loadStateFromIdb(),
+      localStorage.getItem(STORAGE_KEY),
+    );
+    for (const candidate of candidates) {
+      try {
+        const parsed = parseImportedState(candidate.raw);
+        if (JSON.stringify(parsed) !== JSON.stringify(stateRef.current)) {
+          stateRef.current = parsed;
+          setState(parsed);
+          toast.success("다른 탭의 최신 학습 기록을 불러왔습니다.");
+        }
+        generationRef.current = Math.max(generationRef.current, candidate.generation);
+        foreignSaveRef.current = false;
+        setForeignSave(false);
+        return;
+      } catch { /* 깨진 후보면 다음 후보를 본다 */ }
+    }
   }, []);
+
+  const update = useCallback((fn: (s: AppState) => AppState) => {
+    if (!foreignSaveRef.current) {
+      applyUpdate(fn);
+      return;
+    }
+    // 배치 48: 배너가 떠 있는 동안의 저장은 최신본을 먼저 불러온 뒤
+    // 그 위에 적용한다. 오래된 화면 상태로 최신 기록을 덮지 않는다.
+    foreignChainRef.current = foreignChainRef.current.then(async () => {
+      if (foreignSaveRef.current) await reloadLatest();
+      applyUpdate(fn);
+    });
+  }, [applyUpdate, reloadLatest]);
   useEffect(() => {
     const check = (raw: string | null) => {
       if (!isForeignSavePing(raw, TAB_ID, lastSeenPingRaw, SAVE_BASELINE)) return;
       lastSeenPingRaw = raw;
       const el = document.activeElement;
       const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el as HTMLElement).isContentEditable);
-      if (foreignSaveAction(typing) === "banner") setForeignSave(true);
+      if (foreignSaveAction(typing) === "banner") { foreignSaveRef.current = true; setForeignSave(true); }
       else void reloadLatest();
     };
     const onStorage = (e: StorageEvent) => { if (e.key === SAVE_PING_KEY) check(e.newValue); };
@@ -555,7 +594,7 @@ export default function Home() {
         onTheme={cycleTheme}
         density={density}
         onDensity={cycleDensity}
-        palette={<><AppTourButton /><CommandPalette state={state} go={(t) => goTab(t as Tab)} onTheme={cycleTheme} /></>}
+        palette={<><AppTourButton /><CommandPalette state={state} go={(t) => goTab(t as Tab)} onTheme={cycleTheme} goHit={goSearchHit} /></>}
         firstDday={
           state.examDates?.first
             ? ddayLabel(daysUntil(state.examDates.first, today))
@@ -578,8 +617,9 @@ export default function Home() {
       )}
       {foreignSave && (
         <div className="banner" role="alert">
-          다른 탭에서 학습 기록이 저장됐습니다. 지금 화면은 이전 기록이라,
-          이대로 저장하면 최신 기록을 덮을 수 있습니다.{" "}
+          다른 탭에서 학습 기록이 저장됐습니다. 입력 중이라 바로 바꾸지
+          않았습니다. 다음 저장은 최신 기록을 불러온 뒤 그 위에 반영되니
+          덮어쓰지 않습니다.{" "}
           <button type="button" className="primary" onClick={() => void reloadLatest()}>
             최신 기록 불러오기
           </button>
@@ -762,9 +802,9 @@ export default function Home() {
                 <button
                   className="ghost"
                   aria-label={`${hit.title}으로 이동`}
-                  onClick={() => goTab(hit.tab)}
+                  onClick={() => goSearchHit(hit)}
                 >
-                  이동
+                  항목으로 이동
                 </button>
               </div>
             ))}
@@ -798,11 +838,11 @@ export default function Home() {
           </p>
         </section>
       )}
-      {tab === "quiz" && <QuizTab state={state} update={update} />}
-      {tab === "essay" && <EssayTab state={state} update={update} />}
+      {tab === "quiz" && <QuizTab state={state} update={update} searchTarget={searchTarget} />}
+      {tab === "essay" && <EssayTab state={state} update={update} searchTarget={searchTarget} />}
       {tab === "calc" && <CalcTab state={state} update={update} />}
-      {tab === "cards" && <CardsTab state={state} update={update} />}
-      {tab === "law" && <LawTab state={state} update={update} />}
+      {tab === "cards" && <CardsTab state={state} update={update} searchTarget={searchTarget} />}
+      {tab === "law" && <LawTab state={state} update={update} searchTarget={searchTarget} />}
       {tab === "tutor" && <TutorTab state={state} update={update} />}
       {tab === "stats" && <StatsTab state={state} update={update} go={(t) => goTab(t as Tab)} />}
       {tab === "backup" && (

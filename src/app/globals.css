@@ -535,7 +535,8 @@ button.rate-vague:hover:not(:disabled) {
 button.rate-known {
   background: var(--good);
   border-color: var(--good);
-  color: #ffffff;
+  /* 배치 48: 다크 모드 밝은 --good 위 흰 글자는 대비가 낮아 표면색을 쓴다 */
+  color: var(--surface);
 }
 button.rate-known:hover:not(:disabled) {
   filter: brightness(1.08);
@@ -1173,11 +1174,11 @@ del.diff-del {
 .hw-memo-list { list-style: none; margin: 6px 0; padding: 0; }
 .hw-memo-list li { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
 .hw-memo-item {
-  flex: 1; text-align: left; border: 1px solid var(--line); background: #f4f6f9;
+  flex: 1; text-align: left; border: 1px solid var(--line); background: var(--surface-muted); color: var(--text);
   border-radius: 8px; padding: 8px 10px; font-size: 14px; overflow-wrap: anywhere;
 }
 button.hw-memo-item { cursor: pointer; font-family: inherit; color: inherit; }
-.hw-memo-active .hw-memo-item { border-color: var(--danger); background: #fdecea; }
+.hw-memo-active .hw-memo-item { border-color: var(--danger); background: var(--danger-soft); }
 
 /* 벤더링 배치: pdf.js 캔버스, uPlot, vaul 시트, KaTeX */
 .hw-pdf-canvas { display: block; width: 100%; height: auto; background: #fff; }
@@ -2121,3 +2122,7 @@ th,td{overflow-wrap:anywhere}
 .app-qr{margin-top:14px}
 .app-qr>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 .study-ring>span{display:inline-flex;align-items:baseline;justify-content:center;white-space:nowrap}
+
+/* 배치 48: 검색 결과 항목 강조 */
+.search-highlight { outline: 2px solid var(--gold); outline-offset: 2px; }
+tr.search-highlight { outline-offset: -2px; background: var(--gold-soft); }

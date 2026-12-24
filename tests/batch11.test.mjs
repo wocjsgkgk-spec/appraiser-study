@@ -52,7 +52,7 @@ test("동기화 페이로드 검증: 정상·형식 오류·충돌 판정·URL �
   assert.equal(hasSyncConflict("2026-12-17T01:00:00Z", "2026-12-17T00:00:00Z"), true);
   assert.equal(hasSyncConflict("2026-12-17T00:00:00Z", "2026-12-17T00:00:00.000Z"), false);
   assert.equal(hasSyncConflict(null, "2026-12-17T00:00:00Z"), false);
-  assert.equal(hasSyncConflict("2026-12-17T01:00:00Z", null), false);
+  assert.equal(hasSyncConflict("2026-12-17T01:00:00Z", null), true); // 배치 48: 기준 시각 없으면 충돌
 
   assert.equal(normalizeSupabaseUrl("https://x.supabase.co/"), "https://x.supabase.co");
   assert.equal(normalizeSupabaseUrl("javascript:alert(1)"), null);

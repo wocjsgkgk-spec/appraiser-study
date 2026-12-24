@@ -22,6 +22,7 @@ import { SUBJECTS_1, WRONG_REASONS, type AppState, type Confidence, type Questio
 
 const CONFIDENCE_LABEL: Record<Confidence, string> = { sure: "확실", vague: "애매", guess: "찍음" };
 import { uid, type Updater } from "./shared";
+import type { SearchTarget } from "@/lib/batch48";
 import Markdown from "./Markdown";
 
 type Mode = QuizMode;
@@ -29,9 +30,11 @@ type Mode = QuizMode;
 export default function QuizTab({
   state,
   update,
+  searchTarget,
 }: {
   state: AppState;
   update: Updater;
+  searchTarget?: SearchTarget | null;
 }) {
   const [mode, setMode] = useState<Mode>("all");
   const [index, setIndex] = useState(0);
@@ -90,6 +93,21 @@ export default function QuizTab({
   // 오답 졸업 등으로 현재 문제가 바뀌면 이전 선택 표시가 새 문제에 남지 않게 한다.
   const pickedForCurrent = picked !== null && pickedQuestionId === current?.id ? picked : null;
   const currentId = current?.id;
+  // 배치 48: 검색 결과에서 오면 그 문제를 바로 연다(렌더 중 상태 조정).
+  const [seenTargetNonce, setSeenTargetNonce] = useState(0);
+  if (searchTarget && searchTarget.tab === "quiz" && seenTargetNonce !== searchTarget.nonce) {
+    setSeenTargetNonce(searchTarget.nonce);
+    const idx = state.questions.findIndex((q) => q.id === searchTarget.id);
+    if (idx >= 0) {
+      setMode("all");
+      setUnitFilter("");
+      setYearFilter("");
+      setIndex(idx);
+      setPicked(null);
+      setPickedQuestionId(null);
+      setMessage("검색한 문제를 열었습니다.");
+    }
+  }
   useEffect(() => { startedAtRef.current = Date.now(); }, [currentId, mode]);
   const stats = subjectStats(state.attempts);
 

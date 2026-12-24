@@ -441,6 +441,14 @@ export function parseImportedState(json: string): AppState {
           restDays: typeof data.plan.restDays === "string" ? data.plan.restDays.slice(0, 100) : undefined }
       : undefined,
     quickNotes: normalizeQuickNotes(data.quickNotes),
+    packFingerprints: isRecord(data.packFingerprints)
+      ? Object.fromEntries(
+          Object.entries(data.packFingerprints)
+            .filter((entry): entry is [string, string] =>
+              entry[0].length <= 100 && typeof entry[1] === "string" && entry[1].length <= 60)
+            .slice(0, 2000),
+        )
+      : undefined,
     planChecks: normalizePlanChecks(data.planChecks),
     englishScore: isRecord(data.englishScore)
       ? {

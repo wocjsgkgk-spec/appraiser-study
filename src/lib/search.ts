@@ -26,6 +26,8 @@ export function matchesQuery(text: string, query: string): boolean {
 }
 
 export interface SearchHit {
+  /** 항목 id(배치 48: 탭이 아니라 항목까지 이동) */
+  id: string;
   kind: "1차 문제" | "2차 문항" | "법령 조문" | "암기 카드";
   title: string;
   detail: string;
@@ -58,5 +60,5 @@ export function searchAll(state: AppState, query: string, limit = 20): SearchHit
     const fuse = new Fuse(indexed, { keys: ["title", "text"], threshold: 0.35, ignoreLocation: true, minMatchCharLength: 2 });
     fuzzy = fuse.search(q).map((r) => r.item).filter((h) => !seen.has(`${h.kind}:${h.id}`));
   }
-  return [...exact, ...fuzzy].slice(0, limit).map((h) => ({ kind: h.kind, title: h.title, detail: h.detail, tab: h.tab }));
+  return [...exact, ...fuzzy].slice(0, limit).map((h) => ({ id: h.id, kind: h.kind, title: h.title, detail: h.detail, tab: h.tab }));
 }
