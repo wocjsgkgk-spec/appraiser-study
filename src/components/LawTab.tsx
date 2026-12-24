@@ -18,6 +18,7 @@ import { packAudit } from "@/lib/batch42";
 import { answerPositionExtremes, thinUnitsBySubject } from "@/lib/batch43";
 import { nextStudyUnits, packHealth, statuteLawCounts } from "@/lib/batch45";
 import { checkedAtCounts, latestCheckedAt } from "@/lib/batch46";
+import { subjectAnswerBias } from "@/lib/batch47";
 import { uid, type Updater } from "./shared";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
 
@@ -290,6 +291,16 @@ export default function LawTab({
               .map((r) => `${r.lawName} ${r.count}개`)
               .join(" · ")}
             .
+          </p>
+          <p className="muted">
+            과목별 정답 편중:{" "}
+            {subjectAnswerBias(publicQuestions())
+              .map(
+                (r) =>
+                  `${r.subject} ${r.topPosition}번 ${Math.round(r.topRatio * 100)}%${r.biased ? "(편중)" : ""}`,
+              )
+              .join(" · ")}
+            . 편중 과목의 새 문제는 적은 번호 쪽으로 배치합니다.
           </p>
           {audit.thinUnits.length > 0 ? (
             <p className="muted">
