@@ -2225,3 +2225,95 @@ th{background:var(--surface-muted)}
 
 /* 배치 59: 법령 검색 고정 바 */
 .law-search-sticky{position:sticky;top:8px;z-index:20;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--border)}
+
+/* ============================================================
+   배치 60 — PC 디자인·UI 재조치 (모바일 유지)
+   감사(1280/1440/1920px 전 9탭): 나머지 8개 탭이 모바일 1열
+   전폭(1036~1108px), 히어로 431px, 사이드바 떠 있는 카드+빈 공간,
+   카드 좌측선 15px 어긋남, 베이지 일변도로 경계 대비 약함,
+   1920px 본문 60%만 사용, 1280px 큐 1열, 표 전폭.
+   방향: PC(≥1180px) 전용 규칙으로만 구조를 바꾸고 모바일은 건드리지
+   않는다. 탭별 콘텐츠 폭, 전고 사이드 레일, 히어로 압축, 중립 표면.
+   ============================================================ */
+.law-search-sticky{border-bottom:1px solid var(--line)}
+@media (min-width:1180px){
+  :root{--shell-width:1600px;--sidebar-width:248px;--shell-gutter:36px}
+  body{background:var(--bg)}
+  /* 헤더 압축: 부제는 한 줄로, 액션 버튼 높이 통일 */
+  .app-header-inner{padding-block:10px}
+  .brand-subtitle{font-size:12.5px}
+  .header-actions button{min-height:40px;border-radius:10px}
+  /* 사이드바: 떠 있는 카드 → 전고 레일, 단축키 안내는 하단 고정 */
+  nav.tabs{
+    top:calc(var(--header-height) + 16px);bottom:16px;max-height:none;
+    display:flex;flex-direction:column;border-radius:16px;padding:12px;
+    border:1px solid var(--line);background:var(--surface);
+  }
+  nav.tabs button{min-height:46px;padding:10px 14px;font-size:14.5px;border-radius:10px;position:relative}
+  nav.tabs button.active{box-shadow:inset 3px 0 0 var(--gold)}
+  .nav-hint{margin-top:auto;padding:12px 8px 4px;border-top:1px solid var(--line);font-size:12px;line-height:1.55;color:var(--muted)}
+  /* 본문 위계 */
+  main{padding-top:24px}
+  .tab-section>h2:first-child,section>h2:first-child{font-size:22px;margin:2px 0 14px}
+  .card{padding:20px 22px;margin:12px 0;border-color:var(--line)}
+  .card h3{font-size:17px}
+  button.primary,button.ghost,button.danger{min-height:42px;border-radius:10px}
+  /* 카드 좌측선 정렬: 접이식 그룹 안 카드 들여쓰기 제거 */
+  .today-group>*:not(summary){margin-inline:0}
+  .today-group{padding:0 0 2px}
+  /* 히어로 압축: 첫 화면에서 큐가 보이게 */
+  .study-hero{padding:18px 22px;gap:18px;align-items:center}
+  .study-hero-title{font-size:26px;margin-bottom:8px}
+  .study-ring{width:84px;height:84px}
+  .study-ring span{font-size:21px}
+  .study-goal-input{max-width:620px;min-height:44px}
+  .hero-next{min-height:44px}
+  .study-stages{margin-top:10px}
+  .study-stage{padding:7px 10px}
+  .cockpit-strip{margin-top:10px;padding-top:10px}
+  .cockpit-metric strong{font-size:18px}
+  /* 큐 2열을 1280px부터 */
+  .queue-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .today-panels{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px}
+  /* 탭별 콘텐츠 폭: 읽기·풀이 탭은 좁게 중앙, 자료 탭은 넓게 */
+  main[data-tab="quiz"] .tab-section,
+  main[data-tab="calc"] .tab-section,
+  main[data-tab="cards"] .tab-section,
+  main[data-tab="tutor"] .tab-section{max-width:940px;margin-inline:auto}
+  main[data-tab="essay"] .tab-section,
+  main[data-tab="law"] .tab-section,
+  main[data-tab="stats"] .tab-section,
+  main[data-tab="backup"] .tab-section{max-width:1220px;margin-inline:auto}
+  .question-stem{font-size:17px;line-height:1.7}
+  .choice{padding:14px 16px;font-size:15.5px;line-height:1.55}
+  main[data-tab="calc"] input[type="number"],
+  main[data-tab="calc"] input[type="text"],
+  main[data-tab="tutor"] input[type="text"]{max-width:560px}
+  /* 표: 전폭 고정 해제, 라벨 열 고정 */
+  table{max-width:900px}
+  th{white-space:nowrap}
+  td{font-variant-numeric:tabular-nums}
+  /* 설명 문단 줄 길이 */
+  .card>p,.tab-section>p{max-width:72ch}
+  /* 타이머 pill 잘림 방지 */
+  .focus-timer{right:18px}
+}
+/* PC 라이트: 베이지 일변도 → 중립 회백 표면, 골드는 포인트만 */
+@media (min-width:1180px) and (prefers-color-scheme:light){
+  :root:not([data-theme="dark"]){
+    --bg:#eef0ec;--bg-subtle:#e4e8e1;--surface:#ffffff;--surface-raised:#ffffff;
+    --surface-muted:#f2f4f0;--surface-hover:#e8ede6;
+    --line:#d3dad0;--line-strong:#a9b6a4;
+  }
+}
+@media (min-width:1180px){
+  html[data-theme="light"]{
+    --bg:#eef0ec;--bg-subtle:#e4e8e1;--surface:#ffffff;--surface-raised:#ffffff;
+    --surface-muted:#f2f4f0;--surface-hover:#e8ede6;
+    --line:#d3dad0;--line-strong:#a9b6a4;
+  }
+}
+/* 대형 모니터: 셸 확장 */
+@media (min-width:1700px){
+  :root{--shell-width:1680px}
+}

@@ -607,7 +607,7 @@ export default function Home() {
         }
       />
       <a className="skip-link" href="#main">본문으로 건너뛰기</a>
-      <main id="main">
+      <main id="main" data-tab={tab}>
       {storageError && <div className="banner danger" role="alert">{storageError}</div>}
       {recovered && (
         <div className="banner danger" role="alert">
