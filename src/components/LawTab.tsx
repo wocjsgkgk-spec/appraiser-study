@@ -21,9 +21,10 @@ import { checkedAtCounts, latestCheckedAt } from "@/lib/batch46";
 import { subjectAnswerBias } from "@/lib/batch47";
 import { uid, type Updater } from "./shared";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
+import { isLawGroupOpen, lawGroupRenderCount, LAW_GROUP_PAGE } from "@/lib/batch59";
 import type { SearchTarget } from "@/lib/batch48";
 import {
-  GICHUL_ANSWER_URL, GICHUL_ATTRIBUTION, GICHUL_COVERAGE, GICHUL_QNET_URL,
+  GICHUL_ANSWER_URL, GICHUL_ATTRIBUTION, GICHUL_COVERAGE, GICHUL_QNET_URL, RELATED_COVERAGE,
   gichulCounts, mergeGichulPack, type GichulIndexItem,
 } from "@/lib/gichul";
 import type { EssayQuestion, Question } from "@/lib/types";
@@ -73,6 +74,9 @@ export default function LawTab({
     [],
   );
   const [highlightId, setHighlightId] = useState<string | null>(null);
+  // 배치 59: 닫힌 법령 그룹은 조문 카드를 렌더링하지 않는다(DOM 축소).
+  const [openLawGroups, setOpenLawGroups] = useState<ReadonlySet<string>>(new Set());
+  const [lawGroupShown, setLawGroupShown] = useState<Record<string, number>>({});
   // 배치 48: 검색 결과에서 오면 그 조문만 남기고 강조·스크롤한다.
   const [seenTargetNonce, setSeenTargetNonce] = useState(0);
   if (searchTarget && searchTarget.tab === "law" && seenTargetNonce !== searchTarget.nonce) {
@@ -100,16 +104,17 @@ export default function LawTab({
     setPackBusy(true);
     setPackMessage("공개 자료 팩과 공식 기출을 내려받는 중입니다…");
     try {
-      const [r1, r2] = await Promise.all([
-        fetch("/data/gichul1.json"), fetch("/data/gichul2.json"),
+      const [r1, r2, r3] = await Promise.all([
+        fetch("/data/gichul1.json"), fetch("/data/gichul2.json"), fetch("/data/related1.json"),
       ]);
-      if (!r1.ok || !r2.ok) throw new Error("gichul fetch failed");
+      if (!r1.ok || !r2.ok || !r3.ok) throw new Error("gichul fetch failed");
       const d1 = (await r1.json()) as { questions: Question[] };
       const d2 = (await r2.json()) as { essays: EssayQuestion[] };
+      const d3 = (await r3.json()) as { questions: Question[] };
       let msg = "";
       update((s) => {
         const r = mergePublicPack(s, todayKey());
-        const g = mergeGichulPack(r.state, d1.questions, d2.essays);
+        const g = mergeGichulPack(r.state, [...d1.questions, ...d3.questions], d2.essays);
         const preservedCount = r.preservedEdits + g.preservedEdits;
         const preserved = preservedCount > 0
           ? ` 직접 고친 팩·기출 항목 ${preservedCount}개는 되돌리지 않고 보존했습니다.`
@@ -119,7 +124,7 @@ export default function LawTab({
           g.addedQuestions + g.addedEssays + g.updatedItems;
         msg = total === 0
           ? `공개 자료 팩과 공식 기출이 이미 모두 들어 있습니다. 중복으로 넣지 않았습니다.${preserved}`
-          : `반영했습니다: 조문 추가 ${r.addedStatutes}·원문 교체 ${r.updatedStatutes}, 카드 ${r.addedCards}장, 연습 문제 ${r.addedQuestions}개, 논술 연습 ${r.addedEssays}개, 공식 기출 1차 ${g.addedQuestions}문항·2차 ${g.addedEssays}문항 추가, 기존 항목 갱신 ${r.updatedItems + g.updatedItems}개. 기존 기록은 그대로입니다.${preserved}`;
+          : `반영했습니다: 조문 추가 ${r.addedStatutes}·원문 교체 ${r.updatedStatutes}, 카드 ${r.addedCards}장, 연습 문제 ${r.addedQuestions}개, 논술 연습 ${r.addedEssays}개, 공식·관련 기출 1차 ${g.addedQuestions}문항·2차 ${g.addedEssays}문항 추가, 기존 항목 갱신 ${r.updatedItems + g.updatedItems}개. 기존 기록은 그대로입니다.${preserved}`;
         return g.state;
       });
       setPackMessage(msg);
@@ -313,13 +318,13 @@ export default function LawTab({
         <p className="muted">
           법령 조문 원문, Q-Net 공식 안내, 공공누리 제1유형으로 공개된 공식
           기출을 담았습니다. 학원 교재·해설·모범답안은 복제하지 않습니다.
-          {GICHUL_COVERAGE.first}. {GICHUL_COVERAGE.second}.
+          {GICHUL_COVERAGE.first}. {GICHUL_COVERAGE.second}. {RELATED_COVERAGE}
           직접 등록·확인한 조문과 복습 기록, 직접 고친 기출 해설은 그대로 남습니다.
         </p>
         <p>
           조문 {pack.statutes}/{pack.statutesTotal}개 · 카드 {pack.cards}/{pack.cardsTotal}장 ·
           연습 문제 {pack.questions}/{pack.questionsTotal}개 · 논술 연습 {pack.essays}/{pack.essaysTotal}개 ·
-          공식 기출 1차 {gichulCounts(state).questions}/2,520문항 · 2차 {gichulCounts(state).essays}/156문항
+          공식 기출 1차 {gichulCounts(state).questions}/2,520문항 · 2차 {gichulCounts(state).essays}/156문항 · 관련 자격 기출 {gichulCounts(state).related}/690문항
           {pack.complete && gichulCounts(state).questions >= 2520 ? " · 팩이 모두 들어 있습니다" : ""}
         </p>
         <p className="muted">
@@ -423,7 +428,7 @@ export default function LawTab({
           </ul>
         </details>
       </div>
-      <div className="row">
+      <div className="row law-search-sticky">
         <input
           value={statuteFilter}
           onChange={(e) => setStatuteFilter(e.target.value)}
@@ -506,17 +511,34 @@ export default function LawTab({
       </details>
 
       {/* 배치 30 통합: 조문을 법령별 접이식 그룹으로 묶는다(검색 시 자동 펼침). */}
-      {groupStatutesByLaw(visibleStatutes).map((group) => (
+      {groupStatutesByLaw(visibleStatutes).map((group) => {
+        const groupOpen = isLawGroupOpen({
+          lawName: group.lawName, openGroups: openLawGroups,
+          searching: Boolean(statuteFilter.trim()),
+          itemIds: group.items.map((st) => st.id),
+          focusId: highlightId ?? clozeId,
+        });
+        const renderCount = groupOpen ? lawGroupRenderCount(group.items.length, lawGroupShown[group.lawName]) : 0;
+        return (
         <details
           key={group.lawName}
           className="today-group"
-          open={Boolean(statuteFilter.trim()) || group.items.some((st) => st.id === clozeId || st.id === highlightId)}
+          open={groupOpen}
+          onToggle={(e) => {
+            const open = (e.target as HTMLDetailsElement).open;
+            setOpenLawGroups((prev) => {
+              if (prev.has(group.lawName) === open) return prev;
+              const next = new Set(prev);
+              if (open) next.add(group.lawName); else next.delete(group.lawName);
+              return next;
+            });
+          }}
         >
           <summary>
             <span>{group.lawName}</span>
             <span className="muted">조문 {group.items.length}개</span>
           </summary>
-          {group.items.map((st) => (
+          {group.items.slice(0, renderCount).map((st) => (
         <div key={st.id} id={`statute-${st.id}`} className={st.id === highlightId ? "card search-highlight" : "card"}>
           <div className="row">
             <strong>{st.lawName} {st.article}</strong>
@@ -567,8 +589,14 @@ export default function LawTab({
           )}
         </div>
           ))}
+          {renderCount < group.items.length && (
+            <p><button className="ghost" onClick={() => setLawGroupShown((prev) => ({ ...prev, [group.lawName]: renderCount + LAW_GROUP_PAGE }))}>
+              조문 더 보기 ({renderCount}/{group.items.length}개 표시)
+            </button></p>
+          )}
         </details>
-      ))}
+        );
+      })}
 
       <details className="today-group" open={Boolean(form.body)}>
         <summary>

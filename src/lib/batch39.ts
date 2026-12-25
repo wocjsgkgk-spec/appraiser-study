@@ -62,7 +62,7 @@ export function selectTutorSnippets(
   return rankSnippets(question, snippets, 8);
 }
 
-export type QuizMode = "all" | "wrong" | "bookmark" | "random" | "uncertain" | Subject1;
+export type QuizMode = "all" | "wrong" | "bookmark" | "random" | "uncertain" | "related" | Subject1;
 
 /**
  * 퀴즈 풀 구성. 단원·연도 필터는 오답·다시 볼 문제·애매했던 문제
@@ -91,12 +91,15 @@ export function quizPool(args: {
       return applyFilters(args.bookmark);
     case "uncertain":
       return applyFilters(args.uncertain);
+    case "related":
+      // 배치 59: 관련 자격 기출은 감정평가사 기출과 섞지 않고 따로 푼다.
+      return applyFilters(args.questions).filter((q) => q.source === "related");
     case "random":
-      return shuffled(applyFilters(args.questions), args.shuffleSeed);
+      return shuffled(applyFilters(args.questions).filter((q) => q.source !== "related"), args.shuffleSeed);
     case "all":
-      return applyFilters(args.questions);
+      return applyFilters(args.questions).filter((q) => q.source !== "related");
     default:
-      return applyFilters(args.questions).filter((q) => q.subject === args.mode);
+      return applyFilters(args.questions).filter((q) => q.subject === args.mode && q.source !== "related");
   }
 }
 
@@ -107,6 +110,7 @@ export function quizModeLabel(mode: QuizMode): string {
     case "bookmark": return "다시 볼 문제";
     case "uncertain": return "애매했던 문제";
     case "random": return "무작위";
+    case "related": return "관련 자격 기출";
     default: return mode;
   }
 }

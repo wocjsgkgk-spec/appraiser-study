@@ -4,16 +4,16 @@ import { readFileSync } from "node:fs";
 const d1 = JSON.parse(readFileSync("public/data/gichul1.json", "utf8"));
 const d2 = JSON.parse(readFileSync("public/data/gichul2.json", "utf8"));
 
-test("배치 58: 1차 해설 메모 896문항, 과목별 최소 100문항", () => {
+test("배치 58: 1차 해설 메모 1116문항, 과목별 최소 100문항", () => {
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
   assert.equal(d1.questions.length, 2520);
-  assert.equal(memo.length, 896);
+  assert.equal(memo.length, 1116);
   assert.ok(memo.every((q) => q.explanation.includes("공식 해설 아님")));
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
-    "민법": 178, "경제학원론": 101, "부동산학원론": 145,
-    "감정평가관계법규": 370, "회계학": 102,
+    "민법": 238, "경제학원론": 161, "부동산학원론": 185,
+    "감정평가관계법규": 370, "회계학": 162,
   });
   // 메모 본문이 비어 있지 않고 중복 메모가 없다
   const bodies = memo.map((q) => q.explanation.split("직접 작성 해설 메모(공식 해설 아님): ")[1]);

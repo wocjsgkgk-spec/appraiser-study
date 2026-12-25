@@ -207,7 +207,7 @@ export function parseImportedState(json: string): AppState {
       ),
       answerIndex: Math.min(4, Math.max(0, Math.floor(num(q.answerIndex)))),
       explanation: str(q.explanation).slice(0, 10000),
-      source: q.source === "sample" ? ("sample" as const) : q.source === "official" ? ("official" as const) : ("user" as const),
+      source: q.source === "sample" ? ("sample" as const) : q.source === "official" ? ("official" as const) : q.source === "related" ? ("related" as const) : ("user" as const),
       acceptedAnswers: Array.isArray(q.acceptedAnswers) ? [...new Set(q.acceptedAnswers.filter((a): a is number => Number.isInteger(a) && a >= 0 && a <= 4))] : undefined,
       examRound: num(q.examRound) > 0 ? Math.floor(num(q.examRound)) : undefined,
       examNumber: num(q.examNumber) > 0 ? Math.floor(num(q.examNumber)) : undefined,

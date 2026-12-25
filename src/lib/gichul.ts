@@ -130,9 +130,14 @@ export function mergeGichulPack(
   };
 }
 
-export function gichulCounts(state: AppState): { questions: number; essays: number } {
+export function gichulCounts(state: AppState): { questions: number; essays: number; related: number } {
   return {
     questions: state.questions.filter((q) => q.source === "official").length,
     essays: state.essays.filter((e) => e.source === "official").length,
+    related: state.questions.filter((q) => q.source === "related").length,
   };
 }
+
+/** 배치 59: 관련 자격 기출 범위(감정평가사 기출과 구분). */
+export const RELATED_COVERAGE =
+  "관련 자격 기출 690문항(공인중개사 부동산학개론·민법 240, 주택관리사보 회계원리·민법 240, 공인노무사 민법·경제학원론 210; 2023~2025년, 공공데이터포털 구조화 데이터, 공공누리 제1유형·인공지능 학습용). 감정평가사 기출이 아니며 1차 탭의 관련 자격 기출 모드에서 따로 풉니다.";

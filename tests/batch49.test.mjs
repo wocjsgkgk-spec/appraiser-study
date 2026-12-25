@@ -57,7 +57,7 @@ test("배치 49 병합 멱등성·사용자 수정 보존·백업 왕복", () =>
   const once = g.mergeGichulPack(base, d1.questions, d2.essays);
   assert.equal(once.addedQuestions, 2520);
   assert.equal(once.addedEssays, 156);
-  assert.deepEqual(g.gichulCounts(once.state), { questions: 2520, essays: 156 });
+  assert.deepEqual(g.gichulCounts(once.state), { questions: 2520, essays: 156, related: 0 });
 
   const twice = g.mergeGichulPack(once.state, d1.questions, d2.essays);
   assert.equal(twice.addedQuestions, 0);
@@ -80,7 +80,7 @@ test("배치 49 병합 멱등성·사용자 수정 보존·백업 왕복", () =>
   // 백업 내보내기→가져오기 왕복에서 기출 필드가 살아남는다.
   const restored = parseImportedState(exportState(once.state));
   assert.ok(restored);
-  assert.deepEqual(g.gichulCounts(restored), { questions: 2520, essays: 156 });
+  assert.deepEqual(g.gichulCounts(restored), { questions: 2520, essays: 156, related: 0 });
   const rq = restored.questions.find((q) => q.acceptedAnswers?.length === 5);
   assert.ok(rq);
   assert.equal(rq.source, "official");

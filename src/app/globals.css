@@ -2222,3 +2222,6 @@ th{background:var(--surface-muted)}
   .cockpit-strip{margin-top:8px;padding-top:8px;gap:6px}
   .cockpit-metric strong{font-size:17px}
 }
+
+/* 배치 59: 법령 검색 고정 바 */
+.law-search-sticky{position:sticky;top:8px;z-index:20;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--border)}

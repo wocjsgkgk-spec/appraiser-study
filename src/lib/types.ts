@@ -21,7 +21,7 @@ export interface Question {
   choices: string[]; // 5개
   answerIndex: number; // 0-4
   explanation: string;
-  source: "sample" | "user" | "official";
+  source: "sample" | "user" | "official" | "related";
   createdAt: string;
   /** 복수·전원 정답인 기출의 인정 정답(0-4). 없으면 answerIndex만 정답 */
   acceptedAnswers?: number[];

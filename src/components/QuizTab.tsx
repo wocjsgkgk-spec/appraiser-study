@@ -214,7 +214,7 @@ export default function QuizTab({
         </summary>
       <div className="row segmented" role="group" aria-label="문제 풀기 모드">
         <button className="ghost" aria-pressed={mode === "all"} onClick={() => { setMode("all"); setIndex(0); setPicked(null); }}>
-          전체 ({state.questions.length})
+          전체 ({state.questions.filter((q) => q.source !== "related").length})
         </button>
         <button className="ghost" aria-pressed={mode === "wrong"} onClick={() => { setMode("wrong"); setIndex(0); setPicked(null); }}>
           오답만 다시 풀기 ({wrongQs.length})
@@ -224,6 +224,9 @@ export default function QuizTab({
         </button>
         <button className="ghost" aria-pressed={mode === "uncertain"} onClick={() => { setMode("uncertain"); setIndex(0); setPicked(null); }}>
           애매했던 문제 ({uncertainQs.length})
+        </button>
+        <button className="ghost" aria-pressed={mode === "related"} onClick={() => { setMode("related"); setIndex(0); setPicked(null); }}>
+          관련 자격 기출 ({state.questions.filter((q) => q.source === "related").length})
         </button>
         <button className="ghost" aria-pressed={mode === "random"} onClick={() => { setMode("random"); setShuffleSeed(Date.now() % 100000); setIndex(0); setPicked(null); }}>
           무작위
@@ -339,7 +342,7 @@ export default function QuizTab({
               {current.bookmarked ? "다시 볼 문제 해제" : "다시 볼 문제로 표시"}
             </button>
             <button className="ghost" onClick={() => startEdit(current)}>문제 수정</button>
-            {current.source !== "official" && (<button
+            {current.source !== "official" && current.source !== "related" && (<button
               className="ghost"
               onClick={() => {
                 if (!window.confirm("이 문제를 삭제할까요? 풀이 기록은 성적에 남습니다.")) return;
@@ -362,6 +365,8 @@ export default function QuizTab({
           </div>
           {current.source === "official" ? (
             <p className="muted"><span className="badge law">공식 기출</span> {current.year}년 제{current.examRound}회 {current.subject} {current.examNumber}번 · 최종정답 기준{current.needsOriginal ? " · 표·그림은 Q-Net 원본 확인" : ""}</p>
+          ) : current.source === "related" ? (
+            <p className="muted"><span className="badge law">관련 자격 기출</span> {current.unit} {current.examNumber}번 · 감정평가사 기출이 아닙니다 · 최종정답 기준{current.needsOriginal ? " · 표·그림은 Q-Net 원본 확인" : ""}</p>
           ) : current.source === "sample" ? (
             <p className="muted"><span className="badge">연습용</span> 직접 작성한 연습 문제입니다.</p>
           ) : null}

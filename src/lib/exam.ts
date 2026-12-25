@@ -10,7 +10,7 @@ export function pickMockQuestions(questions: Question[], count: number, seed = 1
   let s = seed >>> 0 || 1;
   const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   const bySubject = SUBJECTS_1.map((subject) =>
-    questions.filter((q) => q.subject === subject).map((q) => ({ q, r: rand() })).sort((a,b)=>a.r-b.r).map((x)=>x.q));
+    questions.filter((q) => q.subject === subject && q.source !== "related").map((q) => ({ q, r: rand() })).sort((a,b)=>a.r-b.r).map((x)=>x.q));
   const picked: Question[] = [];
   let round = 0;
   while (picked.length < Math.min(count, questions.length)) {
