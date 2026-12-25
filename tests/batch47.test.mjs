@@ -16,13 +16,13 @@ test("배치 47 감사: 팩 224·184·158·33, 얇은 단원·중복·근거 누
     data.publicEssays(),
   );
   assert.equal(audit.statutes, 386);
-  assert.equal(audit.cards, 294);
-  assert.equal(audit.questions, 282);
-  assert.equal(audit.essays, 57);
+  assert.equal(audit.cards, 314);
+  assert.equal(audit.questions, 302);
+  assert.equal(audit.essays, 60);
   assert.equal(audit.duplicates, 0);
   assert.equal(audit.missingBasis, 0);
   assert.deepEqual(audit.thinUnits, []);
-  assert.deepEqual(audit.answerIndexCounts, [57, 56, 56, 57, 56]);
+  assert.deepEqual(audit.answerIndexCounts, [59, 62, 59, 61, 61]);
 });
 
 test("배치 47 신규 조문: 용익·담보물권 원문·출처·확인일", () => {
@@ -43,7 +43,7 @@ test("배치 47 신규 조문: 용익·담보물권 원문·출처·확인일", 
 });
 
 test("배치 47 신규 자료: 연습 표시·정답 검산·논술 축 분리·총점 30", () => {
-  const freshQ = data.publicQuestions().slice(-138, -124);
+  const freshQ = data.publicQuestions().slice(-158, -144);
   assert.ok(freshQ.every((q) => q.stem.startsWith("[연습용]")));
   assert.ok(freshQ.every((q) => q.answerIndex !== 1), "신규 정답 2번 회피");
   const byId = new Map(freshQ.map((q) => [q.id, q]));
@@ -51,13 +51,13 @@ test("배치 47 신규 자료: 연습 표시·정답 검산·논술 축 분리·
   assert.match(answer("public-q-civil-280"), /30년/);
   assert.match(answer("public-q-civil-312"), /1년으로 한다/);
   assert.match(answer("public-q-law-312"), /상한 10년/);
-  for (const essay of data.publicEssays().slice(-27, -24)) {
+  for (const essay of data.publicEssays().slice(-30, -27)) {
     assert.ok(essay.title.startsWith("[연습]"), essay.id);
     assert.equal(essay.rubric.reduce((s, r) => s + r.maxScore, 0), 30, essay.id);
     assert.ok(essay.rubric.filter((r) => r.axis === "law").every((r) => r.legalBasis), essay.id);
     assert.ok(essay.rubric.some((r) => r.axis === "ai"), essay.id);
   }
-  for (const card of data.publicCards(TODAY).slice(-130, -120)) {
+  for (const card of data.publicCards(TODAY).slice(-150, -140)) {
     assert.match(card.back, /확인\)$/, card.front);
   }
   // 중복 교체: 디플레이터·질적특성 동일 수치/주제 문항이 하나씩만 남는다.
@@ -70,7 +70,7 @@ test("배치 47 편중 로직: 관계법규 2번 편중을 잡아낸다", () => 
   const rows = subjectAnswerBias(data.publicQuestions());
   const law = rows.find((r) => r.subject === "감정평가관계법규");
   assert.equal(law.topPosition, 2);
-  assert.ok(law.topRatio > 0.35, String(law.topRatio)); // 배치 55에서 1·5번 보강으로 0.4 아래로 완화
+  assert.ok(law.topRatio > 0.3, String(law.topRatio)); // 배치 61에서 2번 아닌 보강으로 0.35 아래로 완화
   assert.deepEqual(subjectAnswerBias([{ subject: "x", answerIndex: 9 }]), []);
   const lawTab = readFileSync(new URL("../src/components/LawTab.tsx", import.meta.url), "utf8");
   assert.match(lawTab, /과목별 정답 편중/);
@@ -93,7 +93,7 @@ test("배치 47 병합: 구버전 상태에서 확장분만 추가·기록 보�
   assert.equal(data.publicPackStatus(legacy).complete, false);
   const once = data.mergePublicPack(legacy, TODAY);
   assert.equal(once.addedStatutes, 12);
-  assert.equal(once.addedCards, 130);
+  assert.equal(once.addedCards, 150);
   assert.equal(once.addedQuestions, 14);
   assert.equal(once.addedEssays, 3);
   const kept = once.state.cards.find((c) => c.id === "public-card-164");

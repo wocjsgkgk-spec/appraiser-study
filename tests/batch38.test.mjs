@@ -14,22 +14,22 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 test("배치 38 데이터 감사: 과목 분포가 균형 쪽으로 이동했다", () => {
   const dist = publicPackDistribution();
   assert.equal(publicStatutes().length, 386);
-  assert.equal(publicCards(TODAY).length, 294);
-  assert.equal(publicQuestions().length, 282);
-  assert.equal(publicEssays().length, 57);
+  assert.equal(publicCards(TODAY).length, 314);
+  assert.equal(publicQuestions().length, 302);
+  assert.equal(publicEssays().length, 60);
   // 카드: 시험 제도 44장 외 과목별 10장씩
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 50, kind);
+    assert.equal(dist.cardsByKind[kind], 54, kind);
   }
   // 연습 문제: 관계법규 26개, 나머지 4과목 각 15개
-  assert.equal(dist.questionsBySubject["감정평가관계법규"], 58);
-  assert.equal(dist.questionsBySubject["민법"], 59);
-  assert.equal(dist.questionsBySubject["경제학원론"], 54);
-  assert.equal(dist.questionsBySubject["부동산학원론"], 54);
-  assert.equal(dist.questionsBySubject["회계학"], 57);
+  assert.equal(dist.questionsBySubject["감정평가관계법규"], 62);
+  assert.equal(dist.questionsBySubject["민법"], 63);
+  assert.equal(dist.questionsBySubject["경제학원론"], 58);
+  assert.equal(dist.questionsBySubject["부동산학원론"], 58);
+  assert.equal(dist.questionsBySubject["회계학"], 61);
   // 논술: 과목별 5개 균형
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 19, subject);
+    assert.equal(dist.essaysBySubject[subject], 20, subject);
   }
 });
 
@@ -49,7 +49,7 @@ test("배치 38 신규 자료: 중복 없음·연습 표시·해설·채점기�
     assert.ok(q.explanation.trim().length >= 20, q.id);
   }
   // 신규 20개는 정답이 2번(index 1)에 몰리지 않는다
-  const fresh = questions.slice(-132, -112);
+  const fresh = questions.slice(-152, -132);
   assert.equal(fresh.filter((q) => q.answerIndex === 0).length, 4);
   const positions = [0, 1, 2, 3, 4].map(
     (i) => questions.filter((q) => q.answerIndex === i).length,
@@ -67,9 +67,9 @@ test("배치 38 신규 자료: 중복 없음·연습 표시·해설·채점기�
 
 test("배치 38 병합: 멱등하고 복습·사용자 기록을 보존한다", () => {
   const base = seedState(TODAY);
-  const newQuestionIds = new Set(publicQuestions().slice(-132, -112).map((q) => q.id));
-  const newCardIds = new Set(publicCards(TODAY).slice(-135, -115).map((c) => c.id));
-  const newEssayIds = new Set(publicEssays().slice(-27, -24).map((e) => e.id));
+  const newQuestionIds = new Set(publicQuestions().slice(-152, -132).map((q) => q.id));
+  const newCardIds = new Set(publicCards(TODAY).slice(-155, -135).map((c) => c.id));
+  const newEssayIds = new Set(publicEssays().slice(-30, -27).map((e) => e.id));
   const old = {
     ...base,
     questions: base.questions.filter((q) => !newQuestionIds.has(q.id)),

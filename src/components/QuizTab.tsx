@@ -25,6 +25,12 @@ import { uid, type Updater } from "./shared";
 import type { SearchTarget } from "@/lib/batch48";
 import Markdown from "./Markdown";
 import { acceptedAnswerLabel, isCorrectAnswer } from "@/lib/gichul";
+import {
+  applyExplanationFilter,
+  explanationCoverage,
+  explanationFilterLabel,
+  type ExplanationFilter,
+} from "@/lib/batch61";
 
 type Mode = QuizMode;
 
@@ -55,6 +61,8 @@ export default function QuizTab({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confidence, setConfidence] = useState<Confidence>("sure");
   const [unitFilter, setUnitFilter] = useState("");
+  // 배치 61: 해설 메모 유무 필터(모든 모드에 똑같이 적용).
+  const [explanationFilter, setExplanationFilter] = useState<ExplanationFilter>("all");
   const [yearFilter, setYearFilter] = useState("");
   const [shuffleSeed, setShuffleSeed] = useState(1);
   // 보기 순서 섞기(배치 37): 세션마다 씨앗이 바뀌어 정답 위치를 외우지 못하게 한다.
@@ -74,16 +82,20 @@ export default function QuizTab({
   const units = [...new Set(state.questions.map((q) => q.unit?.trim()).filter(Boolean))] as string[];
   const years = [...new Set(state.questions.map((q) => q.year).filter(Boolean))] as number[];
   // 배치 39: 단원·연도 필터를 모든 모드에 똑같이 적용한다.
-  const pool: Question[] = quizPool({
-    mode,
-    questions: state.questions,
-    wrong: wrongQs,
-    bookmark: bookmarkQs,
-    uncertain: uncertainQs,
-    unitFilter,
-    yearFilter,
-    shuffleSeed,
-  });
+  const pool: Question[] = applyExplanationFilter(
+    quizPool({
+      mode,
+      questions: state.questions,
+      wrong: wrongQs,
+      bookmark: bookmarkQs,
+      uncertain: uncertainQs,
+      unitFilter,
+      yearFilter,
+      shuffleSeed,
+    }),
+    explanationFilter,
+  );
+  const coverage = explanationCoverage(state.questions);
   const current = pool[Math.min(index, Math.max(0, pool.length - 1))];
   // 표시 순서대로의 원래 보기 번호. 기록은 원래 번호로 남는다.
   const order = current
@@ -103,6 +115,7 @@ export default function QuizTab({
       setMode("all");
       setUnitFilter("");
       setYearFilter("");
+      setExplanationFilter("all");
       setIndex(idx);
       setPicked(null);
       setPickedQuestionId(null);
@@ -210,7 +223,7 @@ export default function QuizTab({
       <details className="today-group quiz-filters">
         <summary>
           <span>풀기 모드 · 필터</span>
-          <span className="muted">{quizFilterSummary({ mode, poolCount: pool.length, unitFilter, yearFilter, shuffleChoices })}</span>
+          <span className="muted">{quizFilterSummary({ mode, poolCount: pool.length, unitFilter, yearFilter, shuffleChoices })}{explanationFilter !== "all" ? ` · ${explanationFilterLabel(explanationFilter)}` : ""}</span>
         </summary>
       <div className="row segmented" role="group" aria-label="문제 풀기 모드">
         <button className="ghost" aria-pressed={mode === "all"} onClick={() => { setMode("all"); setIndex(0); setPicked(null); }}>
@@ -254,11 +267,21 @@ export default function QuizTab({
             {years.sort((a, b) => b - a).map((y) => <option key={y} value={y}>{y}년</option>)}
           </select>
         </label>
+        <label style={{ margin: 0 }}>해설{" "}
+          <select style={{ width: "auto" }} value={explanationFilter} onChange={(e) => { setExplanationFilter(e.target.value as ExplanationFilter); setIndex(0); setPicked(null); }} aria-label="해설 유무 필터">
+            <option value="all">전체</option>
+            <option value="with">해설 있는 기출만</option>
+            <option value="without">해설 없는 기출만</option>
+          </select>
+        </label>
         <label style={{ margin: 0, flex: "0 1 auto" }}>
           <input type="checkbox" checked={shuffleChoices}
             onChange={(e) => { setShuffleChoices(e.target.checked); setPicked(null); setPickedQuestionId(null); }} />{" "}
           보기 순서 섞기
         </label>
+        {coverage.length > 0 && (
+          <span className="muted">공식 기출 해설 메모: {coverage.map((c) => `${c.subject} ${c.withMemo}/${c.total} (${c.percent}%)`).join(" · ")} · 직접 작성 메모이며 공식 해설이 아닙니다.</span>
+        )}
         <span className="muted">등록 분포: {SUBJECTS_1.map((s) => `${s} ${state.questions.filter((q) => q.subject === s).length}`).join(" · ")}{shuffleChoices ? " · 보기 위치는 세션마다 섞입니다(위치 암기 방지)" : ""}</span>
       </div>
       </details>

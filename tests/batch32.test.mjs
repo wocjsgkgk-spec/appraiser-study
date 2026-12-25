@@ -15,15 +15,15 @@ test("배치 32 공개 팩: 조문 163·카드 44·연습 32·논술 8 (배치 3
   assert.equal(new Set(statutes.map((s) => s.id)).size, 386);
   assert.equal(new Set(statutes.map((s) => `${s.lawName}|${s.article}`)).size, 386);
   const cards = publicCards(TODAY);
-  assert.equal(cards.length, 294);
-  assert.equal(new Set(cards.map((c) => c.id)).size, 294);
-  assert.equal(new Set(cards.map((c) => c.front)).size, 294);
+  assert.equal(cards.length, 314);
+  assert.equal(new Set(cards.map((c) => c.id)).size, 314);
+  assert.equal(new Set(cards.map((c) => c.front)).size, 314);
   const questions = publicQuestions();
-  assert.equal(questions.length, 282);
-  assert.equal(new Set(questions.map((q) => q.id)).size, 282);
+  assert.equal(questions.length, 302);
+  assert.equal(new Set(questions.map((q) => q.id)).size, 302);
   const essays = publicEssays();
-  assert.equal(essays.length, 57);
-  assert.equal(new Set(essays.map((e) => e.id)).size, 57);
+  assert.equal(essays.length, 60);
+  assert.equal(new Set(essays.map((e) => e.id)).size, 60);
   // 1차·2차 같은 비중: 민법 연습과 보상법규 논술이 함께 있다.
   assert.ok(questions.filter((q) => q.subject === "민법").length >= 3);
   assert.ok(essays.some((e) => e.subject === "감정평가 및 보상법규"));
@@ -88,12 +88,12 @@ test("배치 32 병합: 구버전(배치 30) 상태에서 확장분만 추가·�
   // 상태 표시가 연습·논술 누락을 잡는다(배치 32 결함 수정).
   const before = publicPackStatus(legacy);
   assert.equal(before.complete, false);
-  assert.equal(before.questionsTotal, 282);
-  assert.equal(before.essaysTotal, 57);
+  assert.equal(before.questionsTotal, 302);
+  assert.equal(before.essaysTotal, 60);
 
   const once = mergePublicPack(legacy, TODAY);
   assert.equal(once.addedStatutes, 4);
-  assert.equal(once.addedCards, 278);
+  assert.equal(once.addedCards, 298);
   assert.equal(once.addedQuestions, 1);
   assert.equal(once.addedEssays, 1);
   const card = once.state.cards.find((c) => c.id === "public-card-1");

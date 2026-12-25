@@ -157,20 +157,20 @@ test("배치 37 백업 정규화: 항목 개수 상한·깨진 시각 필터", (
 test("배치 37 공개 팩: 과목 균형 확장·멱등·기록 보존", () => {
   const questions = publicQuestions();
   const cards = publicCards(TODAY);
-  assert.equal(questions.length, 282);
-  assert.equal(cards.length, 294);
-  assert.equal(publicEssays().length, 57);
+  assert.equal(questions.length, 302);
+  assert.equal(cards.length, 314);
+  assert.equal(publicEssays().length, 60);
   const bySubject = {};
   for (const q of questions) bySubject[q.subject] = (bySubject[q.subject] ?? 0) + 1;
   assert.deepEqual(bySubject, {
-    "감정평가관계법규": 58, "민법": 59, "경제학원론": 54, "부동산학원론": 54, "회계학": 57,
+    "감정평가관계법규": 62, "민법": 63, "경제학원론": 58, "부동산학원론": 58, "회계학": 61,
   });
   const byKind = {};
   for (const c of cards) byKind[c.kind] = (byKind[c.kind] ?? 0) + 1;
-  assert.equal(byKind["민법"], 50);
-  assert.equal(byKind["감정평가관계법규"], 50);
+  assert.equal(byKind["민법"], 54);
+  assert.equal(byKind["감정평가관계법규"], 54);
   // 새 문제는 정답 위치가 분산돼 있다(1·5번 포함).
-  const fresh = questions.slice(-168, -160);
+  const fresh = questions.slice(-188, -180);
   assert.ok(fresh.some((q) => q.answerIndex === 0));
   assert.ok(fresh.some((q) => q.answerIndex === 4));
   for (const q of fresh) assert.match(q.stem, /\[연습용\]/);
@@ -180,7 +180,7 @@ test("배치 37 공개 팩: 과목 균형 확장·멱등·기록 보존", () => 
   const old = {
     ...base,
     questions: base.questions.filter((q) => !fresh.some((f) => f.id === q.id)),
-    cards: base.cards.filter((c) => !cards.slice(-169, -165).some((f) => f.id === c.id)),
+    cards: base.cards.filter((c) => !cards.slice(-189, -185).some((f) => f.id === c.id)),
     attempts: [{
       id: "a1", questionId: base.questions[0].id, subject: "민법",
       selected: 1, correct: true, at: `${TODAY}T01:00:00.000Z`,

@@ -89,30 +89,30 @@ test("배치 36 백업 정규화: 비현실적 수치 상한", () => {
 
 test("배치 36 자료 균형: 카드 74·연습 66·논술 12, 빈 종류 채움(배치 37 확장 반영)", () => {
   const cards = publicCards(TODAY);
-  assert.equal(cards.length, 294);
+  assert.equal(cards.length, 314);
   // 기존 62장 순서(id) 유지, 신규 8장은 민법·관계법규 종류
   assert.match(cards[61].front, /현금흐름표/);
-  assert.equal(cards.filter((c) => c.kind === "민법").length, 50);
-  assert.equal(cards.filter((c) => c.kind === "감정평가관계법규").length, 50);
+  assert.equal(cards.filter((c) => c.kind === "민법").length, 54);
+  assert.equal(cards.filter((c) => c.kind === "감정평가관계법규").length, 54);
   for (const c of cards.slice(62, 74)) {
     assert.ok(c.back.includes("원문, 2026-12-22 확인"), c.front);
   }
   const questions = publicQuestions();
-  assert.equal(questions.length, 282);
-  assert.equal(questions.filter((q) => q.subject === "민법").length, 59);
-  assert.equal(questions.filter((q) => q.subject === "경제학원론").length, 54);
-  assert.equal(questions.filter((q) => q.subject === "부동산학원론").length, 54);
-  assert.equal(questions.filter((q) => q.subject === "회계학").length, 57);
+  assert.equal(questions.length, 302);
+  assert.equal(questions.filter((q) => q.subject === "민법").length, 63);
+  assert.equal(questions.filter((q) => q.subject === "경제학원론").length, 58);
+  assert.equal(questions.filter((q) => q.subject === "부동산학원론").length, 58);
+  assert.equal(questions.filter((q) => q.subject === "회계학").length, 61);
   const byId = new Map(questions.map((q) => [q.id, q]));
   assert.equal(byId.get("public-q-econ-real-rate").choices[byId.get("public-q-econ-real-rate").answerIndex], "3%");
-  for (const q of questions.slice(-154, -146)) {
+  for (const q of questions.slice(-174, -166)) {
     assert.ok(q.stem.includes("[연습용]"), q.id);
     assert.equal(new Set(q.choices).size, 5, q.id);
   }
   const essays = publicEssays();
-  assert.equal(essays.length, 57);
+  assert.equal(essays.length, 60);
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(essays.filter((e) => e.subject === subject).length, 19, subject);
+    assert.equal(essays.filter((e) => e.subject === subject).length, 20, subject);
   }
   const proc = essays.find((e) => e.id === "public-essay-practice-procedure");
   assert.equal(proc.rubric.reduce((sum, r) => sum + r.maxScore, 0), 30);
@@ -136,7 +136,7 @@ test("배치 36 병합: 배치 34 상태에서 확장분만 추가·기록 보�
   };
   assert.equal(publicPackStatus(legacy).complete, false);
   const once = mergePublicPack(legacy, TODAY);
-  assert.equal(once.addedCards, 232);
+  assert.equal(once.addedCards, 252);
   assert.equal(once.addedQuestions, 8);
   assert.equal(once.addedEssays, 1);
   const kept = once.state.cards.find((c) => c.id === "public-card-62");

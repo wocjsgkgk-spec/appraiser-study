@@ -27,25 +27,25 @@ test("배치 53: 카드 229·연습 217·논술 45, 과목 균형·정답 분산
   const cards = pd.publicCards("2026-12-25");
   const questions = pd.publicQuestions();
   const essays = pd.publicEssays();
-  assert.equal(cards.length, 294);
-  assert.equal(questions.length, 282);
-  assert.equal(essays.length, 57);
+  assert.equal(cards.length, 314);
+  assert.equal(questions.length, 302);
+  assert.equal(essays.length, 60);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 50, kind);
+    assert.equal(dist.cardsByKind[kind], 54, kind);
   }
   assert.deepEqual(dist.questionsBySubject, {
-    "민법": 59, "경제학원론": 54, "부동산학원론": 54,
-    "감정평가관계법규": 58, "회계학": 57,
+    "민법": 63, "경제학원론": 58, "부동산학원론": 58,
+    "감정평가관계법규": 62, "회계학": 61,
   });
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 19, subject);
+    assert.equal(dist.essaysBySubject[subject], 20, subject);
   }
   const audit = packAudit(pd.publicStatutes(), cards, questions, essays);
   assert.equal(audit.duplicates, 0);
   assert.equal(audit.missingBasis, 0);
   assert.deepEqual(audit.thinUnits, []);
-  assert.deepEqual(audit.answerIndexCounts, [57, 56, 56, 57, 56]);
+  assert.deepEqual(audit.answerIndexCounts, [59, 62, 59, 61, 61]);
   for (const q of questions.filter((x) => x.id.endsWith("-53"))) {
     assert.ok(q.stem.startsWith("[연습용]"), q.id);
     assert.equal(q.choices.length, 5, q.id);
