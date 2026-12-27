@@ -54,6 +54,7 @@ import { batch54CardRows, batch54Essays, batch54Questions, batch54Statutes } fro
 import { batch55CardRows, batch55Essays, batch55Questions, batch55Statutes } from "./batch55.ts";
 import { batch57CardRows, batch57Essays, batch57Questions, batch57Statutes } from "./batch57.ts";
 import { batch61CardRows, batch61Essays, batch61Questions } from "./batch61.ts";
+import { batch62CardRows, batch62Essays, batch62Questions } from "./batch62.ts";
 
 export const PUBLIC_DATA_CHECKED_AT = "2026-12-22";
 
@@ -1269,6 +1270,8 @@ export function publicCards(today: string): Card[] {
     ...batch57CardRows,
     // 배치 61: 과목별 카드 각 4장(src/lib/batch61.ts)
     ...batch61CardRows,
+    // 배치 62: 과목별 카드 각 4장(src/lib/batch62.ts)
+    ...batch62CardRows,
   ];
   return rows.map(([front, back, kind], i) => ({
     id: `public-card-${i + 1}`,
@@ -2597,6 +2600,8 @@ export function publicQuestions(): Question[] {
     ...batch57Questions,
     // 배치 61: 연습 문제 20개(src/lib/batch61.ts)
     ...batch61Questions,
+    // 배치 62: 연습 문제 20개(src/lib/batch62.ts)
+    ...batch62Questions,
   ];
 }
 
@@ -3192,6 +3197,8 @@ export function publicEssays(): EssayQuestion[] {
     ...batch57Essays,
     // 배치 61: 과목별 논술 연습 각 1개(src/lib/batch61.ts)
     ...batch61Essays,
+    // 배치 62: 과목별 논술 연습 각 1개(src/lib/batch62.ts)
+    ...batch62Essays,
   ];
 }
 

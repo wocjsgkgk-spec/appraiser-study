@@ -2317,3 +2317,7 @@ th{background:var(--surface-muted)}
 @media (min-width:1700px){
   :root{--shell-width:1680px}
 }
+
+/* 배치 62: 해설 커버리지 문구는 필터 행에서 한 줄 전체를 차지해
+   PC·모바일 모두 선택칸과 섞여 눌리지 않게 한다. */
+.explanation-coverage{flex:1 1 100%;line-height:1.55;overflow-wrap:anywhere}

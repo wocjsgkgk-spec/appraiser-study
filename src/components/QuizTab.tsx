@@ -31,6 +31,7 @@ import {
   explanationFilterLabel,
   type ExplanationFilter,
 } from "@/lib/batch61";
+import { explanationQuality } from "@/lib/batch62";
 
 type Mode = QuizMode;
 
@@ -96,6 +97,7 @@ export default function QuizTab({
     explanationFilter,
   );
   const coverage = explanationCoverage(state.questions);
+  const quality = explanationQuality(state.questions);
   const current = pool[Math.min(index, Math.max(0, pool.length - 1))];
   // 표시 순서대로의 원래 보기 번호. 기록은 원래 번호로 남는다.
   const order = current
@@ -272,6 +274,7 @@ export default function QuizTab({
             <option value="all">전체</option>
             <option value="with">해설 있는 기출만</option>
             <option value="without">해설 없는 기출만</option>
+            <option value="thin">해설 보강 필요만</option>
           </select>
         </label>
         <label style={{ margin: 0, flex: "0 1 auto" }}>
@@ -280,7 +283,7 @@ export default function QuizTab({
           보기 순서 섞기
         </label>
         {coverage.length > 0 && (
-          <span className="muted">공식 기출 해설 메모: {coverage.map((c) => `${c.subject} ${c.withMemo}/${c.total} (${c.percent}%)`).join(" · ")} · 직접 작성 메모이며 공식 해설이 아닙니다.</span>
+          <span className="muted explanation-coverage">공식 기출 해설 메모: {coverage.map((c) => `${c.subject} ${c.withMemo}/${c.total} (${c.percent}%)`).join(" · ")} · 실질 메모 {quality.substantive}문항, 보강 필요 {quality.thin}문항 · 직접 작성 메모이며 공식 해설이 아닙니다.</span>
         )}
         <span className="muted">등록 분포: {SUBJECTS_1.map((s) => `${s} ${state.questions.filter((q) => q.subject === s).length}`).join(" · ")}{shuffleChoices ? " · 보기 위치는 세션마다 섞입니다(위치 암기 방지)" : ""}</span>
       </div>

@@ -10,18 +10,18 @@ const b61 = await import("../src/lib/batch61.ts");
 const { seedState } = await import("../src/lib/seed.ts");
 const TODAY = "2026-12-25";
 
-test("배치 61: 해설 메모 240문항 추가, 총 1,596문항·과목 분포·잔여 924문항", () => {
+test("배치 61: 해설 메모 240문항 추가, 총 1,836문항·과목 분포·잔여 684문항", () => {
   assert.equal(d1.questions.length, 2520);
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 1596); // 배치 60의 1,356 + 배치 61의 240
+  assert.equal(memo.length, 1836); // 배치 60의 1,356 + 배치 61의 240
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
-    "민법": 326, "경제학원론": 269, "부동산학원론": 293,
-    "감정평가관계법규": 438, "회계학": 270,
+    "민법": 376, "경제학원론": 329, "부동산학원론": 333,
+    "감정평가관계법규": 468, "회계학": 330,
   });
   const rest = d1.questions.filter((q) => !q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(rest.length, 924);
+  assert.equal(rest.length, 684);
   assert.ok(memo.every((q) => q.explanation.includes("직접 작성 해설 메모(공식 해설 아님): ")));
   assert.ok(memo.every((q) => q.explanation.includes("공식 해설은 제공되지 않습니다")));
   for (const q of memo) {
@@ -33,20 +33,20 @@ test("배치 61: 해설 메모 240문항 추가, 총 1,596문항·과목 분포�
   }
 });
 
-test("배치 61: 카드 314·연습 302·논술 60, 과목 균형·정답 분산·축 분리", () => {
-  assert.equal(pd.publicCards(TODAY).length, 314);
-  assert.equal(pd.publicQuestions().length, 302);
-  assert.equal(pd.publicEssays().length, 60);
+test("배치 61: 카드 334·연습 322·논술 63, 과목 균형·정답 분산·축 분리", () => {
+  assert.equal(pd.publicCards(TODAY).length, 334);
+  assert.equal(pd.publicQuestions().length, 322);
+  assert.equal(pd.publicEssays().length, 63);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 54, kind);
+    assert.equal(dist.cardsByKind[kind], 58, kind);
   }
   assert.deepEqual(dist.questionsBySubject, {
-    "민법": 63, "경제학원론": 58, "부동산학원론": 58,
-    "감정평가관계법규": 62, "회계학": 61,
+    "민법": 67, "경제학원론": 62, "부동산학원론": 62,
+    "감정평가관계법규": 66, "회계학": 65,
   });
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 20, subject);
+    assert.equal(dist.essaysBySubject[subject], 21, subject);
   }
   const freshQ = pd.publicQuestions().filter((q) => q.id.startsWith("public-q-b61-"));
   assert.equal(freshQ.length, 20);
@@ -87,7 +87,7 @@ test("배치 61 병합: 해설 확장분 반영·멱등·사용자 수정 보존
   const once = g.mergeGichulPack(base, d1.questions, d2.essays);
   assert.equal(
     once.state.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모")).length,
-    1596,
+    1836,
   );
   const twice = g.mergeGichulPack(once.state, d1.questions, d2.essays);
   assert.equal(twice.addedQuestions, 0);
