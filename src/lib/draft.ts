@@ -4,6 +4,9 @@
  * localStorage에 따로 저장하고, 복원할 때 형태를 방어적으로 검증한다.
  */
 
+import { normalizePageMemos, normalizePageStrokes } from "./handwriting.ts";
+import type { PageMemo, PageStroke } from "./types.ts";
+
 export interface EssayDraft {
   essayId: string;
   text: string;
@@ -136,4 +139,115 @@ export function upsertEssayDraft(
     for (const k of sorted.slice(0, keys.length - MAX_DRAFT_ESSAYS)) delete next[k];
   }
   return next;
+}
+
+/* ------------------------------------------------------------------ */
+/* 자필 초안 보관 (배치 65)                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 자필 답안 작업 초안: 전사 텍스트·첨삭 메모·펜 획을 문항별로 보관한다.
+ * 파일 본문(PDF·이미지 바이트)은 담지 않는다. 다시 올린 파일명이
+ * fileName과 다르면 메모·획이 다른 답안에 오귀속될 수 있어 경고한다.
+ */
+export interface HandwrittenDraft {
+  essayId: string;
+  transcript: string;
+  memos: PageMemo[];
+  strokes: PageStroke[];
+  /** 초안이 붙어 있던 파일 표시명. 파일 없이 메모만 불러온 경우 없음 */
+  fileName?: string;
+  savedAt: string;
+}
+
+export type HandwrittenDraftMap = Record<string, HandwrittenDraft>;
+
+/** 자필 초안 보관함 localStorage 키 (문항 id -> 초안) */
+export const HANDWRITTEN_DRAFT_KEY = "appraiser-study-handwritten-draft-v1";
+
+function cleanHandwrittenDraft(v: unknown): HandwrittenDraft | null {
+  if (!isRecord(v)) return null;
+  if (typeof v.essayId !== "string" || !v.essayId) return null;
+  const transcript =
+    typeof v.transcript === "string" ? v.transcript.slice(0, MAX_DRAFT_CHARS) : "";
+  const memos = normalizePageMemos(v.memos) ?? [];
+  const strokes = normalizePageStrokes(v.strokes) ?? [];
+  if (!transcript.trim() && memos.length === 0 && strokes.length === 0) return null;
+  return {
+    essayId: v.essayId.slice(0, 100),
+    transcript,
+    memos,
+    strokes,
+    fileName:
+      typeof v.fileName === "string" && v.fileName.trim()
+        ? v.fileName.slice(0, 200)
+        : undefined,
+    savedAt: typeof v.savedAt === "string" ? v.savedAt : "",
+  };
+}
+
+/** 자필 초안 보관함 JSON을 검증한다. 깨진 항목·파일 본문 필드는 버린다. */
+export function parseHandwrittenDraftMap(raw: string | null): HandwrittenDraftMap {
+  if (!raw) return {};
+  try {
+    const data: unknown = JSON.parse(raw);
+    if (!isRecord(data)) return {};
+    const out: HandwrittenDraftMap = {};
+    for (const [key, value] of Object.entries(data)) {
+      const draft = cleanHandwrittenDraft(value);
+      if (draft && draft.essayId === key) out[key] = draft;
+      if (Object.keys(out).length >= MAX_DRAFT_ESSAYS) break;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * 자필 초안을 보관함에 넣거나(내용이 비면) 지운 새 보관함을 만든다. 원본 불변.
+ * 메모·획은 정규화를 거쳐 상한(획 200·총점 15,000) 안에서만 저장된다.
+ */
+export function upsertHandwrittenDraft(
+  map: HandwrittenDraftMap,
+  draft: HandwrittenDraft,
+): HandwrittenDraftMap {
+  const next = { ...map };
+  const cleaned = cleanHandwrittenDraft(draft);
+  if (!cleaned) {
+    delete next[draft.essayId];
+    return next;
+  }
+  next[cleaned.essayId] = cleaned;
+  const keys = Object.keys(next);
+  if (keys.length > MAX_DRAFT_ESSAYS) {
+    const sorted = keys
+      .filter((k) => k !== cleaned.essayId)
+      .sort((a, b) => (next[a].savedAt < next[b].savedAt ? -1 : 1));
+    for (const k of sorted.slice(0, keys.length - MAX_DRAFT_ESSAYS)) delete next[k];
+  }
+  return next;
+}
+
+/** 보관함에서 문항 초안을 지운 새 보관함 (채점 완료·초기화 때). 원본 불변. */
+export function removeHandwrittenDraft(
+  map: HandwrittenDraftMap,
+  essayId: string,
+): HandwrittenDraftMap {
+  if (!(essayId in map)) return map;
+  const next = { ...map };
+  delete next[essayId];
+  return next;
+}
+
+/**
+ * 다시 올린 파일이 초안·편집 기록의 파일과 다른지 판정한다.
+ * 양쪽 이름이 다 있을 때만 불일치로 본다(이름을 모르면 경고하지 않는다).
+ */
+export function handwrittenFileNameMismatch(
+  expectedName: string | undefined,
+  actualName: string | undefined,
+): boolean {
+  if (!expectedName?.trim() || !actualName?.trim()) return false;
+  return expectedName.trim() !== actualName.trim();
 }

@@ -1162,6 +1162,11 @@ del.diff-del {
 .hw-image { display: block; width: 100%; height: auto; }
 .hw-overlay { position: absolute; inset: 0; cursor: crosshair; }
 .hw-stage-memo { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* 펜 첨삭 (배치 65): 펜 모드에서만 touch-action none으로 스크롤을 멈춘다 */
+.hw-stage-pen { outline: 2px solid var(--danger); outline-offset: -2px; }
+.hw-pen-overlay { position: absolute; inset: 0; z-index: 3; cursor: crosshair; touch-action: none; }
+.hw-strokes { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
+.hw-stage-pen .hw-marker { pointer-events: none; }
 .hw-marker {
   position: absolute; transform: translate(-50%, -50%); z-index: 2;
   min-width: 26px; min-height: 26px; padding: 2px 6px; border-radius: 999px;

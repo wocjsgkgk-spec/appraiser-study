@@ -138,7 +138,12 @@ test("배치 48 화면 구조: 다중 탭 보호·자필 교체·검색 이동·
   const hw = readFileSync(new URL("../src/components/HandwrittenPanel.tsx", import.meta.url), "utf8");
   assert.match(hw, /fileGenRef/);
   assert.match(hw, /if \(gen !== fileGenRef\.current\) return;/);
-  assert.match(hw, /setTranscript\(""\);\s*\n\s*if \(!editing\) setMemos\(\[\]\);/);
+  // 배치 65: 파일 교체 시 파일명을 대조해, 다른 파일이면 옛 메모·펜 획을
+  // 지우고 같은 파일 재업로드면 전사 초안을 유지한다(배치 48의 무조건
+  // 초기화 단언을 대체).
+  assert.match(hw, /handwrittenFileNameMismatch\(expectedName, displayName\)/);
+  assert.match(hw, /setMemos\(\[\]\);\s*\n\s*setStrokes\(\[\]\);/);
+  assert.match(hw, /keepTranscript/);
   assert.match(hw, /htmlFor="hw-memo-kind"/);
   const palette = readFileSync(new URL("../src/components/CommandPalette.tsx", import.meta.url), "utf8");
   assert.match(palette, /triggerRef\.current\?\.focus\(\)/);

@@ -174,6 +174,24 @@ export interface PageMemo {
   createdAt: string;
 }
 
+/**
+ * 펜 첨삭 획의 한 점: [x, y, pressure?].
+ * x·y는 메모와 같은 스테이지 기준 % (0-100, 소수 1자리),
+ * pressure는 0-1 (펜 압력. 없으면 렌더링 때 0.5로 본다).
+ */
+export type StrokePoint = [number, number] | [number, number, number];
+
+/** 자필 원문 위에 그은 펜 첨삭 획 하나 (배치 65). 구버전 기록에는 없음 */
+export interface PageStroke {
+  id: string;
+  page: number; // 1부터
+  /** #rrggbb. 기본 1색(빨간 펜)만 쓰지만 기록 호환을 위해 필드로 둔다 */
+  color: string;
+  /** 굵기: 스테이지 너비 대비 % (얇게 0.35 / 굵게 0.7). 화면 크기가 바뀌어도 비율 유지 */
+  width: number;
+  points: StrokePoint[];
+}
+
 export interface AnswerRecord {
   id: string;
   essayId: string;
@@ -191,6 +209,8 @@ export interface AnswerRecord {
   file?: HandwrittenFileMeta;
   /** 페이지 좌표 첨삭 메모 (자필 답안) */
   pageMemos?: PageMemo[];
+  /** 펜 첨삭 획 (자필 답안, 배치 65). 획이 없으면 비운다 */
+  pageStrokes?: PageStroke[];
 }
 
 export type CardRating = "unknown" | "vague" | "known"; // 모름/애매/앎

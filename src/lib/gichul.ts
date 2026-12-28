@@ -5,7 +5,7 @@
 import { contentFingerprint, packMergeDecision } from "./batch48.ts";
 import type { AppState, EssayQuestion, Question } from "./types.ts";
 
-export const GICHUL_CHECKED_AT = "2026-12-25";
+export const GICHUL_CHECKED_AT = "2026-12-28";
 export const GICHUL_ATTRIBUTION =
   "출처: 한국산업인력공단 Q-Net 기출문제 자료실·공공데이터포털 「국가전문자격 시험지 및 최종정답」 (공공누리 제1유형·인공지능 학습용, 출처표시). 2014년 자료부터 적용. 텍스트 추출 과정에서 표·그림은 원본 문제지와 다를 수 있습니다.";
 export const GICHUL_QNET_URL =

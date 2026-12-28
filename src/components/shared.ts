@@ -3,7 +3,23 @@ import type { AppState, EssayQuestion, GradeResult } from "@/lib/types";
 import { nanoid } from "nanoid";
 import type { PromptVariantId } from "@/lib/promptLab";
 
-export type Updater = (fn: (s: AppState) => AppState) => void;
+export interface UpdateOptions {
+  /**
+   * 배치 65: 저장 디바운스(400ms)를 건너뛰고 즉시 저장한다.
+   * 동기화 다운로드·가져오기·복원 같은 교체 작업에만 쓴다.
+   */
+  immediate?: boolean;
+}
+
+/**
+ * 상태 업데이트. fn은 적용 시점 최신 상태를 받아 정확히 한 번
+ * 호출된다(교체 작업의 스냅샷 캡처가 이 계약에 의존한다).
+ * 다른 탭 최신본을 먼저 불러와야 하면 그 완료 Promise를 돌려준다.
+ */
+export type Updater = (
+  fn: (s: AppState) => AppState,
+  options?: UpdateOptions,
+) => Promise<void> | void;
 
 export function uid(): string {
   return nanoid(12);

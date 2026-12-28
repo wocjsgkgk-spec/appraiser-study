@@ -2,20 +2,42 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  appendStrokePoint,
+  clampPageInput,
+  DEFAULT_STROKE_COLOR,
   extractPdfText,
   formatBytes,
   MAX_ANSWER_FILE_BYTES,
   MAX_ANSWER_IMAGES,
+  MAX_PAGE_STROKES,
+  MAX_STROKE_POINTS_TOTAL,
   memosOnPage,
   pointToPercent,
   sortPageMemos,
+  STROKE_WIDTHS,
+  strokeLimitMessage,
+  strokeOutlinePath,
+  strokePointCount,
+  strokePointsToPx,
+  strokesOnPage,
   validateAnswerFiles,
   type AnswerFileKind,
 } from "@/lib/handwriting";
+import {
+  draftSavedLabel,
+  HANDWRITTEN_DRAFT_KEY,
+  handwrittenFileNameMismatch,
+  parseHandwrittenDraftMap,
+  removeHandwrittenDraft,
+  upsertHandwrittenDraft,
+  type HandwrittenDraft,
+} from "@/lib/draft";
 import type {
   AnnotationKind,
   HandwrittenFileMeta,
   PageMemo,
+  PageStroke,
+  StrokePoint,
 } from "@/lib/types";
 import { ANNOTATION_LABEL, uid } from "./shared";
 import PdfCanvas from "./PdfCanvas";
@@ -25,11 +47,15 @@ export interface HandwrittenGradePayload {
   text: string;
   file: HandwrittenFileMeta;
   pageMemos: PageMemo[];
+  /** 펜 첨삭 획 (배치 65). 없으면 빈 배열 */
+  pageStrokes: PageStroke[];
 }
 
 export interface MemoEditing {
   recordId: string;
   memos: PageMemo[];
+  /** 펜 첨삭 획 (배치 65). 구버전 기록은 없음 */
+  strokes?: PageStroke[];
   fileName?: string;
   /** graded: 방금 채점한 기록(미리보기 유지) / loaded: 과거 기록 불러오기 */
   source: "graded" | "loaded";
@@ -46,38 +72,90 @@ interface SessionFile {
 }
 
 type ExtractState = "idle" | "extracting" | "found" | "none" | "error";
+/** 첨삭 도구 모드. 기본 끄기(스크롤·확대 보호), 메모/펜 중 하나만 켠다 */
+type AnnotateMode = "off" | "memo" | "pen";
+
+/** perfect-freehand getStroke 타입만 가져온다(런타임은 동적 import). */
+type GetStrokeFn = typeof import("perfect-freehand").getStroke;
+
+function readDraft(essayId: string): HandwrittenDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return parseHandwrittenDraftMap(localStorage.getItem(HANDWRITTEN_DRAFT_KEY))[essayId] ?? null;
+  } catch {
+    return null;
+  }
+}
 
 export default function HandwrittenPanel({
+  essayId,
   grading,
   editing,
   onGrade,
   onSaveMemos,
   onCancelEditing,
 }: {
+  essayId: string;
   grading: boolean;
   editing: MemoEditing | null;
   onGrade: (payload: HandwrittenGradePayload) => void;
-  onSaveMemos: (recordId: string, memos: PageMemo[]) => void;
+  onSaveMemos: (recordId: string, memos: PageMemo[], strokes: PageStroke[]) => void;
   onCancelEditing: () => void;
 }) {
+  // 배치 65: 전사·메모·펜 획을 문항별 초안으로 보관해 탭 이동·새로고침에도 잇는다.
+  // 파일 본문은 보관하지 않으므로 파일은 다시 올려야 하고, 파일명이 다르면 경고한다.
+  const [initialDraft] = useState(() => readDraft(essayId));
   const [file, setFile] = useState<SessionFile | null>(null);
+  const [draftFileName, setDraftFileName] = useState<string | undefined>(
+    initialDraft?.fileName,
+  );
   const [page, setPage] = useState(1);
-  const [memos, setMemos] = useState<PageMemo[]>([]);
-  const [memoMode, setMemoMode] = useState(false);
+  const [memos, setMemos] = useState<PageMemo[]>(initialDraft?.memos ?? []);
+  const [strokes, setStrokes] = useState<PageStroke[]>(initialDraft?.strokes ?? []);
+  const [mode, setMode] = useState<AnnotateMode>("off");
+  const [penWidth, setPenWidth] = useState<number>(STROKE_WIDTHS[0]);
+  const [currentPoints, setCurrentPoints] = useState<StrokePoint[]>([]);
+  const [strokeNote, setStrokeNote] = useState("");
   const [pending, setPending] = useState<{ page: number; x: number; y: number } | null>(null);
   const [pendingKind, setPendingKind] = useState<AnnotationKind>("suggestion");
   const [pendingText, setPendingText] = useState("");
   const [selectedMemoId, setSelectedMemoId] = useState<string | null>(null);
-  const [transcript, setTranscript] = useState("");
+  const [transcript, setTranscript] = useState(initialDraft?.transcript ?? "");
   const [extractState, setExtractState] = useState<ExtractState>("idle");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(
+    initialDraft
+      ? `보관된 자필 초안을 불러왔습니다(전사·메모 ${initialDraft.memos.length}개·펜 획 ${initialDraft.strokes.length}개). 파일 본문은 보관되지 않으니 ${initialDraft.fileName ? `같은 파일(${initialDraft.fileName})을` : "자필 파일을"} 다시 올리면 메모·획 위치를 페이지 위에서 확인할 수 있습니다.`
+      : "",
+  );
   const [savedNote, setSavedNote] = useState("");
+  const [draftSavedAt, setDraftSavedAt] = useState(initialDraft?.savedAt ?? "");
+  const [draftError, setDraftError] = useState("");
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
+  const [getStrokeFn, setGetStrokeFn] = useState<GetStrokeFn | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const urlsRef = useRef<string[]>([]);
   // 배치 48: 파일 교체 세대. 늦게 끝난 이전 파일 추출 결과를 버린다.
   const fileGenRef = useRef(0);
   const [seenEditingId, setSeenEditingId] = useState<string | null>(null);
+  const currentPointsRef = useRef<StrokePoint[]>([]);
+  const drawingPointerRef = useRef<number | null>(null);
+  const capWarnedRef = useRef(false);
+  // 채점 완료 뒤에는 초안을 다시 만들지 않는다(기록에 이미 저장됨).
+  // 새 파일을 올리거나 초기화하면 초안 보관을 재개한다.
+  const suppressDraftRef = useRef(false);
+  const editingRef = useRef(editing);
+  const draftDirtyRef = useRef(false);
+  const skipFirstDraftSaveRef = useRef(true);
+  const mountedRef = useRef(true);
+  const latestDraftRef = useRef<HandwrittenDraft>({
+    essayId,
+    transcript,
+    memos,
+    strokes,
+    fileName: draftFileName,
+    savedAt: draftSavedAt,
+  });
 
   // 세션 미리보기 URL은 화면을 떠날 때 해제한다. 파일 본문은 저장하지 않는다.
   useEffect(() => {
@@ -85,18 +163,125 @@ export default function HandwrittenPanel({
     return () => urls.current.forEach((u) => URL.revokeObjectURL(u));
   }, []);
 
-  // 과거 기록의 메모를 불러오면 미리보기를 비우고, 방금 채점한 기록이면 유지한다.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // 방금 채점한 기록을 편집 중이면 초안 보관을 멈춘다(채점 기록과 중복 방지).
+  useEffect(() => {
+    if (editing?.source === "graded") suppressDraftRef.current = true;
+  }, [editing]);
+
+  function saveDraftNow() {
+    if (suppressDraftRef.current || editingRef.current) return;
+    const draft = { ...latestDraftRef.current, savedAt: new Date().toISOString() };
+    try {
+      const map = upsertHandwrittenDraft(
+        parseHandwrittenDraftMap(localStorage.getItem(HANDWRITTEN_DRAFT_KEY)),
+        draft,
+      );
+      localStorage.setItem(HANDWRITTEN_DRAFT_KEY, JSON.stringify(map));
+      draftDirtyRef.current = false;
+      if (mountedRef.current) {
+        setDraftSavedAt(
+          draft.transcript.trim() || draft.memos.length > 0 || draft.strokes.length > 0
+            ? draft.savedAt
+            : "",
+        );
+        setDraftError("");
+      }
+    } catch {
+      if (mountedRef.current) {
+        setDraftError(
+          "자필 초안 보관에 실패했습니다(브라우저 공간 부족 등). 전사·메모를 복사해 따로 보관하세요.",
+        );
+      }
+    }
+  }
+  const saveDraftNowRef = useRef(saveDraftNow);
+
+  // 최신 초안·편집 상태를 ref에 맞춰 둔다(디바운스·언마운트 저장용).
+  useEffect(() => {
+    editingRef.current = editing;
+    latestDraftRef.current = {
+      essayId,
+      transcript,
+      memos,
+      strokes,
+      fileName: file?.name ?? draftFileName,
+      savedAt: draftSavedAt,
+    };
+    saveDraftNowRef.current = saveDraftNow;
+  });
+
+  // 초안 보관: 입력마다 전체를 쓰지 않게 400ms 모아 저장한다.
+  useEffect(() => {
+    if (skipFirstDraftSaveRef.current) {
+      skipFirstDraftSaveRef.current = false;
+      return;
+    }
+    if (editing || suppressDraftRef.current) return;
+    draftDirtyRef.current = true;
+    const timer = setTimeout(() => saveDraftNowRef.current(), 400);
+    return () => clearTimeout(timer);
+  }, [transcript, memos, strokes, file, draftFileName, editing]);
+
+  // 탭 이동으로 패널이 사라질 때 모아 둔 초안을 즉시 저장한다.
+  useEffect(
+    () => () => {
+      if (draftDirtyRef.current) saveDraftNowRef.current();
+    },
+    [],
+  );
+
+  // perfect-freehand는 2차 탭에서 펜을 쓰거나 획을 보여줄 때만 동적으로 불러온다.
+  useEffect(() => {
+    if (getStrokeFn || (mode !== "pen" && strokes.length === 0)) return;
+    let cancelled = false;
+    import("perfect-freehand")
+      .then((mod) => {
+        if (!cancelled) setGetStrokeFn(() => mod.getStroke);
+      })
+      .catch(() => {
+        // 불러오지 못하면 아래 폴리라인 폴백으로 획을 계속 보여준다.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, strokes.length, getStrokeFn]);
+
+  // 스테이지 실측 크기: % 좌표를 px로 바꿔 getStroke에 넘기기 위해 잰다.
+  // % viewBox + preserveAspectRatio="none"은 가로세로 비율이 달라 획이 왜곡된다.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !file) return;
+    const measure = () =>
+      setStageSize({ width: stage.clientWidth, height: stage.clientHeight });
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [file, page]);
+
+  // 과거 기록의 메모·획을 불러오면 미리보기를 비우고, 방금 채점한 기록이면 유지한다.
   // (effect 대신 렌더 중 상태 조정 패턴)
   if (editing && editing.recordId !== seenEditingId) {
     setSeenEditingId(editing.recordId);
     if (editing.source === "loaded") {
       setMemos(editing.memos);
+      setStrokes(editing.strokes ?? []);
       setFile(null); // 미리보기 URL은 다음 업로드·화면 종료 때 해제된다.
+      setDraftFileName(editing.fileName);
       setPage(1);
       setPending(null);
       setSelectedMemoId(null);
+      setMode("off");
       setMessage(
-        "저장된 첨삭 메모를 불러왔습니다. 파일 본문은 저장되지 않으므로, 같은 파일을 다시 올리면 메모 위치를 페이지 위에서 확인할 수 있습니다.",
+        "저장된 첨삭 메모·펜 획을 불러왔습니다. 파일 본문은 저장되지 않으므로, 같은 파일을 다시 올리면 메모·획 위치를 페이지 위에서 확인할 수 있습니다.",
       );
     }
   }
@@ -107,7 +292,13 @@ export default function HandwrittenPanel({
     [sortedMemos],
   );
   const pageMemos = memosOnPage(memos, page);
+  const pageStrokes = strokesOnPage(strokes, page);
   const knownPages = file?.pageCount ?? 0;
+
+  // 쪽수를 알게 되면 현재 쪽을 그 범위 안으로 끌어온다(없는 쪽 오귀속 방지).
+  if (knownPages > 0 && page > knownPages) {
+    setPage(knownPages);
+  }
 
   async function acceptFiles(list: FileList | File[]) {
     const files = [...list];
@@ -119,14 +310,37 @@ export default function HandwrittenPanel({
       return;
     }
     const gen = ++fileGenRef.current;
+    const first = files[0];
+    const displayName =
+      files.length > 1 ? `${first.name} 외 ${files.length - 1}개` : first.name;
+    // 배치 65: 파일명 대조. 다른 파일이면 옛 메모·획이 오귀속되지 않게 한다.
+    const expectedName = file?.name ?? draftFileName ?? editing?.fileName;
+    const mismatch = handwrittenFileNameMismatch(expectedName, displayName);
+    const hasAnnotations = memos.length > 0 || strokes.length > 0;
+    let notice = "";
+    if (mismatch && hasAnnotations) {
+      if (editing) {
+        notice = `경고: 올린 파일(${displayName})이 편집 중인 기록의 파일(${expectedName})과 다릅니다. 메모·펜 획 위치가 이 파일과 맞지 않을 수 있으니 확인하세요. `;
+      } else {
+        setMemos([]);
+        setStrokes([]);
+        notice = `파일이 달라(${expectedName} → ${displayName}) 이전 첨삭 메모·펜 획을 지웠습니다. 다른 답안에 옛 첨삭이 붙지 않게 하기 위해서입니다. `;
+      }
+    } else if (!expectedName && hasAnnotations && !editing) {
+      notice =
+        "기존 메모·펜 획이 붙어 있던 파일명을 확인할 수 없어 그대로 유지했습니다. 다른 답안 파일이면 \"새 답안으로 초기화\" 후 다시 올려 주세요. ";
+    }
+    const keepTranscript = !mismatch && Boolean(expectedName) && transcript.trim().length > 0;
+    if (!keepTranscript) setTranscript("");
+    suppressDraftRef.current = false; // 새 파일부터는 새 작업 초안을 보관한다.
+    setDraftFileName(displayName);
     urlsRef.current.forEach((u) => URL.revokeObjectURL(u));
     const urls = files.map((f) => URL.createObjectURL(f));
     urlsRef.current = urls;
-    const first = files[0];
     setFile({
       kind: check.kind,
       urls,
-      name: files.length > 1 ? `${first.name} 외 ${files.length - 1}개` : first.name,
+      name: displayName,
       mimeType: first.type || (check.kind === "pdf" ? "application/pdf" : "image/*"),
       sizeBytes: check.totalBytes,
       uploadedAt: new Date().toISOString(),
@@ -136,15 +350,17 @@ export default function HandwrittenPanel({
     setPending(null);
     setSelectedMemoId(null);
     setSavedNote("");
-    setMessage("");
-    // 배치 48: 새 파일로 바꾸면 이전 파일의 전사 텍스트를 비운다.
-    // 첨삭 메모는 기록 편집 중(같은 파일 재업로드 확인)일 때만 유지한다.
-    setTranscript("");
-    if (!editing) setMemos([]);
+    setStrokeNote("");
+    setMessage(notice.trim());
 
     if (check.kind === "image") {
       setExtractState("none");
-      setMessage("이미지는 텍스트 추출을 하지 않습니다. 아래 칸에 답안 내용을 직접 입력해 채점하세요.");
+      setMessage(
+        notice +
+          (keepTranscript
+            ? "같은 파일을 다시 올려 기존 전사 초안을 유지했습니다. 이미지는 텍스트 추출을 하지 않습니다."
+            : "이미지는 텍스트 추출을 하지 않습니다. 아래 칸에 답안 내용을 직접 입력해 채점하세요."),
+      );
       return;
     }
     setExtractState("extracting");
@@ -157,18 +373,29 @@ export default function HandwrittenPanel({
       setFile((prev) =>
         prev ? { ...prev, pageCount: result.pageCount > 0 ? result.pageCount : prev.pageCount } : prev,
       );
-      if (result.found) {
+      if (keepTranscript) {
+        setExtractState(result.found ? "found" : "none");
+        setMessage(
+          notice +
+            "같은 파일을 다시 올려 기존 전사 초안을 유지했습니다. 추출 결과로 덮어쓰지 않았으니 필요하면 직접 수정하세요.",
+        );
+      } else if (result.found) {
         setTranscript(result.text);
         setExtractState("found");
-        setMessage("PDF 텍스트 레이어에서 본문을 추출했습니다. 자필 스캔과 섞였거나 순서가 틀릴 수 있으니 채점 전에 확인·수정하세요.");
+        setMessage(notice + "PDF 텍스트 레이어에서 본문을 추출했습니다. 자필 스캔과 섞였거나 순서가 틀릴 수 있으니 채점 전에 확인·수정하세요.");
       } else {
         setExtractState("none");
-        setMessage("텍스트 레이어가 없는 PDF입니다(스캔본 등). 아래 칸에 답안 내용을 직접 입력해 채점하세요.");
+        setMessage(notice + "텍스트 레이어가 없는 PDF입니다(스캔본 등). 아래 칸에 답안 내용을 직접 입력해 채점하세요.");
       }
     } catch {
       if (gen !== fileGenRef.current) return;
       setExtractState("error");
-      setMessage("PDF 텍스트 추출에 실패했습니다. 아래 칸에 답안 내용을 직접 입력해 채점하세요.");
+      setMessage(
+        notice +
+          (keepTranscript
+            ? "PDF 텍스트 추출에 실패했지만 기존 전사 초안은 유지했습니다."
+            : "PDF 텍스트 추출에 실패했습니다. 아래 칸에 답안 내용을 직접 입력해 채점하세요."),
+      );
     }
   }
 
@@ -177,7 +404,13 @@ export default function HandwrittenPanel({
     urlsRef.current.forEach((u) => URL.revokeObjectURL(u));
     urlsRef.current = [];
     setFile(null);
+    setDraftFileName(undefined);
     setMemos([]);
+    setStrokes([]);
+    setCurrentPoints([]);
+    currentPointsRef.current = [];
+    drawingPointerRef.current = null;
+    setMode("off");
     setTranscript("");
     setExtractState("idle");
     setPage(1);
@@ -185,12 +418,25 @@ export default function HandwrittenPanel({
     setSelectedMemoId(null);
     setMessage("");
     setSavedNote("");
+    setStrokeNote("");
     setSeenEditingId(null);
+    suppressDraftRef.current = false;
+    draftDirtyRef.current = false;
+    setDraftSavedAt("");
+    try {
+      const map = removeHandwrittenDraft(
+        parseHandwrittenDraftMap(localStorage.getItem(HANDWRITTEN_DRAFT_KEY)),
+        essayId,
+      );
+      localStorage.setItem(HANDWRITTEN_DRAFT_KEY, JSON.stringify(map));
+    } catch {
+      /* 초안 삭제 실패는 화면 초기화를 막지 않는다 */
+    }
     onCancelEditing();
   }
 
   function onStageClick(e: React.MouseEvent<HTMLDivElement>) {
-    if (!memoMode || !file || !stageRef.current) return;
+    if (mode !== "memo" || !file || !stageRef.current) return;
     const rect = stageRef.current.getBoundingClientRect();
     const { x, y } = pointToPercent(rect, e.clientX, e.clientY);
     setPending({ page, x, y });
@@ -222,6 +468,159 @@ export default function HandwrittenPanel({
     setSavedNote("");
   }
 
+  /* ---------------- 펜 첨삭 입력 (Pointer Events) ---------------- */
+
+  function pointerStrokePoint(e: React.PointerEvent): StrokePoint | null {
+    if (!stageRef.current) return null;
+    const rect = stageRef.current.getBoundingClientRect();
+    const { x, y } = pointToPercent(rect, e.clientX, e.clientY);
+    // 펜 압력을 그대로 쓰고, 마우스·터치는 브라우저가 주는 값(보통 0.5)을 쓴다.
+    return e.pressure > 0 ? [x, y, Math.round(e.pressure * 100) / 100] : [x, y];
+  }
+
+  function setCurrent(points: StrokePoint[]) {
+    currentPointsRef.current = points;
+    setCurrentPoints(points);
+  }
+
+  function onPenPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (mode !== "pen" || !file || drawingPointerRef.current !== null) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const limit = strokeLimitMessage(strokes, 1);
+    if (limit) {
+      setStrokeNote(limit);
+      return;
+    }
+    const point = pointerStrokePoint(e);
+    if (!point) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* 캡처 실패해도 move/up은 오버레이 위에서 받는다 */
+    }
+    drawingPointerRef.current = e.pointerId;
+    capWarnedRef.current = false;
+    setStrokeNote("");
+    setCurrent([point]);
+  }
+
+  function onPenPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (drawingPointerRef.current !== e.pointerId) return;
+    e.preventDefault();
+    // 펜의 중간 점(coalesced)을 모아 획이 끊기지 않게 한다.
+    const native = e.nativeEvent;
+    const events =
+      typeof native.getCoalescedEvents === "function" && native.getCoalescedEvents().length > 0
+        ? native.getCoalescedEvents()
+        : [native];
+    let points = currentPointsRef.current;
+    for (const ev of events) {
+      if (!stageRef.current) break;
+      const rect = stageRef.current.getBoundingClientRect();
+      const { x, y } = pointToPercent(rect, ev.clientX, ev.clientY);
+      const point: StrokePoint =
+        ev.pressure > 0 ? [x, y, Math.round(ev.pressure * 100) / 100] : [x, y];
+      const next = appendStrokePoint(points, point);
+      if (next === points) continue;
+      if (strokePointCount(strokes) + next.length > MAX_STROKE_POINTS_TOTAL) {
+        if (!capWarnedRef.current) {
+          capWarnedRef.current = true;
+          setStrokeNote(
+            `펜 획 점 상한 ${MAX_STROKE_POINTS_TOTAL.toLocaleString()}개에 닿아 이 획을 여기서 마칩니다. 획을 지우거나 텍스트 메모로 이어서 첨삭하세요.`,
+          );
+        }
+        break;
+      }
+      points = next;
+    }
+    if (points !== currentPointsRef.current) setCurrent(points);
+  }
+
+  function finishStroke(e: React.PointerEvent<HTMLDivElement>) {
+    if (drawingPointerRef.current !== e.pointerId) return;
+    drawingPointerRef.current = null;
+    let points = currentPointsRef.current;
+    const point = pointerStrokePoint(e);
+    if (point && strokePointCount(strokes) + points.length < MAX_STROKE_POINTS_TOTAL) {
+      points = appendStrokePoint(points, point);
+    }
+    setCurrent([]);
+    if (points.length === 0) return;
+    const stroke: PageStroke = {
+      id: uid(),
+      page,
+      color: DEFAULT_STROKE_COLOR,
+      width: penWidth,
+      points,
+    };
+    setStrokes((prev) => [...prev, stroke]);
+    setSavedNote("");
+    if (!capWarnedRef.current) {
+      setStrokeNote(
+        `펜 획을 추가했습니다. 전체 ${strokes.length + 1}개 · 이 쪽 ${pageStrokes.length + 1}개 (상한 ${MAX_PAGE_STROKES}개).`,
+      );
+    }
+  }
+
+  function undoStroke() {
+    if (strokes.length === 0) return;
+    const next = strokes.slice(0, -1);
+    setStrokes(next);
+    setStrokeNote(`마지막 펜 획을 지웠습니다. 전체 ${next.length}개가 남았습니다.`);
+    setSavedNote("");
+  }
+
+  function removeStroke(id: string) {
+    setStrokes((prev) => prev.filter((s) => s.id !== id));
+    setStrokeNote("펜 획 1개를 지웠습니다.");
+    setSavedNote("");
+  }
+
+  function clearPageStrokes() {
+    setStrokes((prev) => prev.filter((s) => s.page !== page));
+    setStrokeNote(`${page}쪽 펜 획을 모두 지웠습니다.`);
+    setSavedNote("");
+  }
+
+  function renderStroke(stroke: PageStroke, isCurrent = false) {
+    const { width, height } = stageSize;
+    if (width <= 0 || height <= 0 || stroke.points.length === 0) return null;
+    const pxPoints = strokePointsToPx(stroke.points, width, height);
+    const sizePx = Math.max(1.5, (stroke.width / 100) * width);
+    if (getStrokeFn) {
+      // perfect-freehand 1.2.3 (MIT): 점 목록을 외곽선 폴리곤으로 바꾸고 렌더링은 여기서 한다.
+      const outline = getStrokeFn(pxPoints, {
+        size: sizePx,
+        thinning: 0.5,
+        smoothing: 0.5,
+        streamline: 0.5,
+        simulatePressure: false,
+        last: !isCurrent,
+      });
+      return (
+        <path
+          key={stroke.id}
+          d={strokeOutlinePath(outline)}
+          fill={stroke.color}
+          stroke="none"
+        />
+      );
+    }
+    // 라이브러리를 불러오는 동안(또는 실패 시) 폴리라인으로 대신 보여준다.
+    return (
+      <polyline
+        key={stroke.id}
+        points={pxPoints.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ")}
+        fill="none"
+        stroke={stroke.color}
+        strokeWidth={sizePx}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    );
+  }
+
   function submitGrade() {
     if (!file || !transcript.trim() || grading) return;
     onGrade({
@@ -236,8 +635,11 @@ export default function HandwrittenPanel({
         textSource: extractState === "found" ? "pdf-text" : "manual",
       },
       pageMemos: sortedMemos,
+      pageStrokes: strokes,
     });
   }
+
+  const listedStrokes = file ? pageStrokes : strokes;
 
   return (
     <div className="card">
@@ -246,9 +648,11 @@ export default function HandwrittenPanel({
         답안지에 자필로 쓴 뒤 스캔·촬영한 PDF 1개 또는 이미지 최대 {MAX_ANSWER_IMAGES}장
         (장당 1쪽)을 올려 확인하세요. 파일 합계 상한 {formatBytes(MAX_ANSWER_FILE_BYTES)}.
         파일 본문은 브라우저에 저장되지 않고 이 화면에서만 미리보기로 쓰입니다.
-        새로고침하거나 탭을 옮기면 다시 올려야 하며, 저장되는 것은 파일
-        메타데이터·페이지 첨삭 메모·채점 텍스트뿐이라 JSON 백업에도 파일 본문은
-        포함되지 않습니다.
+        새로고침하거나 탭을 옮기면 파일은 다시 올려야 하지만, 전사 텍스트·첨삭
+        메모·펜 획은 이 문항 초안으로 보관돼 이어서 쓸 수 있습니다. 다른 이름의
+        파일을 올리면 옛 메모·획이 오귀속되지 않게 경고하고 지웁니다. JSON
+        백업에도 파일 본문은 포함되지 않고 메타데이터·메모·펜 획·채점 텍스트만
+        들어갑니다.
       </p>
 
       <div
@@ -264,7 +668,7 @@ export default function HandwrittenPanel({
             {file ? "다른 파일 올리기" : "자필 답안 파일 선택"}
           </button>
           <span className="muted">또는 이 영역에 파일을 끌어다 놓으세요. (PDF / 이미지)</span>
-          {(file || memos.length > 0 || transcript) && (
+          {(file || memos.length > 0 || strokes.length > 0 || transcript) && (
             <button className="ghost" onClick={resetAll}>새 답안으로 초기화</button>
           )}
         </div>
@@ -290,8 +694,18 @@ export default function HandwrittenPanel({
         )}
         {editing && (
           <p className="muted" style={{ marginBottom: 0 }}>
-            첨삭 메모 편집 중{editing.fileName ? `: ${editing.fileName}` : ""} — 메모를
-            고친 뒤 아래 &quot;메모를 기록에 저장&quot;을 누르세요.
+            첨삭 메모·펜 획 편집 중{editing.fileName ? `: ${editing.fileName}` : ""} — 고친
+            뒤 아래 &quot;메모·펜 획을 기록에 저장&quot;을 누르세요.
+          </p>
+        )}
+        {!editing && draftSavedAt && (
+          <p className="muted" style={{ marginBottom: 0 }}>
+            자필 초안 보관됨 {draftSavedLabel(draftSavedAt)} (전사·메모·펜 획, 파일 본문 제외)
+          </p>
+        )}
+        {draftError && (
+          <p className="muted" style={{ marginBottom: 0 }}>
+            <span className="badge danger" role="alert">{draftError}</span>
           </p>
         )}
       </div>
@@ -304,7 +718,7 @@ export default function HandwrittenPanel({
             <button
               className="ghost"
               disabled={page <= 1}
-              onClick={() => { setPage((p) => Math.max(1, p - 1)); setPending(null); }}
+              onClick={() => { setPage((p) => clampPageInput(p - 1, knownPages)); setPending(null); }}
             >
               이전 쪽
             </button>
@@ -313,13 +727,12 @@ export default function HandwrittenPanel({
               <input
                 type="number"
                 min={1}
-                max={999}
+                max={knownPages > 0 ? knownPages : 999}
                 value={page}
                 style={{ width: 72, display: "inline-block" }}
                 aria-label="현재 쪽"
                 onChange={(e) => {
-                  const next = Math.min(999, Math.max(1, Math.floor(Number(e.target.value)) || 1));
-                  setPage(next);
+                  setPage(clampPageInput(Number(e.target.value), knownPages));
                   setPending(null);
                 }}
               />
@@ -328,27 +741,89 @@ export default function HandwrittenPanel({
             <button
               className="ghost"
               disabled={knownPages > 0 && page >= knownPages}
-              onClick={() => { setPage((p) => Math.min(999, p + 1)); setPending(null); }}
+              onClick={() => { setPage((p) => clampPageInput(p + 1, knownPages)); setPending(null); }}
             >
               다음 쪽
             </button>
-            <button
-              className={memoMode ? "primary" : "ghost"}
-              aria-pressed={memoMode}
-              onClick={() => { setMemoMode((v) => !v); setPending(null); }}
-            >
-              {memoMode ? "첨삭 메모 추가 모드 끄기" : "첨삭 메모 추가 모드 켜기"}
-            </button>
+            <span className="row" role="group" aria-label="첨삭 도구 모드">
+              <button
+                className={mode === "off" ? "primary" : "ghost"}
+                aria-pressed={mode === "off"}
+                onClick={() => { setMode("off"); setPending(null); }}
+              >
+                첨삭 끄기
+              </button>
+              <button
+                className={mode === "memo" ? "primary" : "ghost"}
+                aria-pressed={mode === "memo"}
+                onClick={() => { setMode("memo"); setPending(null); }}
+              >
+                메모 모드
+              </button>
+              <button
+                className={mode === "pen" ? "primary" : "ghost"}
+                aria-pressed={mode === "pen"}
+                onClick={() => { setMode("pen"); setPending(null); setStrokeNote(""); }}
+              >
+                펜 모드
+              </button>
+            </span>
           </div>
           <p className="muted">
-            {memoMode
-              ? "페이지 위를 클릭하면 그 위치(좌표 %)에 첨삭 메모를 붙입니다. PDF 쪽 캔버스 기준 좌표입니다."
-              : "메모를 붙이려면 첨삭 메모 추가 모드를 켜세요. 끈 상태에서는 PDF 스크롤·확대를 그대로 쓸 수 있습니다."}
+            {mode === "memo" &&
+              "페이지 위를 클릭하면 그 위치(좌표 %)에 첨삭 메모를 붙입니다. PDF 쪽 캔버스 기준 좌표입니다."}
+            {mode === "pen" &&
+              "페이지 위에 펜·손가락·마우스로 직접 그어 첨삭하세요. 펜 모드에서는 이 영역의 스크롤이 멈추니, 화면을 움직이려면 첨삭 끄기로 바꾸세요. 텍스트 메모도 그대로 쓸 수 있습니다."}
+            {mode === "off" &&
+              "첨삭하려면 메모 모드나 펜 모드를 켜세요. 끈 상태에서는 PDF 스크롤·확대를 그대로 쓸 수 있습니다."}
+          </p>
+          {mode === "pen" && (
+            <div className="row" role="group" aria-label="펜 설정">
+              <span className="muted">
+                <span
+                  aria-hidden="true"
+                  style={{
+                    display: "inline-block",
+                    width: 12,
+                    height: 12,
+                    borderRadius: 999,
+                    background: DEFAULT_STROKE_COLOR,
+                    verticalAlign: "-1px",
+                    marginRight: 4,
+                  }}
+                />
+                빨간 펜
+              </span>
+              <button
+                className={penWidth === STROKE_WIDTHS[0] ? "primary" : "ghost"}
+                aria-pressed={penWidth === STROKE_WIDTHS[0]}
+                onClick={() => setPenWidth(STROKE_WIDTHS[0])}
+              >
+                얇게
+              </button>
+              <button
+                className={penWidth === STROKE_WIDTHS[1] ? "primary" : "ghost"}
+                aria-pressed={penWidth === STROKE_WIDTHS[1]}
+                onClick={() => setPenWidth(STROKE_WIDTHS[1])}
+              >
+                굵게
+              </button>
+              <button className="ghost" onClick={undoStroke} disabled={strokes.length === 0}>
+                마지막 획 실행취소
+              </button>
+              <button className="ghost" onClick={clearPageStrokes} disabled={pageStrokes.length === 0}>
+                이 쪽 획 모두 삭제
+              </button>
+            </div>
+          )}
+          <p className="muted" aria-live="polite">
+            {strokeNote ||
+              `펜 획 전체 ${strokes.length}개 · 이 쪽 ${pageStrokes.length}개 (상한 ${MAX_PAGE_STROKES}개, 점 ${strokePointCount(strokes).toLocaleString()}/${MAX_STROKE_POINTS_TOTAL.toLocaleString()}개)`}
           </p>
 
           <div
             ref={stageRef}
-            className={`hw-stage${memoMode ? " hw-stage-memo" : ""}`}
+            className={`hw-stage${mode === "memo" ? " hw-stage-memo" : ""}${mode === "pen" ? " hw-stage-pen" : ""}`}
             onClick={onStageClick}
           >
             {file.kind === "pdf" ? (
@@ -362,7 +837,38 @@ export default function HandwrittenPanel({
                 src={file.urls[Math.min(page, file.urls.length) - 1]}
               />
             )}
-            {memoMode && <div className="hw-overlay" aria-hidden="true" />}
+            {(pageStrokes.length > 0 || currentPoints.length > 0) && stageSize.width > 0 && (
+              <svg
+                className="hw-strokes"
+                viewBox={`0 0 ${stageSize.width} ${stageSize.height}`}
+                aria-hidden="true"
+                focusable="false"
+              >
+                {pageStrokes.map((s) => renderStroke(s))}
+                {currentPoints.length > 0 &&
+                  renderStroke(
+                    {
+                      id: "current-stroke",
+                      page,
+                      color: DEFAULT_STROKE_COLOR,
+                      width: penWidth,
+                      points: currentPoints,
+                    },
+                    true,
+                  )}
+              </svg>
+            )}
+            {mode === "memo" && <div className="hw-overlay" aria-hidden="true" />}
+            {mode === "pen" && (
+              <div
+                className="hw-pen-overlay"
+                aria-label={`${page}쪽 펜 첨삭 영역. 펜·손가락·마우스로 그어 첨삭하세요.`}
+                onPointerDown={onPenPointerDown}
+                onPointerMove={onPenPointerMove}
+                onPointerUp={finishStroke}
+                onPointerCancel={finishStroke}
+              />
+            )}
             {pageMemos.map((m) => (
               <button
                 key={m.id}
@@ -424,6 +930,51 @@ export default function HandwrittenPanel({
         </>
       )}
 
+      {strokes.length > 0 && (
+        <details>
+          <summary>
+            펜 첨삭 획 {strokes.length}개{file ? ` (이 쪽 ${pageStrokes.length}개)` : ""}
+          </summary>
+          {!file && (
+            <p className="muted">
+              파일 본문은 저장되지 않아 지금은 획을 페이지 위에 표시할 수 없습니다.
+              같은 파일을 다시 올리면 획이 원문 위에 다시 나타납니다.
+            </p>
+          )}
+          <div className="row">
+            <button className="ghost" onClick={undoStroke}>마지막 획 실행취소</button>
+            {file && (
+              <button className="ghost" onClick={clearPageStrokes} disabled={pageStrokes.length === 0}>
+                이 쪽 획 모두 삭제
+              </button>
+            )}
+          </div>
+          <ol className="hw-memo-list">
+            {listedStrokes.map((s, i) => (
+              <li key={s.id}>
+                <span className="hw-memo-item">
+                  <span className="badge">{s.page}쪽</span>{" "}
+                  <span className="muted">
+                    펜 획 {i + 1} · 점 {s.points.length}개 ·{" "}
+                    {s.width >= STROKE_WIDTHS[1] ? "굵게" : "얇게"}
+                  </span>
+                </span>
+                <button
+                  className="ghost"
+                  onClick={() => removeStroke(s.id)}
+                  aria-label={`${s.page}쪽 펜 획 ${i + 1} 삭제`}
+                >
+                  삭제
+                </button>
+              </li>
+            ))}
+          </ol>
+          {file && pageStrokes.length === 0 && (
+            <p className="muted">이 쪽에는 펜 획이 없습니다. 다른 쪽 획은 해당 쪽에서 볼 수 있습니다.</p>
+          )}
+        </details>
+      )}
+
       {sortedMemos.length > 0 && (
         <>
           <h3>페이지 첨삭 메모 {sortedMemos.length}개</h3>
@@ -435,7 +986,7 @@ export default function HandwrittenPanel({
                   className="hw-memo-item"
                   aria-pressed={m.id === selectedMemoId}
                   onClick={() => {
-                    setPage(m.page);
+                    setPage(clampPageInput(m.page, knownPages));
                     setSelectedMemoId(m.id);
                     setPending(null);
                   }}
@@ -460,11 +1011,11 @@ export default function HandwrittenPanel({
           <button
             className="primary"
             onClick={() => {
-              onSaveMemos(editing.recordId, sortedMemos);
-              setSavedNote("첨삭 메모를 답안 기록에 저장했습니다.");
+              onSaveMemos(editing.recordId, sortedMemos, strokes);
+              setSavedNote("첨삭 메모·펜 획을 답안 기록에 저장했습니다.");
             }}
           >
-            메모를 기록에 저장
+            메모·펜 획을 기록에 저장
           </button>
           <button className="ghost" onClick={() => { setSeenEditingId(null); onCancelEditing(); }}>
             메모 편집 종료
@@ -479,7 +1030,7 @@ export default function HandwrittenPanel({
         {extractState === "found" && "PDF에서 추출한 텍스트입니다. 확인·수정 후 채점하세요. 문단은 빈 줄로 구분하면 첨삭이 문단 단위로 붙습니다."}
         {extractState === "none" && "추출할 텍스트 레이어가 없어 수동 입력으로 이어집니다. 자필 답안을 보며 핵심 문장을 입력하세요. 문단은 빈 줄로 구분하세요."}
         {extractState === "error" && "추출에 실패해 수동 입력으로 이어집니다. 자필 답안을 보며 핵심 문장을 입력하세요."}
-        {extractState === "idle" && "파일을 올리면 PDF 텍스트 레이어 추출을 시도하고, 없으면 여기에 직접 입력해 채점합니다."}
+        {extractState === "idle" && "파일을 올리면 PDF 텍스트 레이어 추출을 시도하고, 없으면 여기에 직접 입력해 채점합니다. 입력한 전사는 초안으로 보관됩니다."}
       </p>
       <textarea
         rows={10}

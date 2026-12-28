@@ -57,9 +57,9 @@ test("배치 57: 카드 374·연습 362·논술 69, 과목 균형·정답 분산
   }
 });
 
-test("배치 57: 기출 해설 메모 2076문항(배치 60 반영 후), 과목별 최소 40문항", () => {
+test("배치 57: 기출 해설 메모 2196문항(배치 60 반영 후), 과목별 최소 40문항", () => {
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 2076);
+  assert.equal(memo.length, 2196);
   assert.ok(memo.every((q) => q.explanation.includes("공식 해설 아님")));
   for (const subject of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
     assert.ok(memo.filter((q) => q.subject === subject).length >= 40, subject);

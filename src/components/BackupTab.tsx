@@ -7,6 +7,7 @@ import { todayKey } from "@/lib/cards";
 import { summarizeUsage } from "@/lib/usage";
 import { syncStateSummary } from "@/lib/sync";
 import { mergeSyncDownload, toSyncState } from "@/lib/batch63";
+import { planReplace } from "@/lib/batch65";
 import { loadSnapshotFromIdb, saveSnapshotToIdb } from "@/lib/idbStore";
 import { buildJarvisSummary, summaryToJson, summaryToMarkdown } from "@/lib/summary";
 // fflate 0.8.4 · ical-generator 11.1.5 (MIT, 버전 고정) — ZIP 묶음·캘린더 내보내기
@@ -41,10 +42,13 @@ const CONNECTION_GUIDE: Record<string, string> = {
 
 export default function BackupTab({
   state,
+  getState,
   update,
   limits,
 }: {
   state: AppState;
+  /** 배치 65: 렌더 시점보다 앞선 최신 상태(stateRef). 확인·내보내기 기준. */
+  getState: () => AppState;
   update: Updater;
   limits: { dailyCallLimit: number; monthlyTokenLimit: number };
 }) {
@@ -129,7 +133,8 @@ export default function BackupTab({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           // 배치 63: 기출 본문(팩으로 다시 받는 항목)은 빼고 사용자 기록만 올린다.
-          state: JSON.parse(exportState(toSyncState(state))) as unknown,
+          // 배치 65: 렌더 시점이 아닌 클릭 시점 최신 상태로 올린다.
+          state: JSON.parse(exportState(toSyncState(getState()))) as unknown,
           baseUpdatedAt: syncBase,
           force,
         }),
@@ -185,25 +190,37 @@ export default function BackupTab({
         return;
       }
       // 배치 63: 서버 기록에 이 기기의 기출 본문을 채워 병합한다.
-      const imported = mergeSyncDownload(state, parseImportedState(JSON.stringify(data.state)));
+      // 배치 65: 확인 건수는 지금(클릭·확인 시점) 최신 상태 기준
+      // 미리보기이고, 실제 적용은 함수형 업데이트 안에서 적용 시점
+      // 최신 상태로 다시 병합한다. 기다리는 동안 생긴 기록이
+      // 클릭 시점 병합본에 덮여 사라지지 않는다.
+      const remote = parseImportedState(JSON.stringify(data.state));
+      const base = getState();
+      const preview = mergeSyncDownload(base, remote);
       const when = data.updatedAt
         ? new Date(data.updatedAt).toLocaleString("ko-KR")
         : "알 수 없음";
       if (
         !window.confirm(
-          `서버 데이터(마지막 업로드: ${when})\n${syncStateSummary(imported)}\n기존 데이터는 이 데이터로 교체됩니다. 교체 전 상태는 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
+          `서버 데이터(마지막 업로드: ${when})\n${syncStateSummary(preview)}\n위 건수는 확인 시점 기준입니다. 적용할 때는 그 사이 이 기기 기록까지 반영해 다시 병합합니다. 기존 데이터는 이 데이터로 교체되며, 교체 전 상태는 적용 시점 기준으로 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
         )
       ) {
         setMessage("다운로드를 취소했습니다.");
         return;
       }
-      const snapshotOk = await saveSnapshot();
-      update(() => ({ ...imported, lastSyncAt: new Date().toISOString() }));
+      const { snapshotOk, changedDuringWait } = await replaceWithSnapshot(
+        base,
+        (latest) => ({ ...mergeSyncDownload(latest, remote), lastSyncAt: new Date().toISOString() }),
+      );
       rememberSyncBase(data.updatedAt ?? null);
       setMessage(
-        snapshotOk
+        (snapshotOk
           ? "서버 데이터를 내려받아 적용했습니다. 교체 전 상태로 되돌릴 수도 있습니다."
-          : "서버 데이터를 내려받아 적용했습니다. 다만 교체 전 상태를 보관하지 못해 되돌리기는 할 수 없습니다.",
+          : "서버 데이터를 내려받아 적용했습니다. 다만 교체 전 상태를 보관하지 못해 되돌리기는 할 수 없습니다.") +
+          (changedDuringWait
+            ? " 확인하는 사이 생긴 기록까지 반영해 적용 시점 최신 상태로 다시 병합했고, 교체 전 보관본도 그 시점 기준입니다."
+            : "") +
+          " 팩 지문은 이 기기의 최신값을 유지했으니, 법령 탭에서 '공개 자료 팩 가져오기·업데이트'를 한 번 눌러 최신 팩인지 확인하세요.",
       );
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "다운로드에 실패했습니다.");
@@ -213,7 +230,7 @@ export default function BackupTab({
   }
 
   function summaryText(kind: "md" | "json"): string {
-    const summary = buildJarvisSummary(state, todayKey(), new Date().toISOString());
+    const summary = buildJarvisSummary(getState(), todayKey(), new Date().toISOString());
     return kind === "md" ? summaryToMarkdown(summary) : summaryToJson(summary);
   }
 
@@ -240,7 +257,7 @@ export default function BackupTab({
   }
 
   function download() {
-    const blob = new Blob([exportState(state)], { type: "application/json" });
+    const blob = new Blob([exportState(getState())], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -253,10 +270,13 @@ export default function BackupTab({
 
   /**
    * 교체 전 상태 보관(배치 64: IndexedDB 우선, 실패 시 localStorage 폴백).
+   * 배치 65: 보관 대상은 호출자가 넘긴 적용 시점 최신 상태이고,
+   * JSON 직렬화는 첫 await 전에 동기적으로 끝내 캡처를 고정한다.
+   * 팩 적용 상태는 localStorage 쿼터를 넘어 폴백이 사실상 실패하므로
    * 성공 여부를 돌려줘 안내 문구를 정직하게 만든다.
    */
-  async function saveSnapshot(): Promise<boolean> {
-    const json = exportState(state);
+  async function saveSnapshotOf(source: AppState): Promise<boolean> {
+    const json = exportState(source);
     if (await saveSnapshotToIdb(json)) {
       try { localStorage.removeItem(SNAPSHOT_KEY); } catch { /* 무시 */ }
       setHasSnapshot(true);
@@ -271,6 +291,31 @@ export default function BackupTab({
     }
   }
 
+  /**
+   * 교체 작업 공통 경로(배치 65).
+   * 함수형 업데이트 안에서 적용 시점 최신 상태(latest)로 다시
+   * 병합·구성하고, 스냅샷도 latest 기준으로 캡처한다. update의
+   * fn은 정확히 한 번 호출된다는 page.tsx 계약에 의존한다.
+   * 교체 결과는 immediate로 디바운스를 건너뛰어 바로 저장한다.
+   */
+  async function replaceWithSnapshot(
+    base: AppState,
+    build: (latest: AppState) => AppState,
+  ): Promise<{ snapshotOk: boolean; changedDuringWait: boolean }> {
+    let snapshotPromise: Promise<boolean> | null = null;
+    let changedDuringWait = false;
+    await update((latest) => {
+      const plan = planReplace(base, latest, build);
+      changedDuringWait = plan.changedDuringWait;
+      snapshotPromise = saveSnapshotOf(plan.snapshotSource);
+      return plan.next;
+    }, { immediate: true });
+    return {
+      snapshotOk: snapshotPromise ? await snapshotPromise : false,
+      changedDuringWait,
+    };
+  }
+
   async function importFile(file: File) {
     try {
       if (file.size > 20 * 1024 * 1024) {
@@ -280,20 +325,29 @@ export default function BackupTab({
       const text = await file.text();
       const imported = parseImportedState(text);
       const summary = `문제 ${imported.questions.length}개 · 답안 ${imported.answers.length}건 · 카드 ${imported.cards.length}장 · 조문 ${imported.statutes.length}개`;
+      // 배치 65: 건수는 백업 파일 기준이고, 교체 전 보관본은 적용
+      // 시점 최신 상태 기준이다. 파일을 읽고 확인하는 동안 생긴
+      // 기록도 보관본에 들어가 되돌리기로 복구할 수 있다.
+      const base = getState();
       if (
         !window.confirm(
-          `가져올 백업: ${summary}\n기존 데이터는 이 백업으로 교체됩니다. 교체 전 상태는 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
+          `가져올 백업: ${summary}\n기존 데이터는 이 백업으로 교체됩니다. 교체 전 상태는 적용 시점 최신 상태 기준으로 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
         )
       ) {
         setMessage("가져오기를 취소했습니다.");
         return;
       }
-      const snapshotOk = await saveSnapshot();
-      update(() => imported);
+      const { snapshotOk, changedDuringWait } = await replaceWithSnapshot(
+        base,
+        () => imported,
+      );
       setMessage(
-        snapshotOk
+        (snapshotOk
           ? "백업을 가져왔습니다. 기존 데이터는 가져온 데이터로 교체됐고, 교체 전 상태로 되돌릴 수 있습니다."
-          : "백업을 가져왔습니다. 다만 교체 전 상태를 보관하지 못해(브라우저 공간 부족 등) 되돌리기는 할 수 없습니다.",
+          : "백업을 가져왔습니다. 다만 교체 전 상태를 보관하지 못해(브라우저 공간 부족 등) 되돌리기는 할 수 없습니다.") +
+          (changedDuringWait && snapshotOk
+            ? " 확인하는 사이 생긴 기록은 교체 전 보관본에 들어 있어 되돌리기로 복구할 수 있습니다."
+            : ""),
       );
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "가져오기에 실패했습니다.");
@@ -303,15 +357,23 @@ export default function BackupTab({
   async function restoreSnapshot() {
     const raw = (await loadSnapshotFromIdb()) ?? localStorage.getItem(SNAPSHOT_KEY);
     if (!raw) return;
-    if (!window.confirm("가져오기 전 상태로 되돌릴까요? 지금 데이터는 교체됩니다.")) return;
+    // 배치 65: 확인 기준 상태를 잡아 두고, 실제 보관·교체는 적용
+    // 시점 최신 상태 기준으로 한다(기다리는 동안 생긴 기록 보존).
+    const base = getState();
+    if (!window.confirm("가져오기 전 상태로 되돌릴까요? 지금 데이터는 교체되며, 적용 시점 최신 상태가 다시 보관돼 또 되돌릴 수 있습니다.")) return;
     try {
       const snapshot = parseImportedState(raw);
-      const snapshotOk = await saveSnapshot();
-      update(() => snapshot);
+      const { snapshotOk, changedDuringWait } = await replaceWithSnapshot(
+        base,
+        () => snapshot,
+      );
       setMessage(
-        snapshotOk
+        (snapshotOk
           ? "가져오기 전 상태로 되돌렸습니다. 다시 누르면 방금 상태로 돌아갑니다."
-          : "가져오기 전 상태로 되돌렸습니다. 방금 상태는 보관하지 못해 다시 돌아갈 수 없습니다.",
+          : "가져오기 전 상태로 되돌렸습니다. 방금 상태는 보관하지 못해 다시 돌아갈 수 없습니다.") +
+          (changedDuringWait && snapshotOk
+            ? " 확인하는 사이 생긴 기록까지 포함해 방금 상태를 보관했습니다."
+            : ""),
       );
     } catch {
       setMessage("보관된 이전 상태를 읽지 못했습니다.");
@@ -359,7 +421,7 @@ export default function BackupTab({
   function downloadZip() {
     const day = todayKey();
     const zip = buildZipBundle([
-      { name: `backup-${day}.json`, text: exportState(state) },
+      { name: `backup-${day}.json`, text: exportState(getState()) },
       { name: `questions-${day}.csv`, text: questionsToCsv(state.questions) },
       { name: `cards-${day}.csv`, text: cardsToCsv(state.cards) },
       { name: `cards-${day}.tsv`, text: cardsToTsv(state.cards) },
@@ -405,18 +467,28 @@ export default function BackupTab({
       }
       const text = await file.text();
       const now = new Date().toISOString();
+      // 배치 65: 중복 판정은 파일을 읽는 동안 생긴 항목까지 반영해
+      // 함수형 업데이트 안에서 적용 시점 최신 상태로 한다.
       if (csvKind === "questions") {
         const { items, skipped } = parseQuestionsCsv(text, uid, now);
-        const existing = new Set(state.questions.map((q) => `${q.subject}|${q.stem}`));
-        const fresh = items.filter((q) => !existing.has(`${q.subject}|${q.stem}`));
-        update((s) => ({ ...s, questions: [...s.questions, ...fresh] }));
-        setMessage(`CSV에서 문제 ${fresh.length}개를 추가했습니다. 중복 ${items.length - fresh.length}개, 형식 오류 ${skipped}행은 건너뛰었습니다.`);
+        let added = 0;
+        await update((s) => {
+          const existing = new Set(s.questions.map((q) => `${q.subject}|${q.stem}`));
+          const fresh = items.filter((q) => !existing.has(`${q.subject}|${q.stem}`));
+          added = fresh.length;
+          return { ...s, questions: [...s.questions, ...fresh] };
+        });
+        setMessage(`CSV에서 문제 ${added}개를 추가했습니다. 중복 ${items.length - added}개, 형식 오류 ${skipped}행은 건너뛰었습니다.`);
       } else {
         const { items, skipped } = parseCardsCsv(text, uid, todayKey(), now);
-        const existing = new Set(state.cards.map((c) => c.front));
-        const fresh = items.filter((c) => !existing.has(c.front));
-        update((s) => ({ ...s, cards: [...s.cards, ...fresh] }));
-        setMessage(`CSV에서 암기 카드 ${fresh.length}장을 추가했습니다. 중복 ${items.length - fresh.length}장, 형식 오류 ${skipped}행은 건너뛰었습니다.`);
+        let added = 0;
+        await update((s) => {
+          const existing = new Set(s.cards.map((c) => c.front));
+          const fresh = items.filter((c) => !existing.has(c.front));
+          added = fresh.length;
+          return { ...s, cards: [...s.cards, ...fresh] };
+        });
+        setMessage(`CSV에서 암기 카드 ${added}장을 추가했습니다. 중복 ${items.length - added}장, 형식 오류 ${skipped}행은 건너뛰었습니다.`);
       }
     } catch {
       setMessage("CSV 가져오기에 실패했습니다. 열 이름(subject, stem, choice1..5, answer, explanation / front, back, kind)을 확인하세요.");
@@ -679,7 +751,11 @@ export default function BackupTab({
           기본 저장은 이 브라우저의 IndexedDB이고, JSON/CSV 백업과 위 Supabase
           동기화(선택)를 함께 쓸 수 있습니다. 동기화를 켜도 자동 저장은
           브라우저에 먼저 되므로, 기기를 바꿀 때는 업로드/다운로드를 눌러야
-          합니다.
+          합니다. 변경은 약 0.4초 모아 한 번에 저장하고, 탭을 숨기거나
+          닫을 때 즉시 저장을 시도합니다. 다만 강제 종료·브라우저
+          크래시 때는 마지막 0.4초 안팎의 기록이 사라질 수 있습니다.
+          IndexedDB 저장이 실패하면 localStorage 폴백을 시도하지만,
+          데이터가 커서 공간이 부족하면 저장하지 못하고 화면에 알립니다.
         </p>
       </div>
       </details>

@@ -1,4 +1,6 @@
-import { clampPercent } from "./handwriting.ts";
+import { normalizePageMemos, normalizePageStrokes } from "./handwriting.ts";
+
+export { normalizePageMemos, normalizePageStrokes };
 import { normalizeQuickNotes } from "./batch23.ts";
 import { normalizePlanChecks } from "./batch24.ts";
 import { checkBackupShape } from "./batch25.ts";
@@ -11,7 +13,6 @@ import {
   type AnnotationKind,
   type AppState,
   type HandwrittenFileMeta,
-  type PageMemo,
   type Subject1,
   type Subject2,
   type WrongReason,
@@ -89,26 +90,6 @@ export function normalizeFileMeta(v: unknown): HandwrittenFileMeta | undefined {
     uploadedAt: str(v.uploadedAt),
     textSource: v.textSource === "pdf-text" ? "pdf-text" : "manual",
   };
-}
-
-/** 페이지 첨삭 메모 목록을 정규화한다. 깨진 항목은 버리고 좌표는 0-100으로 자른다. */
-export function normalizePageMemos(v: unknown): PageMemo[] | undefined {
-  if (!Array.isArray(v)) return undefined;
-  const memos = dedupeById(
-    v.filter(isRecord).map((m) => ({
-      id: str(m.id),
-      page: Math.min(999, Math.max(1, Math.floor(num(m.page, 1)))),
-      x: clampPercent(num(m.x)),
-      y: clampPercent(num(m.y)),
-      kind: MEMO_KINDS.includes(m.kind as AnnotationKind)
-        ? (m.kind as AnnotationKind)
-        : "suggestion",
-      text: str(m.text).slice(0, 1000),
-      createdAt: str(m.createdAt),
-    })),
-  ).filter((m) => m.text.trim());
-  const capped = memos.slice(0, 500);
-  return capped.length > 0 ? capped : undefined;
 }
 
 /**
@@ -301,6 +282,8 @@ export function parseImportedState(json: string): AppState {
           : undefined,
       file: normalizeFileMeta(a.file),
       pageMemos: normalizePageMemos(a.pageMemos),
+      // 펜 첨삭 획(배치 65): 구버전 백업에는 없으므로 없으면 비운다.
+      pageStrokes: normalizePageStrokes(a.pageStrokes),
     })),
   );
 
@@ -496,6 +479,7 @@ export function exportState(state: AppState): string {
         ...a,
         file: normalizeFileMeta(a.file),
         pageMemos: normalizePageMemos(a.pageMemos),
+        pageStrokes: normalizePageStrokes(a.pageStrokes),
       }),
     ),
   };

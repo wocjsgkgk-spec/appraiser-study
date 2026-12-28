@@ -1,4 +1,5 @@
 import { contentFingerprint } from "./batch48.ts";
+import { mergePackFingerprints } from "./batch65.ts";
 import type { AppState, EssayQuestion, Question } from "./types.ts";
 
 /**
@@ -73,10 +74,12 @@ export function mergeSyncDownload(local: AppState, remote: AppState): AppState {
     ...remote,
     questions: [...remote.questions, ...localPackQ],
     essays: [...remote.essays, ...localPackE],
-    packFingerprints: {
-      ...(local.packFingerprints ?? {}),
-      ...(remote.packFingerprints ?? {}),
-    },
+    // 배치 65: 지문은 이 기기(로컬) 우선. 옛 원격 지문이 로컬 최신
+    // 지문을 덮으면 팩 갱신 판정이 어긋난다(batch65.mergePackFingerprints).
+    packFingerprints: mergePackFingerprints(
+      local.packFingerprints,
+      remote.packFingerprints,
+    ),
   };
 }
 

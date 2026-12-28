@@ -145,3 +145,37 @@ GitHub 저장소를 순차 조회로 검색·점검했다. 모두 npm 버전 고
   압축 이득이 작아 보류. canvas 리사이즈 자체 구현으로 충분.
 - react-zoom-pan-pinch(MIT): React 19 호환 명시 검증이 없고 첨삭
   클릭 좌표와 제스처 충돌 우려로 보류.
+
+## 벤더링 배치 (2026-12-28, 배치 65)
+배치 64에서 다음 후보로 기록했던 perfect-freehand를 채택했다.
+획 좌표 저장 스키마(PageStroke, 스테이지 기준 % 좌표)와 백업 정규화,
+답안당 획 200개·총점 15,000개 상한을 먼저 설계한 뒤 도입했다.
+
+| 패키지 | 버전 | 라이선스 | 저장소 | 용도 | 검사 |
+|---|---|---|---|---|---|
+| perfect-freehand | 1.2.3 | MIT | https://github.com/steveruizok/perfect-freehand | 자필 원문 위 펜 첨삭 획 외곽선 계산(getStroke) | 2026-12-28 npm 레지스트리 조회, 런타임 의존성 0. 설치 후 LICENSE 파일에서 MIT 본문(Copyright (c) 2021 Stephen Ruiz Ltd) 직접 확인. 버전 고정(^ 없음), 2차 탭에서 펜 모드·획 표시 시에만 동적 import |
+
+렌더링은 라이브러리 설계대로 앱이 맡는다. % 좌표를 스테이지 실측 px로
+바꿔 getStroke를 픽셀 단위로 호출하고 SVG 오버레이로 그린다
+(% viewBox + preserveAspectRatio="none" 왜곡을 피하기 위함).
+불러오기에 실패하면 폴리라인으로 대신 그린다.
+
+검토 후 보류·제외(코드 복사 없음, 2026-12-28 npm 레지스트리 조회):
+- cropperjs 2.3.1(MIT, https://github.com/fengyuanchen/cropperjs):
+  자필 이미지 자르기 후보. 런타임 의존성 2개(@cropper/utils·
+  @cropper/elements)를 끌고 오고, 파일 본문을 저장하지 않는 원칙상
+  자른 결과를 보관할 경로가 없어 이득이 작아 보류.
+- rrule 2.8.1(BSD-3-Clause, https://github.com/jakubroztocil/rrule):
+  반복 일정 후보. tslib 의존이 있고 2023-11 이후 레지스트리 수정이
+  없으며, 현재 시험 일정·마일스톤은 단순 날짜 계산으로 충분해 보류.
+- exifr 7.1.3(MIT, 의존성 0, https://github.com/MikeKovarik/exifr):
+  사진 EXIF(회전 등) 읽기 후보. 2022-05 이후 레지스트리 수정이 없고
+  unpacked 약 1.3MB이며, 브라우저 기본 이미지 방향 처리로 충분하고
+  촬영 메타데이터를 읽을 필요가 없어 보류.
+- pdf-lib 1.17.1(MIT, https://github.com/Hopding/pdf-lib):
+  PDF 병합·주석 삽입 후보. 의존성 4개, unpacked 약 19MB로 무겁고
+  2022-05 이후 레지스트리 수정이 없으며, 파일 본문 미저장 원칙과
+  맞지 않아 제외.
+- rough-notation 0.5.1(MIT, https://github.com/pshihn/rough-notation):
+  손글씨풍 밑줄·동그라미 장식 후보. 2022-05 이후 레지스트리 수정이
+  없고, 이번 펜 첨삭(perfect-freehand)과 역할이 겹쳐 보류.

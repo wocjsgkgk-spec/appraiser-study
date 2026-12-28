@@ -62,6 +62,11 @@ import {
   Scale, Sun, type LucideIcon,
 } from "lucide-react";
 import { wrapStoredState, type SearchTarget } from "@/lib/batch48";
+import {
+  RELOAD_MAX_ATTEMPTS, SAVE_DEBOUNCE_MS, STORAGE_FAILURE_MESSAGE,
+  createDebouncedSaver, reloadGuardDecision, type DebouncedSaver,
+} from "@/lib/batch65";
+import type { UpdateOptions } from "@/components/shared";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
 // 다중 탭 안전(배치 31): 탭마다 고유 id와 마지막으로 본 저장 신호를 모듈에 둔다.
@@ -227,6 +232,10 @@ export default function Home() {
   const generationRef = useRef(0);
   const foreignSaveRef = useRef(false);
   const foreignChainRef = useRef<Promise<void>>(Promise.resolve());
+  // 배치 65: 로컬 변경 세대. reloadLatest가 읽기를 기다리는 동안
+  // 로컬 변경이 생겼는지 판정하는 가드 기준이다(저장 세대와 별개).
+  const revisionRef = useRef(0);
+  const reloadInFlightRef = useRef<Promise<void> | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
   // 다중 탭 안전(배치 31): 탭마다 고유 id를 갖고 저장 성공 시 신호를 남긴다.
   const stateRef = useRef<AppState | null>(null);
@@ -365,70 +374,161 @@ export default function Home() {
     createSaveSerializer(
       (json) => saveStateToIdb(json),
       (json) => {
-        // IndexedDB 실패 시 localStorage로 폴백한다.
+        // 배치 65: IndexedDB 실패 시 localStorage 폴백을 시도하되,
+        // 팩 적용 상태(약 6.76MB)는 쿼터를 넘어 사실상 실패하므로
+        // 실패하면 저장된 것처럼 말하지 않고 정직하게 알린다.
+        // 작은 상태에서는 폴백이 실제로 성공할 수 있어 시도는 남긴다.
         try {
           localStorage.setItem(STORAGE_KEY, json);
           writeSavePing();
           setStorageError("");
         } catch {
-          setStorageError(
-            "브라우저 저장에 실패했습니다(공간 부족 등). 백업·사용량 탭에서 지금 JSON을 내보내 보관하세요.",
-          );
+          setStorageError(STORAGE_FAILURE_MESSAGE);
         }
       },
       () => { writeSavePing(); setStorageError(""); },
     ),
   ).current;
-  const applyUpdate = useCallback((fn: (s: AppState) => AppState) => {
-    const prev = stateRef.current;
-    if (!prev) return;
-    const next = fn(prev);
-    stateRef.current = next;
-    setState(next);
+  // 배치 65: 저장 디바운스(trailing 400ms). update마다 전체 상태를
+  // 직렬화하지 않고 참조만 예약해, flush 시점에 한 번만
+  // JSON.stringify하고 그때 저장 세대를 확정한다. 크래시 유실 구간은
+  // batch65.ts 머리말에 명시했다(마지막 400ms 안팎 + 쓰기 완료 전 종료).
+  const flushSave = useCallback((next: AppState) => {
     generationRef.current += 1;
-    saveSerialized(wrapStoredState(JSON.stringify(next), generationRef.current, Date.now()));
+    saveSerialized(
+      wrapStoredState(JSON.stringify(next), generationRef.current, Date.now()),
+    );
   }, [saveSerialized]);
+  const saveDebouncedRef = useRef<DebouncedSaver<AppState> | null>(null);
+  const getSaveDebounced = useCallback((): DebouncedSaver<AppState> => {
+    if (!saveDebouncedRef.current) {
+      saveDebouncedRef.current = createDebouncedSaver<AppState>(flushSave, SAVE_DEBOUNCE_MS);
+    }
+    return saveDebouncedRef.current;
+  }, [flushSave]);
+  // 탭을 숨기거나 페이지를 떠날 때 예약된 저장을 즉시 시작한다.
+  // pagehide 뒤 IndexedDB 쓰기 완료는 브라우저가 보장하지 않는다.
+  useEffect(() => {
+    const flushOnHidden = () => { if (document.hidden) getSaveDebounced().flush(); };
+    const flushOnPageHide = () => getSaveDebounced().flush();
+    document.addEventListener("visibilitychange", flushOnHidden);
+    window.addEventListener("pagehide", flushOnPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", flushOnHidden);
+      window.removeEventListener("pagehide", flushOnPageHide);
+    };
+  }, [getSaveDebounced]);
+
+  const applyUpdate = useCallback(
+    (fn: (s: AppState) => AppState, options?: UpdateOptions) => {
+      const prev = stateRef.current;
+      if (!prev) return;
+      // 계약: fn은 적용 시점 최신 상태로 정확히 한 번 호출된다.
+      // 교체 작업(BackupTab)이 fn 안에서 스냅샷을 캡처하므로
+      // 이 호출 횟수를 바꾸지 말 것.
+      const next = fn(prev);
+      if (next === prev) return;
+      stateRef.current = next;
+      setState(next);
+      revisionRef.current += 1;
+      getSaveDebounced().schedule(next, { immediate: options?.immediate });
+    },
+    [getSaveDebounced],
+  );
 
   // 다른 탭이 저장하면 최신본을 다시 불러온다(배치 31).
   // 입력 중이면 쓰던 내용을 지키기 위해 배너로만 알리고, 버튼으로 불러온다.
   // 배치 48: 세대·시각이 최신인 본(IndexedDB/localStorage 중)을 고른다.
-  const reloadLatest = useCallback(async () => {
-    const candidates = initialRawCandidates(
-      await loadStateFromIdb(),
-      localStorage.getItem(STORAGE_KEY),
-    );
-    for (const candidate of candidates) {
+  // 배치 65: 읽기를 기다리는 동안 로컬 변경이 생기면 세대 가드로
+  // 감지해 다시 읽고, 상한을 넘기면 적용을 중단하고 배너로 알린다.
+  // 예약된 로컬 저장은 취소해 옛 본이 다른 탭 최신본을 덮지 않게 한다.
+  const reloadLatest = useCallback((): Promise<void> => {
+    if (reloadInFlightRef.current) return reloadInFlightRef.current;
+    const run = (async () => {
       try {
-        const parsed = parseImportedState(candidate.raw);
-        if (JSON.stringify(parsed) !== JSON.stringify(stateRef.current)) {
-          stateRef.current = parsed;
-          setState(parsed);
-          toast.success("다른 탭의 최신 학습 기록을 불러왔습니다.");
+        for (let attempt = 0; attempt < RELOAD_MAX_ATTEMPTS; attempt += 1) {
+          getSaveDebounced().cancel();
+          const capturedRevision = revisionRef.current;
+          const capturedState = stateRef.current;
+          let candidates: ReturnType<typeof initialRawCandidates> = [];
+          try {
+            candidates = initialRawCandidates(
+              await loadStateFromIdb(),
+              localStorage.getItem(STORAGE_KEY),
+            );
+          } catch { candidates = []; }
+          const decision = reloadGuardDecision(
+            capturedRevision,
+            revisionRef.current,
+            attempt,
+          );
+          if (decision !== "apply" || stateRef.current !== capturedState) {
+            if (attempt + 1 < RELOAD_MAX_ATTEMPTS) continue;
+            // 중단: 로컬 변경을 지키고, 취소했던 저장을 다시 예약한다.
+            foreignSaveRef.current = true;
+            setForeignSave(true);
+            if (stateRef.current) getSaveDebounced().schedule(stateRef.current);
+            return;
+          }
+          for (const candidate of candidates) {
+            try {
+              const parsed = parseImportedState(candidate.raw);
+              if (JSON.stringify(parsed) !== JSON.stringify(stateRef.current)) {
+                stateRef.current = parsed;
+                setState(parsed);
+                revisionRef.current += 1;
+                toast.success("다른 탭의 최신 학습 기록을 불러왔습니다.");
+              }
+              generationRef.current = Math.max(generationRef.current, candidate.generation);
+              foreignSaveRef.current = false;
+              setForeignSave(false);
+              return;
+            } catch { /* 깨진 후보면 다음 후보를 본다 */ }
+          }
+          // 읽을 수 있는 후보가 없으면 로컬 상태를 그대로 두고
+          // 취소했던 저장을 다시 예약한다(배너 상태는 유지).
+          if (stateRef.current) getSaveDebounced().schedule(stateRef.current);
+          return;
         }
-        generationRef.current = Math.max(generationRef.current, candidate.generation);
-        foreignSaveRef.current = false;
-        setForeignSave(false);
-        return;
-      } catch { /* 깨진 후보면 다음 후보를 본다 */ }
-    }
-  }, []);
-
-  const update = useCallback((fn: (s: AppState) => AppState) => {
-    if (!foreignSaveRef.current) {
-      applyUpdate(fn);
-      return;
-    }
-    // 배치 48: 배너가 떠 있는 동안의 저장은 최신본을 먼저 불러온 뒤
-    // 그 위에 적용한다. 오래된 화면 상태로 최신 기록을 덮지 않는다.
-    foreignChainRef.current = foreignChainRef.current.then(async () => {
-      if (foreignSaveRef.current) await reloadLatest();
-      applyUpdate(fn);
+      } catch { /* 재로딩 실패 시 현재 화면 상태를 유지한다 */ }
+    })();
+    reloadInFlightRef.current = run;
+    void run.then(() => {
+      if (reloadInFlightRef.current === run) reloadInFlightRef.current = null;
     });
-  }, [applyUpdate, reloadLatest]);
+    return run;
+  }, [getSaveDebounced]);
+
+  const update = useCallback(
+    (fn: (s: AppState) => AppState, options?: UpdateOptions): Promise<void> | void => {
+      if (!foreignSaveRef.current) {
+        applyUpdate(fn, options);
+        return;
+      }
+      // 배치 48: 배너가 떠 있는 동안의 저장은 최신본을 먼저 불러온 뒤
+      // 그 위에 적용한다. 오래된 화면 상태로 최신 기록을 덮지 않는다.
+      // 앞선 체인이 실패해도 다음 update가 막히지 않게 회복한 뒤 잇는다.
+      foreignChainRef.current = foreignChainRef.current
+        .catch(() => {})
+        .then(async () => {
+          if (foreignSaveRef.current) await reloadLatest();
+          applyUpdate(fn, options);
+        });
+      return foreignChainRef.current;
+    },
+    [applyUpdate, reloadLatest],
+  );
+  // 배치 65: 렌더 시점 state보다 앞선 최신본(stateRef)을 BackupTab에
+  // 내려, 동기화·가져오기 확인 건수와 내보내기가 최신 기준이게 한다.
+  const getState = useCallback((): AppState => stateRef.current ?? (state as AppState), [state]);
   useEffect(() => {
     const check = (raw: string | null) => {
       if (!isForeignSavePing(raw, TAB_ID, lastSeenPingRaw, SAVE_BASELINE)) return;
       lastSeenPingRaw = raw;
+      // 배치 65: 예약된 로컬 저장이 다른 탭 최신본을 덮지 않게 취소한다.
+      // 배너 경로에서도 다음 update가 최신본 위에 적용되므로, 취소된
+      // 예약분은 최신본 기준으로 다시 저장된다.
+      getSaveDebounced().cancel();
       const el = document.activeElement;
       const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el as HTMLElement).isContentEditable);
       if (foreignSaveAction(typing) === "banner") { foreignSaveRef.current = true; setForeignSave(true); }
@@ -445,7 +545,7 @@ export default function Home() {
       window.removeEventListener("storage", onStorage);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [reloadLatest]);
+  }, [reloadLatest, getSaveDebounced]);
 
   const [today, setToday] = useState(() => todayKey());
   // 앱을 켜 둔 채 자정을 넘기면 날짜 기준 화면을 새 날짜로 다시 잡는다(배치 29).
@@ -831,7 +931,7 @@ export default function Home() {
       {tab === "tutor" && <TutorTab state={state} update={update} />}
       {tab === "stats" && <StatsTab state={state} update={update} go={(t) => goTab(t as Tab)} />}
       {tab === "backup" && (
-        <BackupTab state={state} update={update} limits={auth.limits} />
+        <BackupTab state={state} getState={getState} update={update} limits={auth.limits} />
       )}
       </main>
       <FocusTimer update={update} />

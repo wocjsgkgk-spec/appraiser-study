@@ -2,7 +2,14 @@
 
 import { useState } from "react";
 import { answerVolume, ESSAY_TIME_PRESETS, formatClock } from "@/lib/training";
-import { draftSavedLabel, parseEssayDraftMap, upsertEssayDraft } from "@/lib/draft";
+import {
+  draftSavedLabel,
+  HANDWRITTEN_DRAFT_KEY,
+  parseEssayDraftMap,
+  parseHandwrittenDraftMap,
+  removeHandwrittenDraft,
+  upsertEssayDraft,
+} from "@/lib/draft";
 
 const DRAFT_KEY = "appraiser-study-essay-draft-v1";
 const LAST_ESSAY_KEY = "appraiser-study-last-essay-v1";
@@ -20,6 +27,7 @@ import {
   type AppState,
   type Axis,
   type PageMemo,
+  type PageStroke,
   type RubricItem,
   type Subject2,
 } from "@/lib/types";
@@ -203,6 +211,10 @@ export default function EssayTab({
                     handwritten.pageMemos.length > 0
                       ? handwritten.pageMemos
                       : undefined,
+                  pageStrokes:
+                    handwritten.pageStrokes.length > 0
+                      ? handwritten.pageStrokes
+                      : undefined,
                 }
               : {}),
             ...(timed
@@ -235,10 +247,19 @@ export default function EssayTab({
         } catch { /* 채점 기록이 이미 저장됐으므로 초안 정리 실패는 무시 */ }
         setDraftSavedAt("");
       } else {
-        // 채점 후에도 페이지 위에서 메모를 이어 붙여 이 기록에 저장할 수 있게 한다.
+        // 채점 기록에 전사·메모·펜 획이 저장됐으므로 자필 초안은 비운다.
+        try {
+          const map = removeHandwrittenDraft(
+            parseHandwrittenDraftMap(localStorage.getItem(HANDWRITTEN_DRAFT_KEY)),
+            essay.id,
+          );
+          localStorage.setItem(HANDWRITTEN_DRAFT_KEY, JSON.stringify(map));
+        } catch { /* 채점 기록이 이미 저장됐으므로 초안 정리 실패는 무시 */ }
+        // 채점 후에도 페이지 위에서 메모·펜 획을 이어 붙여 이 기록에 저장할 수 있게 한다.
         setMemoEditing({
           recordId,
           memos: handwritten.pageMemos,
+          strokes: handwritten.pageStrokes,
           fileName: handwritten.file.name,
           source: "graded",
         });
@@ -257,13 +278,17 @@ export default function EssayTab({
     }
   }
 
-  /** 채점 후 페이지 위에서 고친 첨삭 메모를 기존 답안 기록에 저장한다. */
-  function savePageMemos(recordId: string, memos: PageMemo[]) {
+  /** 채점 후 페이지 위에서 고친 첨삭 메모·펜 획을 기존 답안 기록에 저장한다. */
+  function savePageMemos(recordId: string, memos: PageMemo[], strokes: PageStroke[]) {
     update((s) => ({
       ...s,
       answers: s.answers.map((a) =>
         a.id === recordId
-          ? { ...a, pageMemos: memos.length > 0 ? memos : undefined }
+          ? {
+              ...a,
+              pageMemos: memos.length > 0 ? memos : undefined,
+              pageStrokes: strokes.length > 0 ? strokes : undefined,
+            }
           : a,
       ),
     }));
@@ -592,6 +617,7 @@ export default function EssayTab({
           {inputMode === "handwritten" ? (
             <HandwrittenPanel
               key={essay.id}
+              essayId={essay.id}
               grading={grading}
               editing={memoEditing}
               onGrade={(payload) => void grade(payload)}
@@ -737,6 +763,11 @@ export default function EssayTab({
                     ) : (
                       <p className="muted">페이지 첨삭 메모가 없습니다.</p>
                     )}
+                    <p className="muted">
+                      {viewing.pageStrokes && viewing.pageStrokes.length > 0
+                        ? `펜 첨삭 획 ${viewing.pageStrokes.length}개가 기록에 저장돼 있습니다. 같은 파일을 다시 올리면 원문 위에 표시됩니다.`
+                        : "펜 첨삭 획이 없습니다. 첨삭 편집에서 펜 모드로 원문 위에 직접 그을 수 있습니다."}
+                    </p>
                     <button
                       className="ghost"
                       onClick={() => {
@@ -744,12 +775,13 @@ export default function EssayTab({
                         setMemoEditing({
                           recordId: viewing.id,
                           memos: viewing.pageMemos ?? [],
+                          strokes: viewing.pageStrokes ?? [],
                           fileName: viewing.file?.name,
                           source: "loaded",
                         });
                       }}
                     >
-                      첨삭 메모 이어서 편집
+                      첨삭 메모·펜 획 이어서 편집
                     </button>
                   </div>
                 )}
