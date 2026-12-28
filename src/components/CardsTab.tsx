@@ -230,9 +230,13 @@ export default function CardsTab({
             aria-label="카드 종류 필터"
           >
             <option value="전체">전체 종류</option>
-            {kindOptions.map((k) => (
-              <option key={k} value={k}>{k}</option>
-            ))}
+            {/* 배치 64: 카드 0장인 종류는 필터에서 숨기고 장수를 병기한다. */}
+            {kindOptions
+              .map((k) => ({ kind: k, count: state.cards.filter((c) => c.kind === k).length }))
+              .filter((x) => x.count > 0)
+              .map((x) => (
+                <option key={x.kind} value={x.kind}>{x.kind} ({x.count}장)</option>
+              ))}
           </select>
           <span className="muted" role="status">{visibleCards.length}장</span>
         </div>

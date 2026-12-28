@@ -2338,3 +2338,26 @@ nav.tabs button svg,.theme-toggle svg,.palette-trigger svg,.drag-handle svg{flex
   .cockpit-metric strong{font-size:17px}
   nav.tabs button{gap:10px}
 }
+
+/* 배치 64: 히어로 1280px 수정. 입력(620px)+버튼(287px)이 인라인이라
+   뷰포트 1,393px 미만에서 항상 줄바꿈되고 align-items:center로 링이
+   세로 중앙에 떴다. PC에서만 flex 행 + 링 상단 정렬, 모바일은
+   display:contents로 기존 그리드 배치를 그대로 유지한다. */
+.hero-goal-row{display:contents}
+@media (min-width:1180px){
+  .study-hero{align-items:flex-start}
+  .study-ring{align-self:flex-start;margin-top:26px}
+  .hero-goal-row{display:flex;align-items:center;gap:10px}
+  .hero-goal-row .study-goal-input{flex:1 1 auto;min-width:0;max-width:620px}
+  .hero-goal-row .hero-next{flex:none;white-space:nowrap}
+  .hero-goal-row .hero-done{flex:none;margin:0}
+}
+/* 배치 64 접근성: 단계 레일 작은 글자 대비 상향, 큐 버튼 높이 */
+.study-stage-body small{opacity:1;color:inherit}
+@media (min-width:1180px){
+  .queue-item button,.mission-item button{min-height:42px}
+}
+
+/* 배치 64: 2차 문항 필터 select 폭 제한(전폭 늘어짐 방지) */
+.essay-picker select{flex:0 1 auto;width:auto;max-width:100%}
+.essay-picker select[aria-label="논술 문항 선택"]{flex:1 1 320px}

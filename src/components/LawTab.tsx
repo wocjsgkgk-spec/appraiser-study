@@ -28,6 +28,7 @@ import {
   gichulCounts, mergeGichulPack, type GichulIndexItem,
 } from "@/lib/gichul";
 import type { EssayQuestion, Question } from "@/lib/types";
+import { allocateRenderBudget, LIST_GLOBAL_CAP } from "@/lib/batch64";
 
 interface LawHit {
   lawName: string;
@@ -64,6 +65,8 @@ export default function LawTab({
   const formRef = useRef<HTMLDivElement>(null);
   const [clozeId, setClozeId] = useState<string | null>(null);
   const [statuteFilter, setStatuteFilter] = useState("");
+  const [statuteInput, setStatuteInput] = useState("");
+  const [globalShown, setGlobalShown] = useState(LIST_GLOBAL_CAP);
   const [packMessage, setPackMessage] = useState("");
   const [packBusy, setPackBusy] = useState(false);
   const [gichulIndex, setGichulIndex] = useState<GichulIndexItem[] | null>(null);
@@ -77,12 +80,23 @@ export default function LawTab({
   // 배치 59: 닫힌 법령 그룹은 조문 카드를 렌더링하지 않는다(DOM 축소).
   const [openLawGroups, setOpenLawGroups] = useState<ReadonlySet<string>>(new Set());
   const [lawGroupShown, setLawGroupShown] = useState<Record<string, number>>({});
+  // 배치 64: 검색 디바운스 150ms. 키 입력마다 조문 386개 본문 includes와
+  // 전 그룹 렌더를 반복하지 않는다. 필터가 바뀌면 렌더 한도를 리셋한다.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setStatuteFilter(statuteInput);
+      setLawGroupShown({});
+      setGlobalShown(LIST_GLOBAL_CAP);
+    }, 150);
+    return () => clearTimeout(t);
+  }, [statuteInput]);
   // 배치 48: 검색 결과에서 오면 그 조문만 남기고 강조·스크롤한다.
   const [seenTargetNonce, setSeenTargetNonce] = useState(0);
   if (searchTarget && searchTarget.tab === "law" && seenTargetNonce !== searchTarget.nonce) {
     setSeenTargetNonce(searchTarget.nonce);
     const st = state.statutes.find((x) => x.id === searchTarget.id);
     if (st) {
+      setStatuteInput(st.article);
       setStatuteFilter(st.article);
       setHighlightId(st.id);
     }
@@ -313,6 +327,18 @@ export default function LawTab({
   return (
     <section className="tab-section">
       <h2>법령 조문</h2>
+      {/* 배치 64: 팩이 모두 들어 있으면 접어 검색창을 첫 화면으로 올린다.
+          미완성이면 펼쳐 버튼이 바로 보인다. */}
+      <details className="today-group" open={!(pack.complete && gichulCounts(state).questions >= 2520)}>
+        <summary>
+          <span>공개 자료 팩 (최신 확인 {latestCheckedAt(publicStatutes(), PUBLIC_SOURCES)})</span>
+          <span className="muted">
+            조문 {pack.statutes}/{pack.statutesTotal} · 카드 {pack.cards}/{pack.cardsTotal} ·
+            연습 {pack.questions}/{pack.questionsTotal} · 논술 {pack.essays}/{pack.essaysTotal} ·
+            기출 1차 {gichulCounts(state).questions}/2,520 · 2차 {gichulCounts(state).essays}/156
+            {pack.complete && gichulCounts(state).questions >= 2520 ? " · 모두 들어 있음" : " · 버튼을 눌러 반영하세요"}
+          </span>
+        </summary>
       <div className="card card-accent">
         <h3>공개 자료 팩 (최신 확인 {latestCheckedAt(publicStatutes(), PUBLIC_SOURCES)})</h3>
         <p className="muted">
@@ -428,10 +454,11 @@ export default function LawTab({
           </ul>
         </details>
       </div>
+      </details>
       <div className="row law-search-sticky">
         <input
-          value={statuteFilter}
-          onChange={(e) => setStatuteFilter(e.target.value)}
+          value={statuteInput}
+          onChange={(e) => setStatuteInput(e.target.value)}
           placeholder="등록 조문 검색 (법령명·조문·본문)"
           aria-label="등록 조문 검색"
           style={{ flex: 1, minWidth: 220 }}
@@ -451,6 +478,7 @@ export default function LawTab({
         <div className="row">
           <input
             style={{ flex: 1, minWidth: 220 }}
+            aria-label="국가법령정보 법령명 검색"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -510,15 +538,33 @@ export default function LawTab({
 
       </details>
 
-      {/* 배치 30 통합: 조문을 법령별 접이식 그룹으로 묶는다(검색 시 자동 펼침). */}
-      {groupStatutesByLaw(visibleStatutes).map((group) => {
+      {/* 배치 30 통합: 조문을 법령별 접이식 그룹으로 묶는다(검색 시 자동 펼침).
+          배치 64: 검색 시 전역 렌더 상한을 그룹 상한 위에 얹는다
+          ("제" 검색 시 DOM 4,183개·높이 87,018px 방지). */}
+      {(() => {
+        const groups = groupStatutesByLaw(visibleStatutes);
+        const groupCounts = groups.map((group) =>
+          isLawGroupOpen({
+            lawName: group.lawName, openGroups: openLawGroups,
+            searching: Boolean(statuteFilter.trim()),
+            itemIds: group.items.map((st) => st.id),
+            focusId: highlightId ?? clozeId,
+          })
+            ? lawGroupRenderCount(group.items.length, lawGroupShown[group.lawName])
+            : 0,
+        );
+        const renderCounts = allocateRenderBudget(
+          groupCounts,
+          statuteFilter.trim() ? globalShown : Number.POSITIVE_INFINITY,
+        );
+        return groups.map((group, groupIndex) => {
         const groupOpen = isLawGroupOpen({
           lawName: group.lawName, openGroups: openLawGroups,
           searching: Boolean(statuteFilter.trim()),
           itemIds: group.items.map((st) => st.id),
           focusId: highlightId ?? clozeId,
         });
-        const renderCount = groupOpen ? lawGroupRenderCount(group.items.length, lawGroupShown[group.lawName]) : 0;
+        const renderCount = renderCounts[groupIndex] ?? 0;
         return (
         <details
           key={group.lawName}
@@ -596,7 +642,15 @@ export default function LawTab({
           )}
         </details>
         );
-      })}
+        });
+      })()}
+      {statuteFilter.trim() && visibleStatutes.length > globalShown && (
+        <p>
+          <button className="ghost" onClick={() => setGlobalShown((v) => v + LIST_GLOBAL_CAP)}>
+            검색 결과 더 보기 ({Math.min(globalShown, visibleStatutes.length)}/{visibleStatutes.length}개 표시)
+          </button>
+        </p>
+      )}
 
       <details className="today-group" open={Boolean(form.body)}>
         <summary>

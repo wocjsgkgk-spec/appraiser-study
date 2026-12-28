@@ -23,9 +23,9 @@ test("배치 51: 2차 스캔본 OCR 전사 21문항, 총 156문항", () => {
 });
 
 test("배치 51: 카드 229·연습 217·논술 39 (배치 52 반영), 병합 멱등성", () => {
-  assert.equal(pd.publicCards("2026-12-24").length, 354);
-  assert.equal(pd.publicQuestions().length, 342);
-  assert.equal(pd.publicEssays().length, 66);
+  assert.equal(pd.publicCards("2026-12-24").length, 374);
+  assert.equal(pd.publicQuestions().length, 362);
+  assert.equal(pd.publicEssays().length, 69);
   const base = seedState("2026-12-24");
   const once = pd.mergePublicPack(base, "2026-12-24");
   const twice = pd.mergePublicPack(once.state, "2026-12-24");

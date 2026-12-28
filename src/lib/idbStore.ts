@@ -44,6 +44,33 @@ export async function saveStateToIdb(json: string): Promise<boolean> {
   }
 }
 
+const SNAPSHOT_IDB_KEY = "pre-import-snapshot-v1";
+
+/**
+ * 교체 전 스냅샷(배치 64): 팩 적용 상태 JSON이 약 6.76MB라
+ * localStorage에는 스냅샷 2개째부터 QuotaExceededError로 보관이
+ * 조용히 실패했다. 스냅샷을 IndexedDB에 둔다.
+ */
+export async function saveSnapshotToIdb(json: string): Promise<boolean> {
+  if (typeof indexedDB === "undefined") return false;
+  try {
+    await (await db()).put(STORE, json, SNAPSHOT_IDB_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function loadSnapshotFromIdb(): Promise<string | null> {
+  if (typeof indexedDB === "undefined") return null;
+  try {
+    const value = await (await db()).get(STORE, SNAPSHOT_IDB_KEY);
+    return typeof value === "string" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 마이그레이션 판정: IndexedDB가 비어 있고 localStorage에 기존 데이터가 있으면
  * 그 데이터를 그대로 옮긴다. 둘 다 있으면 IndexedDB를 우선한다.

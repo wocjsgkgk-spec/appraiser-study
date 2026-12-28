@@ -13,16 +13,16 @@ const { searchAll, resetSearchCache } = await import("../src/lib/search.ts");
 const { MAX_SYNC_BYTES } = await import("../src/lib/sync.ts");
 const TODAY = "2026-12-28";
 
-test("배치 63: 해설 메모 120문항 추가, 총 1,956문항·잔여 564문항", () => {
+test("배치 63: 해설 메모 120문항 추가, 총 2,076문항·잔여 444문항", () => {
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 1956); // 배치 62의 1,836 + 배치 63의 120
+  assert.equal(memo.length, 2076); // 배치 62의 1,836 + 배치 63의 120
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
-    "민법": 400, "경제학원론": 359, "부동산학원론": 353,
-    "감정평가관계법규": 484, "회계학": 360,
+    "민법": 424, "경제학원론": 389, "부동산학원론": 373,
+    "감정평가관계법규": 500, "회계학": 390,
   });
-  assert.equal(d1.questions.length - memo.length, 564);
+  assert.equal(d1.questions.length - memo.length, 444);
   for (const q of memo) {
     if (q.acceptedAnswers.length !== 1) continue;
     const body = q.explanation.split("직접 작성 해설 메모(공식 해설 아님): ")[1] ?? "";
@@ -32,13 +32,13 @@ test("배치 63: 해설 메모 120문항 추가, 총 1,956문항·잔여 564문�
   }
 });
 
-test("배치 63: 카드 354·연습 342·논술 66, 과목 균형·정답 분산", () => {
-  assert.equal(pd.publicCards(TODAY).length, 354);
-  assert.equal(pd.publicQuestions().length, 342);
-  assert.equal(pd.publicEssays().length, 66);
+test("배치 63: 카드 374·연습 362·논술 69, 과목 균형·정답 분산", () => {
+  assert.equal(pd.publicCards(TODAY).length, 374);
+  assert.equal(pd.publicQuestions().length, 362);
+  assert.equal(pd.publicEssays().length, 69);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 62, kind);
+    assert.equal(dist.cardsByKind[kind], 66, kind);
   }
   const freshQ = pd.publicQuestions().filter((q) => q.id.startsWith("public-q-b63-"));
   assert.equal(freshQ.length, 20);

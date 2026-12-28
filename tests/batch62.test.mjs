@@ -11,18 +11,18 @@ const b62 = await import("../src/lib/batch62.ts");
 const { seedState } = await import("../src/lib/seed.ts");
 const TODAY = "2026-12-25";
 
-test("배치 62: 해설 메모 240문항 추가, 총 1,956문항·과목 분포·잔여 564문항", () => {
+test("배치 62: 해설 메모 240문항 추가, 총 2,076문항·과목 분포·잔여 444문항", () => {
   assert.equal(d1.questions.length, 2520);
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 1956); // 배치 61의 1,596 + 배치 62의 240
+  assert.equal(memo.length, 2076); // 배치 61의 1,596 + 배치 62의 240
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
-    "민법": 400, "경제학원론": 359, "부동산학원론": 353,
-    "감정평가관계법규": 484, "회계학": 360,
+    "민법": 424, "경제학원론": 389, "부동산학원론": 373,
+    "감정평가관계법규": 500, "회계학": 390,
   });
   const rest = d1.questions.filter((q) => !q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(rest.length, 564);
+  assert.equal(rest.length, 444);
   for (const q of memo) {
     if (q.acceptedAnswers.length !== 1) continue;
     const body = q.explanation.split("직접 작성 해설 메모(공식 해설 아님): ")[1] ?? "";
@@ -37,10 +37,10 @@ test("배치 62: 해설 품질 구분(실질·보강 필요)과 보강 필요 �
     d1.questions.map((q) => ({ ...q, source: "official" })),
   );
   assert.equal(quality.total, 2520);
-  assert.equal(quality.withMemo, 1956);
-  assert.equal(quality.thin, 391);
-  assert.equal(quality.substantive, 1956 - 391);
-  assert.equal(quality.withoutMemo, 564);
+  assert.equal(quality.withMemo, 2076);
+  assert.equal(quality.thin, 351);
+  assert.equal(quality.substantive, 2076 - 351);
+  assert.equal(quality.withoutMemo, 444);
   const qs = [
     { explanation: "직접 작성 해설 메모(공식 해설 아님): 최종정답은 1번입니다. 근거" },
     { explanation: "직접 작성 해설 메모(공식 해설 아님): 「민법」 관련 문항입니다. 법령 탭 조문 원문에서 요건을 확인하고 각 보기와 대조하세요." },
@@ -56,20 +56,20 @@ test("배치 62: 해설 품질 구분(실질·보강 필요)과 보강 필요 �
   assert.match(quizTab, /explanationQuality/);
 });
 
-test("배치 62: 카드 354·연습 342·논술 66, 과목 균형·정답 분산·축 분리", () => {
-  assert.equal(pd.publicCards(TODAY).length, 354);
-  assert.equal(pd.publicQuestions().length, 342);
-  assert.equal(pd.publicEssays().length, 66);
+test("배치 62: 카드 374·연습 362·논술 69, 과목 균형·정답 분산·축 분리", () => {
+  assert.equal(pd.publicCards(TODAY).length, 374);
+  assert.equal(pd.publicQuestions().length, 362);
+  assert.equal(pd.publicEssays().length, 69);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 62, kind);
+    assert.equal(dist.cardsByKind[kind], 66, kind);
   }
   assert.deepEqual(dist.questionsBySubject, {
-    "민법": 71, "경제학원론": 66, "부동산학원론": 66,
-    "감정평가관계법규": 70, "회계학": 69,
+    "민법": 75, "경제학원론": 70, "부동산학원론": 70,
+    "감정평가관계법규": 74, "회계학": 73,
   });
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 22, subject);
+    assert.equal(dist.essaysBySubject[subject], 23, subject);
   }
   const freshQ = pd.publicQuestions().filter((q) => q.id.startsWith("public-q-b62-"));
   assert.equal(freshQ.length, 20);
@@ -94,7 +94,7 @@ test("배치 62 병합: 해설 확장분 반영·멱등·사용자 수정 보존
   const once = g.mergeGichulPack(base, d1.questions, d2.essays);
   assert.equal(
     once.state.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모")).length,
-    1956,
+    2076,
   );
   const twice = g.mergeGichulPack(once.state, d1.questions, d2.essays);
   assert.equal(twice.addedQuestions, 0);

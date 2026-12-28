@@ -33,6 +33,7 @@ import {
 } from "@/lib/batch61";
 import { explanationQuality } from "@/lib/batch62";
 import { explanationFilterApplies, searchTargetPool, unitOptionsForPool } from "@/lib/batch63";
+import { reconcileQuizFilters } from "@/lib/batch64";
 
 type Mode = QuizMode;
 
@@ -88,6 +89,19 @@ export default function QuizTab({
   });
   const units = unitOptionsForPool(modeBasePool);
   const years = [...new Set(modeBasePool.map((q) => q.year).filter(Boolean))] as number[];
+  // 배치 64: 모드 전환으로 새 풀에 없는 단원·연도 필터가 남으면 자동 해제한다
+  // (0문항 빈 화면·빈 select 방지).
+  const reconciled = reconcileQuizFilters(
+    unitFilter || "all", yearFilter || "all", units, years.map(String),
+  );
+  if ((reconciled.unit === "all" ? "" : reconciled.unit) !== unitFilter) {
+    setUnitFilter(reconciled.unit === "all" ? "" : reconciled.unit);
+    setIndex(0);
+  }
+  if ((reconciled.year === "all" ? "" : reconciled.year) !== yearFilter) {
+    setYearFilter(reconciled.year === "all" ? "" : reconciled.year);
+    setIndex(0);
+  }
   // 배치 39: 단원·연도 필터를 모든 모드에 똑같이 적용한다.
   const pool: Question[] = applyExplanationFilter(
     quizPool({
@@ -233,7 +247,7 @@ export default function QuizTab({
       <details className="today-group quiz-filters">
         <summary>
           <span>풀기 모드 · 필터</span>
-          <span className="muted">{quizFilterSummary({ mode, poolCount: pool.length, unitFilter, yearFilter, shuffleChoices })}{explanationFilter !== "all" ? ` · ${explanationFilterLabel(explanationFilter)}` : ""}</span>
+          <span className="muted">{quizFilterSummary({ mode, poolCount: pool.length, unitFilter, yearFilter, shuffleChoices })}{explanationFilter !== "all" && explanationFilterApplies(mode) ? ` · ${explanationFilterLabel(explanationFilter)}` : ""}</span>
         </summary>
       <div className="row segmented" role="group" aria-label="문제 풀기 모드">
         <button className="ghost" aria-pressed={mode === "all"} onClick={() => { setMode("all"); setIndex(0); setPicked(null); }}>
@@ -301,8 +315,8 @@ export default function QuizTab({
       {showForm && (
         <div className="card">
           <h3>{editingId ? "문제 수정" : "문제 등록"} (본인이 입력한 자료만 사용)</h3>
-          <label>과목</label>
-          <select
+          <label htmlFor="quiz-form-subject">과목</label>
+          <select id="quiz-form-subject"
             value={form.subject}
             onChange={(e) => setForm({ ...form, subject: e.target.value as Subject1 })}
           >
@@ -310,12 +324,12 @@ export default function QuizTab({
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
-          <label>지문</label>
-          <textarea rows={3} value={form.stem} onChange={(e) => setForm({ ...form, stem: e.target.value })} />
+          <label htmlFor="quiz-form-stem">지문</label>
+          <textarea id="quiz-form-stem" rows={3} value={form.stem} onChange={(e) => setForm({ ...form, stem: e.target.value })} />
           {form.choices.map((c, i) => (
             <div key={i}>
-              <label>보기 {i + 1}</label>
-              <input
+              <label htmlFor={`quiz-form-choice-${i}`}>보기 {i + 1}</label>
+              <input id={`quiz-form-choice-${i}`}
                 value={c}
                 onChange={(e) => {
                   const choices = [...form.choices];
@@ -325,8 +339,8 @@ export default function QuizTab({
               />
             </div>
           ))}
-          <label>정답</label>
-          <select
+          <label htmlFor="quiz-form-answer">정답</label>
+          <select id="quiz-form-answer"
             value={form.answerIndex}
             onChange={(e) => setForm({ ...form, answerIndex: Number(e.target.value) })}
           >
@@ -334,8 +348,8 @@ export default function QuizTab({
               <option key={n} value={n - 1}>{n}번</option>
             ))}
           </select>
-          <label>해설</label>
-          <textarea rows={2} value={form.explanation} onChange={(e) => setForm({ ...form, explanation: e.target.value })} />
+          <label htmlFor="quiz-form-explanation">해설</label>
+          <textarea id="quiz-form-explanation" rows={2} value={form.explanation} onChange={(e) => setForm({ ...form, explanation: e.target.value })} />
           <div className="row">
             <label style={{ flex: 1 }}>단원<input value={form.unit} placeholder="예: 물권 변동" onChange={(e) => setForm({ ...form, unit: e.target.value })} /></label>
             <label style={{ flex: 1 }}>출제 연도<input type="number" value={form.year} placeholder="예: 2025" onChange={(e) => setForm({ ...form, year: e.target.value })} /></label>
@@ -421,7 +435,7 @@ export default function QuizTab({
               key={original}
               type="button"
               disabled={pickedForCurrent !== null}
-              aria-label={`${display + 1}번 보기${pickedForCurrent !== null && isCorrectAnswer(current, original) ? " (정답)" : pickedForCurrent === original ? " (내 선택, 오답)" : ""}`}
+              aria-label={`${display + 1}번 보기: ${current.choices[original]}${pickedForCurrent !== null && isCorrectAnswer(current, original) ? " (정답)" : pickedForCurrent === original ? " (내 선택, 오답)" : ""}`}
               className={
                 "choice" +
                 (pickedForCurrent !== null && isCorrectAnswer(current, original)

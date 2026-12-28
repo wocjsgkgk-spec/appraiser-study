@@ -5,6 +5,7 @@ import { answerVolume, ESSAY_TIME_PRESETS, formatClock } from "@/lib/training";
 import { draftSavedLabel, parseEssayDraftMap, upsertEssayDraft } from "@/lib/draft";
 
 const DRAFT_KEY = "appraiser-study-essay-draft-v1";
+const LAST_ESSAY_KEY = "appraiser-study-last-essay-v1";
 import EssayMock from "./EssayMock";
 import GradeView from "./GradeView";
 import HandwrittenPanel, {
@@ -36,6 +37,15 @@ import {
   type Updater,
 } from "./shared";
 import type { SearchTarget } from "@/lib/batch48";
+import {
+  DEFAULT_ESSAY_FILTER,
+  essayTopicSnippet,
+  essayYears,
+  filterEssays,
+  sortEssaysForPicker,
+  type EssayFilter,
+  type EssaySourceFilter,
+} from "@/lib/batch64";
 
 interface RubricDraft {
   name: string;
@@ -54,11 +64,19 @@ export default function EssayTab({
   update: Updater;
   searchTarget?: SearchTarget | null;
 }) {
-  const [essayId, setEssayId] = useState(state.essays[0]?.id ?? "");
+  // 배치 64: 마지막으로 보던 문항을 기억해 탭 복귀 시 샘플로 리셋되지 않게 한다.
+  const [essayId, setEssayId] = useState(() => {
+    if (typeof window !== "undefined") {
+      const remembered = localStorage.getItem(LAST_ESSAY_KEY);
+      if (remembered && state.essays.some((e) => e.id === remembered)) return remembered;
+    }
+    return state.essays[0]?.id ?? "";
+  });
+  const [essayFilter, setEssayFilter] = useState<EssayFilter>(DEFAULT_ESSAY_FILTER);
   const [answerText, setAnswerText] = useState(() => {
     if (typeof window === "undefined") return "";
     const map = parseEssayDraftMap(localStorage.getItem(DRAFT_KEY));
-    return map[state.essays[0]?.id ?? ""]?.text ?? "";
+    return map[essayId]?.text ?? "";
   });
   const [draftError, setDraftError] = useState("");
   const [grading, setGrading] = useState(false);
@@ -94,7 +112,7 @@ export default function EssayTab({
   const [draftSavedAt, setDraftSavedAt] = useState(() => {
     if (typeof window === "undefined") return "";
     const map = parseEssayDraftMap(localStorage.getItem(DRAFT_KEY));
-    return map[state.essays[0]?.id ?? ""]?.savedAt ?? "";
+    return map[essayId]?.savedAt ?? "";
   });
   const [viewAnswerId, setViewAnswerId] = useState<string | null>(null);
 
@@ -141,6 +159,9 @@ export default function EssayTab({
     setEssayId(id);
     setViewAnswerId(null);
     setMemoEditing(null);
+    // 배치 64: 이전 문항 모범답안 초안이 새 문항에 저장되지 않게 비운다.
+    setModelDraft(null);
+    try { localStorage.setItem(LAST_ESSAY_KEY, id); } catch { /* 무시 */ }
     const draft = parseEssayDraftMap(localStorage.getItem(DRAFT_KEY))[id];
     setAnswerText(draft?.text ?? "");
     setDraftSavedAt(draft?.savedAt ?? "");
@@ -289,24 +310,72 @@ export default function EssayTab({
       <h2>2차 논술</h2>
       {/* 기본 흐름은 자필 답안 업로드다. 모의고사는 아래로 내리고
           문항 선택부터 바로 보이게 한다(배치 36). */}
-      <div className="row essay-picker">
-        <select
-          aria-label="논술 문항 선택"
-          title={essay ? `[${essay.subject}] ${essay.title}` : "논술 문항 선택"}
-          style={{ maxWidth: 560 }}
-          value={essay?.id ?? ""}
-          onChange={(e) => switchEssay(e.target.value)}
-        >
-          {state.essays.map((e) => (
-            <option key={e.id} value={e.id}>
-              [{e.subject}] {e.title}
-            </option>
-          ))}
-        </select>
-        <button className="primary" onClick={() => setShowForm((v) => !v)}>
-          문제·채점기준표 등록
-        </button>
-      </div>
+      {(() => {
+        // 배치 64: 225개 단일 select를 과목·출처·연도·미답변 필터로 좁힌다.
+        const answeredIds = new Set(state.answers.map((a) => a.essayId));
+        const filtered = sortEssaysForPicker(filterEssays(state.essays, essayFilter, answeredIds));
+        const years = essayYears(state.essays);
+        return (
+          <div className="row essay-picker">
+            <select
+              aria-label="논술 문항 과목 필터"
+              value={essayFilter.subject}
+              onChange={(e) => setEssayFilter({ ...essayFilter, subject: e.target.value })}
+            >
+              <option value="all">전 과목</option>
+              {SUBJECTS_2.map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            <select
+              aria-label="논술 문항 출처 필터"
+              value={essayFilter.source}
+              onChange={(e) => setEssayFilter({ ...essayFilter, source: e.target.value as EssaySourceFilter })}
+            >
+              <option value="all">공식·연습·내 문항</option>
+              <option value="official">공식 기출만</option>
+              <option value="sample">연습 문항만</option>
+              <option value="user">내 문항만</option>
+            </select>
+            <select
+              aria-label="논술 문항 연도 필터"
+              value={essayFilter.year}
+              onChange={(e) => setEssayFilter({ ...essayFilter, year: e.target.value })}
+            >
+              <option value="all">전 연도</option>
+              {years.map((y) => (
+                <option key={y} value={String(y)}>{y}년</option>
+              ))}
+            </select>
+            <label className="check-label">
+              <input
+                type="checkbox"
+                checked={essayFilter.unansweredOnly}
+                onChange={(e) => setEssayFilter({ ...essayFilter, unansweredOnly: e.target.checked })}
+              />{" "}
+              <span>미답변만</span>
+            </label>
+            <select
+              aria-label="논술 문항 선택"
+              title={essay ? `[${essay.subject}] ${essay.title}` : "논술 문항 선택"}
+              style={{ maxWidth: 560 }}
+              value={essay?.id ?? ""}
+              onChange={(e) => switchEssay(e.target.value)}
+            >
+              {filtered.map((e) => (
+                <option key={e.id} value={e.id}>
+                  [{e.subject}] {e.title}
+                  {e.source === "official" ? ` — ${essayTopicSnippet(e.prompt)}` : ""}
+                </option>
+              ))}
+            </select>
+            <span className="muted">{filtered.length}문항</span>
+            <button className="primary" onClick={() => setShowForm((v) => !v)}>
+              문제·채점기준표 등록
+            </button>
+          </div>
+        );
+      })()}
       {essay?.source === "official" ? (
         <p className="muted"><span className="badge law">공식 기출</span> {essay.year}년 제{essay.examRound}회 {essay.subject} 문제 {essay.examNumber} · 공식 모범답안·채점기준은 공개되지 않아 채점기준은 직접 작성한 예시 기준입니다. 자필 답안 업로드 후 원문 위 첨삭 흐름을 기본으로 쓰세요.</p>
       ) : essay?.source === "sample" ? (
@@ -428,15 +497,17 @@ export default function EssayTab({
               </button>
               <button className="ghost" onClick={() => {
                 if (!window.confirm("이 논술 문항을 삭제할까요? 답안 기록은 남습니다.")) return;
+                const nextId = state.essays.find((e) => e.id !== essay.id)?.id ?? "";
                 update((s) => ({ ...s, essays: s.essays.filter((e) => e.id !== essay.id) }));
-                setEssayId(state.essays.find((e) => e.id !== essay.id)?.id ?? "");
-                setViewAnswerId(null);
+                // 배치 64: 삭제한 문항 답안·초안이 다음 문항에 남지 않게 전환 절차를 재사용한다.
+                if (nextId) switchEssay(nextId);
+                else { setEssayId(""); setAnswerText(""); setModelDraft(null); setMemoEditing(null); setViewAnswerId(null); }
               }}>문항 삭제</button>
             </div>
             {modelDraft !== null && (
               <div>
-                <label>모범답안·학원 채점안 (개인 학습용으로 본인이 입력한 자료만)</label>
-                <textarea rows={6} value={modelDraft} onChange={(e) => setModelDraft(e.target.value)} />
+                <label htmlFor="essay-model-draft">모범답안·학원 채점안 (개인 학습용으로 본인이 입력한 자료만)</label>
+                <textarea id="essay-model-draft" rows={6} value={modelDraft} onChange={(e) => setModelDraft(e.target.value)} />
                 <button className="primary" onClick={() => {
                   update((s) => ({ ...s, essays: s.essays.map((e) => e.id === essay.id ? { ...e, modelAnswer: modelDraft.trim() || undefined } : e) }));
                   setModelDraft(null);

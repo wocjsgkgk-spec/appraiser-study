@@ -23,23 +23,23 @@ test("배치 55: 0개 출처 3종 해소 등 조문 33개 추가, 총 360개", (
   assert.equal(new Set(st.map((s) => `${s.lawName}|${s.article}`)).size, 386);
 });
 
-test("배치 55: 카드 354·연습 342·논술 66, 과목 균형·정답 분산·축 분리", () => {
+test("배치 55: 카드 374·연습 362·논술 69, 과목 균형·정답 분산·축 분리", () => {
   const cards = pd.publicCards(TODAY);
   const questions = pd.publicQuestions();
   const essays = pd.publicEssays();
-  assert.equal(cards.length, 354);
-  assert.equal(questions.length, 342);
-  assert.equal(essays.length, 66);
+  assert.equal(cards.length, 374);
+  assert.equal(questions.length, 362);
+  assert.equal(essays.length, 69);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 62, kind);
+    assert.equal(dist.cardsByKind[kind], 66, kind);
   }
   assert.deepEqual(dist.questionsBySubject, {
-    "민법": 71, "경제학원론": 66, "부동산학원론": 66,
-    "감정평가관계법규": 70, "회계학": 69,
+    "민법": 75, "경제학원론": 70, "부동산학원론": 70,
+    "감정평가관계법규": 74, "회계학": 73,
   });
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 22, subject);
+    assert.equal(dist.essaysBySubject[subject], 23, subject);
   }
   const freshQ = questions.filter((q) => q.id.startsWith("public-q-b55-"));
   assert.equal(freshQ.length, 20);

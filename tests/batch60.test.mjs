@@ -7,23 +7,23 @@ const d2 = JSON.parse(readFileSync("public/data/gichul2.json", "utf8"));
 const g = await import("../src/lib/gichul.ts");
 const { seedState } = await import("../src/lib/seed.ts");
 
-test("배치 60: 해설 메모 240문항 추가, 총 1,956문항·과목 분포·잔여 564문항", () => {
+test("배치 60: 해설 메모 240문항 추가, 총 2,076문항·과목 분포·잔여 444문항", () => {
   assert.equal(d1.questions.length, 2520);
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 1956); // 배치 59의 1,116 + 배치 60의 240
+  assert.equal(memo.length, 2076); // 배치 59의 1,116 + 배치 60의 240
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
-    "민법": 400, "경제학원론": 359, "부동산학원론": 353,
-    "감정평가관계법규": 484, "회계학": 360,
+    "민법": 424, "경제학원론": 389, "부동산학원론": 373,
+    "감정평가관계법규": 500, "회계학": 390,
   });
   const rest = d1.questions.filter((q) => !q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(rest.length, 564);
+  assert.equal(rest.length, 444);
   const restBy = {};
   for (const q of rest) restBy[q.subject] = (restBy[q.subject] ?? 0) + 1;
   assert.deepEqual(restBy, {
-    "민법": 120, "경제학원론": 161, "부동산학원론": 87,
-    "감정평가관계법규": 36, "회계학": 160,
+    "민법": 96, "경제학원론": 131, "부동산학원론": 67,
+    "감정평가관계법규": 20, "회계학": 130,
   });
 });
 
@@ -64,7 +64,7 @@ test("배치 60 병합: 해설 확장분 반영·멱등·사용자 수정 보존
   assert.equal(once.addedQuestions, 2520);
   assert.equal(
     once.state.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모")).length,
-    1956,
+    2076,
   );
   const twice = g.mergeGichulPack(once.state, d1.questions, d2.essays);
   assert.equal(twice.addedQuestions, 0);

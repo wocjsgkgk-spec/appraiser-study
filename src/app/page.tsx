@@ -648,16 +648,19 @@ export default function Home() {
               </p>
               <h2 className="study-hero-title">{focusHeadline(doneCount, queue.length)}</h2>
               <label className="study-goal-label" htmlFor="focus-goal">오늘 한 줄 목표</label>
-              <input id="focus-goal" className="study-goal-input" value={focusGoal} maxLength={80}
-                placeholder="예: 민법 오답 20개와 논술 1문항 첨삭"
-                onChange={(e) => { const v = normalizeFocusGoal(e.target.value); setFocusGoalState({ date: today, value: e.target.value }); try { localStorage.setItem(focusGoalKey(today), v); } catch { /* 무시 */ } }} />
-              {nextUndoneTask(queue) ? (
-                <button type="button" className="hero-next" onClick={() => goTab(nextUndoneTask(queue)!.tab)}>
-                  다음 할 일 바로 시작: {nextUndoneTask(queue)!.title} →
-                </button>
-              ) : queue.length > 0 ? (
-                <p className="hero-done">오늘 큐를 모두 마쳤습니다. 가볍게 복습만 남겨 두세요.</p>
-              ) : null}
+              {/* 배치 64: 입력+버튼 flex 행. 모바일은 display:contents로 기존 그리드 유지. */}
+              <div className="hero-goal-row">
+                <input id="focus-goal" className="study-goal-input" value={focusGoal} maxLength={80}
+                  placeholder="예: 민법 오답 20개와 논술 1문항 첨삭"
+                  onChange={(e) => { const v = normalizeFocusGoal(e.target.value); setFocusGoalState({ date: today, value: e.target.value }); try { localStorage.setItem(focusGoalKey(today), v); } catch { /* 무시 */ } }} />
+                {nextUndoneTask(queue) ? (
+                  <button type="button" className="hero-next" onClick={() => goTab(nextUndoneTask(queue)!.tab)}>
+                    다음 할 일 바로 시작: {nextUndoneTask(queue)!.title} →
+                  </button>
+                ) : queue.length > 0 ? (
+                  <p className="hero-done">오늘 큐를 모두 마쳤습니다. 가볍게 복습만 남겨 두세요.</p>
+                ) : null}
+              </div>
               <ol className="study-stages" aria-label="오늘 학습 단계">
                 {studyStages(doneCount, queue.length, nextUndoneTask(queue)?.title).map((stage, i) => (
                   <li key={stage.id} className={`study-stage ${stage.state}`} aria-current={stage.state === "active" ? "step" : undefined}>

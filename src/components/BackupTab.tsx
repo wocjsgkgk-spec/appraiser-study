@@ -7,6 +7,7 @@ import { todayKey } from "@/lib/cards";
 import { summarizeUsage } from "@/lib/usage";
 import { syncStateSummary } from "@/lib/sync";
 import { mergeSyncDownload, toSyncState } from "@/lib/batch63";
+import { loadSnapshotFromIdb, saveSnapshotToIdb } from "@/lib/idbStore";
 import { buildJarvisSummary, summaryToJson, summaryToMarkdown } from "@/lib/summary";
 // fflate 0.8.4 · ical-generator 11.1.5 (MIT, 버전 고정) — ZIP 묶음·캘린더 내보내기
 import { buildExamCalendar, buildZipBundle } from "@/lib/bundle";
@@ -51,6 +52,23 @@ export default function BackupTab({
   const [hasSnapshot, setHasSnapshot] = useState(
     () => typeof window !== "undefined" && !!localStorage.getItem(SNAPSHOT_KEY),
   );
+  // 배치 64: 스냅샷은 IndexedDB에 둔다. 옛 localStorage 스냅샷은 1회 이전.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const idbRaw = await loadSnapshotFromIdb();
+      if (cancelled) return;
+      if (idbRaw) { setHasSnapshot(true); return; }
+      try {
+        const localRaw = localStorage.getItem(SNAPSHOT_KEY);
+        if (localRaw && (await saveSnapshotToIdb(localRaw))) {
+          localStorage.removeItem(SNAPSHOT_KEY);
+          if (!cancelled) setHasSnapshot(true);
+        }
+      } catch { /* 이전 실패 시 localStorage 스냅샷을 그대로 둔다 */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
   const fileRef = useRef<HTMLInputElement>(null);
   const csvRef = useRef<HTMLInputElement>(null);
   const [csvKind, setCsvKind] = useState<"questions" | "cards">("questions");
@@ -179,7 +197,7 @@ export default function BackupTab({
         setMessage("다운로드를 취소했습니다.");
         return;
       }
-      const snapshotOk = saveSnapshot();
+      const snapshotOk = await saveSnapshot();
       update(() => ({ ...imported, lastSyncAt: new Date().toISOString() }));
       rememberSyncBase(data.updatedAt ?? null);
       setMessage(
@@ -233,10 +251,19 @@ export default function BackupTab({
     setMessage("백업 파일을 내려받았습니다. 안전한 곳에 보관하세요.");
   }
 
-  /** 교체 전 상태 보관. 성공 여부를 돌려줘 안내 문구를 정직하게 만든다. */
-  function saveSnapshot(): boolean {
+  /**
+   * 교체 전 상태 보관(배치 64: IndexedDB 우선, 실패 시 localStorage 폴백).
+   * 성공 여부를 돌려줘 안내 문구를 정직하게 만든다.
+   */
+  async function saveSnapshot(): Promise<boolean> {
+    const json = exportState(state);
+    if (await saveSnapshotToIdb(json)) {
+      try { localStorage.removeItem(SNAPSHOT_KEY); } catch { /* 무시 */ }
+      setHasSnapshot(true);
+      return true;
+    }
     try {
-      localStorage.setItem(SNAPSHOT_KEY, exportState(state));
+      localStorage.setItem(SNAPSHOT_KEY, json);
       setHasSnapshot(true);
       return true;
     } catch {
@@ -261,7 +288,7 @@ export default function BackupTab({
         setMessage("가져오기를 취소했습니다.");
         return;
       }
-      const snapshotOk = saveSnapshot();
+      const snapshotOk = await saveSnapshot();
       update(() => imported);
       setMessage(
         snapshotOk
@@ -273,13 +300,13 @@ export default function BackupTab({
     }
   }
 
-  function restoreSnapshot() {
-    const raw = localStorage.getItem(SNAPSHOT_KEY);
+  async function restoreSnapshot() {
+    const raw = (await loadSnapshotFromIdb()) ?? localStorage.getItem(SNAPSHOT_KEY);
     if (!raw) return;
     if (!window.confirm("가져오기 전 상태로 되돌릴까요? 지금 데이터는 교체됩니다.")) return;
     try {
       const snapshot = parseImportedState(raw);
-      const snapshotOk = saveSnapshot();
+      const snapshotOk = await saveSnapshot();
       update(() => snapshot);
       setMessage(
         snapshotOk
@@ -476,7 +503,7 @@ export default function BackupTab({
             JSON 가져오기 (기존 데이터 교체)
           </button>
           {hasSnapshot && (
-            <button className="ghost" onClick={restoreSnapshot}>
+            <button className="ghost" onClick={() => void restoreSnapshot()}>
               가져오기 전 상태로 되돌리기
             </button>
           )}
