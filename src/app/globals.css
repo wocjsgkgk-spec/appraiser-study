@@ -2321,3 +2321,20 @@ th{background:var(--surface-muted)}
 /* 배치 62: 해설 커버리지 문구는 필터 행에서 한 줄 전체를 차지해
    PC·모바일 모두 선택칸과 섞여 눌리지 않게 한다. */
 .explanation-coverage{flex:1 1 100%;line-height:1.55;overflow-wrap:anywhere}
+
+/* 배치 63: lucide 아이콘 정렬 + PC 히어로 추가 압축(모바일 유지).
+   감사: 히어로 1440px 368px·1280px 412px로 링이 떠 있고 큐가 첫 화면
+   하단에 걸침. 카드 추가 없이 패딩·링·단계 레일만 줄인다. */
+nav.tabs button svg,.theme-toggle svg,.palette-trigger svg,.drag-handle svg{flex:none}
+.brand-mark{display:inline-flex;align-items:center;justify-content:center}
+@media (min-width:1180px){
+  .study-hero{padding:14px 20px;gap:16px}
+  .study-hero-title{font-size:24px;margin-bottom:6px}
+  .study-ring{width:72px;height:72px}
+  .study-ring span{font-size:19px}
+  .study-stages{margin-top:8px}
+  .study-stage{padding:5px 9px;font-size:12.5px}
+  .cockpit-strip{margin-top:8px;padding-top:8px}
+  .cockpit-metric strong{font-size:17px}
+  nav.tabs button{gap:10px}
+}

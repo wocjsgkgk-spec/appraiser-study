@@ -19,9 +19,9 @@ test("배치 52: 공백 법령 6종 조문 30개 추가, 총 290개", () => {
 });
 
 test("배치 52: 카드 229·연습 217·논술 39, 정답 분산과 병합 멱등성", () => {
-  assert.equal(pd.publicCards("2026-12-24").length, 334);
-  assert.equal(pd.publicQuestions().length, 322);
-  assert.equal(pd.publicEssays().length, 63);
+  assert.equal(pd.publicCards("2026-12-24").length, 354);
+  assert.equal(pd.publicQuestions().length, 342);
+  assert.equal(pd.publicEssays().length, 66);
   const fronts = pd.publicCards("2026-12-24").map((c) => c.front);
   assert.equal(new Set(fronts).size, fronts.length);
   const answers = [0, 0, 0, 0, 0];

@@ -32,6 +32,7 @@ import {
   type ExplanationFilter,
 } from "@/lib/batch61";
 import { explanationQuality } from "@/lib/batch62";
+import { explanationFilterApplies, searchTargetPool, unitOptionsForPool } from "@/lib/batch63";
 
 type Mode = QuizMode;
 
@@ -80,8 +81,13 @@ export default function QuizTab({
   );
   const bookmarkQs = state.questions.filter((q) => q.bookmarked);
   const uncertainQs = uncertainQuestions(state.questions, state.wrongNotes);
-  const units = [...new Set(state.questions.map((q) => q.unit?.trim()).filter(Boolean))] as string[];
-  const years = [...new Set(state.questions.map((q) => q.year).filter(Boolean))] as number[];
+  // 배치 63: 단원·연도 옵션은 지금 모드의 풀에서만 만든다(관련 자격 단원 혼합 방지).
+  const modeBasePool = quizPool({
+    mode, questions: state.questions, wrong: wrongQs, bookmark: bookmarkQs,
+    uncertain: uncertainQs, unitFilter: "", yearFilter: "", shuffleSeed,
+  });
+  const units = unitOptionsForPool(modeBasePool);
+  const years = [...new Set(modeBasePool.map((q) => q.year).filter(Boolean))] as number[];
   // 배치 39: 단원·연도 필터를 모든 모드에 똑같이 적용한다.
   const pool: Question[] = applyExplanationFilter(
     quizPool({
@@ -94,7 +100,8 @@ export default function QuizTab({
       yearFilter,
       shuffleSeed,
     }),
-    explanationFilter,
+    // 배치 63: 해설 메모는 공식 기출 기준이라 관련 자격 모드에서는 적용하지 않는다.
+    explanationFilterApplies(mode) ? explanationFilter : "all",
   );
   const coverage = explanationCoverage(state.questions);
   const quality = explanationQuality(state.questions);
@@ -112,13 +119,14 @@ export default function QuizTab({
   const [seenTargetNonce, setSeenTargetNonce] = useState(0);
   if (searchTarget && searchTarget.tab === "quiz" && seenTargetNonce !== searchTarget.nonce) {
     setSeenTargetNonce(searchTarget.nonce);
-    const idx = state.questions.findIndex((q) => q.id === searchTarget.id);
-    if (idx >= 0) {
-      setMode("all");
+    // 배치 63: 관련 자격 기출은 관련 풀 기준으로 연다(전체 풀 인덱스 어긋남 수정).
+    const target = searchTargetPool(state.questions, searchTarget.id);
+    if (target && target.index >= 0) {
+      setMode(target.mode);
       setUnitFilter("");
       setYearFilter("");
       setExplanationFilter("all");
-      setIndex(idx);
+      setIndex(target.index);
       setPicked(null);
       setPickedQuestionId(null);
       setMessage("검색한 문제를 열었습니다.");
@@ -270,7 +278,7 @@ export default function QuizTab({
           </select>
         </label>
         <label style={{ margin: 0 }}>해설{" "}
-          <select style={{ width: "auto" }} value={explanationFilter} onChange={(e) => { setExplanationFilter(e.target.value as ExplanationFilter); setIndex(0); setPicked(null); }} aria-label="해설 유무 필터">
+          <select style={{ width: "auto" }} value={explanationFilter} disabled={!explanationFilterApplies(mode)} onChange={(e) => { setExplanationFilter(e.target.value as ExplanationFilter); setIndex(0); setPicked(null); }} aria-label="해설 유무 필터">
             <option value="all">전체</option>
             <option value="with">해설 있는 기출만</option>
             <option value="without">해설 없는 기출만</option>

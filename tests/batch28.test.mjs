@@ -37,7 +37,7 @@ test("공개 자료 팩: 조문 원문·출처·확인일 기록, 요약본 없�
 test("공개 자료 팩: 카드·연습 문제·논술은 출처 표시와 정답 범위 검증", () => {
   const cards = publicCards(TODAY);
   assert.ok(cards.length >= 10);
-  assert.ok(cards.every((c) => c.back.includes("2026-12-21") || c.back.includes(PUBLIC_DATA_CHECKED_AT) || c.back.includes("2026-12-23") || c.back.includes("2026-12-24") || c.back.includes("2026-12-25")));
+  assert.ok(cards.every((c) => c.back.includes("2026-12-21") || c.back.includes(PUBLIC_DATA_CHECKED_AT) || c.back.includes("2026-12-23") || c.back.includes("2026-12-24") || c.back.includes("2026-12-25") || c.back.includes("2026-12-28")));
   assert.ok(cards.some((c) => c.back.includes("TOEIC 700")));
   const questions = publicQuestions();
   assert.ok(questions.length >= 4);

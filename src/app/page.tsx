@@ -53,7 +53,14 @@ import { Toaster, toast } from "sonner";
 import { densityLabel, nextDensity, normalizeDensity, toastMessage, type Density } from "@/lib/batch26";
 import { hashForTab, msUntilNextMidnight, tabDocumentTitle, tabFromHash, type TabId } from "@/lib/batch29";
 import { SAVE_PING_KEY, dockScrollLeft, foreignSaveAction, isForeignSavePing, serializeSavePing } from "@/lib/batch31";
-import { HEADER_ICONS, studyStages } from "@/lib/batch40";
+import { studyStages } from "@/lib/batch40";
+// lucide-react 1.96.0 (ISC, Feather 유래 아이콘 일부 MIT, https://github.com/lucide-icons/lucide) 버전 고정.
+// named import만 써서 쓰는 아이콘만 번들에 들어가게 한다(배치 63 벤더링).
+import {
+  Archive, Calculator, CalendarCheck, ChartColumn, GripVertical, Layers,
+  ListChecks, MessageSquareText, Monitor, Moon, PenLine, Rows2, Rows3,
+  Scale, Sun, type LucideIcon,
+} from "lucide-react";
 import { wrapStoredState, type SearchTarget } from "@/lib/batch48";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
@@ -63,34 +70,21 @@ const SAVE_BASELINE = Date.now();
 let lastSeenPingRaw: string | null = null;
 type Tab = TabId;
 
-/** 탭 아이콘 (인라인 SVG, stroke=currentColor) */
-function TabIcon({ d }: { d: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d={d} />
-    </svg>
-  );
+/** 탭 아이콘 (lucide-react, stroke=currentColor) */
+function TabIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return <Icon size={20} strokeWidth={1.8} aria-hidden="true" focusable="false" />;
 }
 
-const TABS: { id: Tab; label: string; short: string; icon: string }[] = [
-  { id: "today", label: "오늘 학습", short: "오늘", icon: "M4 5h16M4 5v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V5M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1M8 2v4M16 2v4M9 15l2 2 4-4" },
-  { id: "quiz", label: "1차 퀴즈", short: "1차", icon: "M9 6h11M9 12h11M9 18h11M4 5l1 1 2-2M4 11l1 1 2-2M4 17l1 1 2-2" },
-  { id: "essay", label: "2차 첨삭 채점", short: "2차", icon: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" },
-  { id: "calc", label: "계산 연습", short: "계산", icon: "M6 2h12a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1ZM8 6h8M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 15h.01M12 15h.01M15.5 15h.01M8.5 19h.01M12 19h.01M15.5 19h.01" },
-  { id: "cards", label: "암기 카드", short: "카드", icon: "M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5M3 18l9 5 9-5" },
-  { id: "law", label: "법령", short: "법령", icon: "M12 3v18M5 21h14M12 6l-5 0M12 6l5 0M7 6l-2.5 6a3.5 3.5 0 0 0 5 0L7 6ZM17 6l-2.5 6a3.5 3.5 0 0 0 5 0L17 6Z" },
-  { id: "tutor", label: "AI 튜터", short: "튜터", icon: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5" },
-  { id: "stats", label: "성적·모의고사", short: "성적", icon: "M4 20V10M10 20V4M16 20v-7M22 20H2" },
-  { id: "backup", label: "백업·사용량", short: "백업", icon: "M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8M3 8l2-5h14l2 5H3ZM10 12h4" },
+const TABS: { id: Tab; label: string; short: string; icon: LucideIcon }[] = [
+  { id: "today", label: "오늘 학습", short: "오늘", icon: CalendarCheck },
+  { id: "quiz", label: "1차 퀴즈", short: "1차", icon: ListChecks },
+  { id: "essay", label: "2차 첨삭 채점", short: "2차", icon: PenLine },
+  { id: "calc", label: "계산 연습", short: "계산", icon: Calculator },
+  { id: "cards", label: "암기 카드", short: "카드", icon: Layers },
+  { id: "law", label: "법령", short: "법령", icon: Scale },
+  { id: "tutor", label: "AI 튜터", short: "튜터", icon: MessageSquareText },
+  { id: "stats", label: "성적·모의고사", short: "성적", icon: ChartColumn },
+  { id: "backup", label: "백업·사용량", short: "백업", icon: Archive },
 ];
 
 /** 앱 헤더: 브랜드 + 시험 D-day 칩 */
@@ -115,19 +109,7 @@ function AppHeader({
     <header className="app-header">
       <div className="app-header-inner">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              focusable="false"
-            >
-              <path d="M12 3v18M5 21h14M12 6l-5 0M12 6l5 0M7 6l-2.5 6a3.5 3.5 0 0 0 5 0L7 6ZM17 6l-2.5 6a3.5 3.5 0 0 0 5 0L17 6Z" />
-            </svg>
-          </span>
+          <span className="brand-mark" aria-hidden="true"><Scale size={22} strokeWidth={1.8} focusable="false" /></span>
           <div className="brand-text">
             <h1 className="brand-title"><span className="brand-title-full">감정평가사 학습 프로그램</span><span className="brand-title-short" aria-hidden="true">감평 학습</span></h1>
             <p className="brand-subtitle">
@@ -140,13 +122,13 @@ function AppHeader({
           {onDensity && density && (
             <button type="button" className="ghost theme-toggle" onClick={onDensity}
               aria-label={`화면 밀도 전환, 현재 ${densityLabel(density)}`}>
-              <TabIcon d={density === "compact" ? HEADER_ICONS.densityCompact : HEADER_ICONS.densityComfortable} /><span className="header-btn-label"> {densityLabel(density)}</span>
+              <TabIcon icon={density === "compact" ? Rows3 : Rows2} /><span className="header-btn-label"> {densityLabel(density)}</span>
             </button>
           )}
           {onTheme && theme && (
             <button type="button" className="ghost theme-toggle" onClick={onTheme}
               aria-label={`테마 전환, 현재 ${themeLabel(theme)}`}>
-              <TabIcon d={theme === "dark" ? HEADER_ICONS.themeDark : theme === "light" ? HEADER_ICONS.themeLight : HEADER_ICONS.themeSystem} /><span className="header-btn-label"> {themeLabel(theme)}</span>
+              <TabIcon icon={theme === "dark" ? Moon : theme === "light" ? Sun : Monitor} /><span className="header-btn-label"> {themeLabel(theme)}</span>
             </button>
           )}
         </div>
@@ -172,7 +154,7 @@ function SortableQueueItem({ task, onToggle, onGo }: { task: QueueTask; onToggle
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
   return (
     <div ref={setNodeRef} className="card queue-item" style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1 }}>
-      <button type="button" className="ghost drag-handle" aria-label={`${task.title} 순서 끌어서 조정`} {...attributes} {...listeners}><TabIcon d={HEADER_ICONS.drag} /></button>
+      <button type="button" className="ghost drag-handle" aria-label={`${task.title} 순서 끌어서 조정`} {...attributes} {...listeners}><TabIcon icon={GripVertical} /></button>
       <input type="checkbox" aria-label={`${task.title} 완료`} checked={task.done} onChange={(e) => onToggle(e.target.checked)} />
       <div className="queue-body">
         <strong className={task.done ? "done-title" : ""}>{task.title}</strong>
@@ -646,7 +628,7 @@ export default function Home() {
             aria-current={tab === t.id ? "page" : undefined}
             onClick={() => goTab(t.id)}
           >
-            <TabIcon d={t.icon} />
+            <TabIcon icon={t.icon} />
             <span className="tab-label-full">{t.label}</span><span className="tab-label-short" aria-hidden="true">{t.short}</span>
           </button>
         ))}
@@ -850,7 +832,7 @@ export default function Home() {
       )}
       </main>
       <FocusTimer update={update} />
-      <Toaster position="top-center" richColors closeButton offset={72} mobileOffset={64} />
+      <Toaster position="top-center" richColors closeButton offset={88} mobileOffset={80} />
       <footer className="app-footer">
         감정평가사 학습 프로그램 · 데이터는 이 브라우저 IndexedDB에 저장됩니다
       </footer>

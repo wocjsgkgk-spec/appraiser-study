@@ -6,6 +6,7 @@ import { answersToCsv, cardsToCsv, parseCardsCsv, parseQuestionsCsv, questionsTo
 import { todayKey } from "@/lib/cards";
 import { summarizeUsage } from "@/lib/usage";
 import { syncStateSummary } from "@/lib/sync";
+import { mergeSyncDownload, toSyncState } from "@/lib/batch63";
 import { buildJarvisSummary, summaryToJson, summaryToMarkdown } from "@/lib/summary";
 // fflate 0.8.4 · ical-generator 11.1.5 (MIT, 버전 고정) — ZIP 묶음·캘린더 내보내기
 import { buildExamCalendar, buildZipBundle } from "@/lib/bundle";
@@ -109,7 +110,8 @@ export default function BackupTab({
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          state: JSON.parse(exportState(state)) as unknown,
+          // 배치 63: 기출 본문(팩으로 다시 받는 항목)은 빼고 사용자 기록만 올린다.
+          state: JSON.parse(exportState(toSyncState(state))) as unknown,
           baseUpdatedAt: syncBase,
           force,
         }),
@@ -164,7 +166,8 @@ export default function BackupTab({
         setMessage("서버에 업로드된 데이터가 없습니다. 먼저 한 기기에서 업로드하세요.");
         return;
       }
-      const imported = parseImportedState(JSON.stringify(data.state));
+      // 배치 63: 서버 기록에 이 기기의 기출 본문을 채워 병합한다.
+      const imported = mergeSyncDownload(state, parseImportedState(JSON.stringify(data.state)));
       const when = data.updatedAt
         ? new Date(data.updatedAt).toLocaleString("ko-KR")
         : "알 수 없음";
@@ -597,7 +600,9 @@ export default function BackupTab({
       <div className="card">
         <h3>기기 간 동기화 (Supabase)</h3>
         <p className="muted">
-          전체 데이터를 서버 한 곳에 올려 다른 기기에서 내려받는 방식입니다.
+          풀이·오답·답안·카드 진행 같은 학습 기록을 서버 한 곳에 올려 다른
+          기기에서 내려받는 방식입니다. 기출 본문은 각 기기에서 공개 자료 팩으로
+          다시 받으므로 동기화에 싣지 않습니다(직접 고친 기출과 북마크는 포함).
           자동 동기화가 아니라 버튼을 누를 때만 오갑니다. 설정 순서: Supabase
           프로젝트 생성 → docs/supabase-schema.sql 실행 → 환경변수
           SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 등록 → 재배포.

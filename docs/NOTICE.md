@@ -110,3 +110,18 @@ GitHub 저장소를 순차 조회로 검색·점검했다. 모두 npm 버전 고
 - google-research/harness2: https://github.com/google-research/harness2 — Apache-2.0, 별 33,043, 커밋 21, 릴리스 0(2026-12-24 조회). Python 연구 프레임워크로 모델 기반 벤치마크는 Vertex AI 비용, Google Cloud 인증, 제한 없는 네트워크 접근을 전제한다. 과금·보안 원칙과 맞지 않아 복사하지 않고, Propose-Probe-Compose의 후보 비교 개념만 로컬 RAG 프롬프트 품질 벤치마크(같은 probe 질문으로 변형 3종 비교, 근거 인용·출처·축 분리·과장 표현 자동 점검, 모델 호출 없음)로 구현했다.
 - Jakubantalik/transitions.dev: https://github.com/Jakubantalik/transitions.dev — 별 7,900, 커밋 619, 릴리스 0(2026-12-24 조회). 전환·스킬은 개인·상업 프로젝트 사용·수정·배포를 허용하되 라이브러리 자체 재배포를 금지하는 별도 라이선스이고, 도구(cli/agent/refine/build/scripts)만 MIT다. 원본 CSS를 복사하지 않고 카드 리사이즈·숫자 팝인·모달 전환의 움직임 원칙만 앱 CSS·컴포넌트로 다시 구현했다. Pro 전환과 로그인·인증 API는 도입하지 않았다.
 - MengTo/Skills: https://github.com/MengTo/Skills — MIT, 별 13,655, 커밋 270, 릴리스 1(2026-12-24 조회). 디자이너·빌더용 에이전트 스킬 모음(3D·게임·랜딩 페이지 중심)이라 학습 앱 런타임 모듈이 아니다. 명세 우선·참조 우선·범용 AI 기본값 제거 원칙만 디자인 점검 기준으로 반영했다.
+
+## 벤더링 배치 (2026-12-28, 배치 63)
+다른 GitHub 저장소 7곳을 순차 조회로 검사했다. 채택은 1곳이다.
+
+| 패키지 | 버전 | 라이선스 | 저장소 | 용도 | 검사 |
+|---|---|---|---|---|---|
+| lucide-react | 1.96.0 | ISC (Feather 유래 아이콘 일부 MIT) | https://github.com/lucide-icons/lucide | 탭·헤더·팔레트 아이콘 체계(자체 SVG 경로 교체) | 2026-12-28 조회, 의존성 0, React 19 peer 명시, named import 시 쓰는 아이콘만 번들 포함. LICENSE 파일에서 ISC 본문과 Feather 유래 아이콘 목록·MIT 고지를 직접 확인 |
+
+검토 후 보류·제외(코드 복사 없음):
+- @tanstack/react-virtual(MIT, 의존성 1): 목록 가상 스크롤 후보. 동적 높이·모바일 실기기 확인이 선행돼야 해 조건부 보류.
+- minisearch(MIT, 의존성 0): 한국어 토크나이저 검증과 Fuse 교체가 전제라 보류.
+- simple-statistics(ISC, 의존성 0): 통계 지표 UI 결정이 선행돼야 체감이 생겨 보류.
+- big.js(MIT): 타입 외부 패키지, 계산 채점 오차 사례가 없어 decimal.js 보류와 같은 논리로 보류.
+- focus-trap(MIT, tabbable 의존): 이득이 커맨드 팔레트 하나로 좁아 자체 포커스 트랩 구현으로 대체.
+- turndown(MIT): HTML→마크다운 입력 경로가 앱에 없어 제외.

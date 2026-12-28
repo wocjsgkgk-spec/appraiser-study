@@ -20,13 +20,14 @@ test("대비율: 본문·보조 텍스트가 4.5:1 이상", () => {
   assert.equal(contrastRatio("bad", "#ffffff"), 0);
 });
 
-test("헤더 아이콘은 SVG 경로이고 이모지 글리프를 쓰지 않는다", () => {
+test("헤더 아이콘은 lucide SVG이고 이모지 글리프를 쓰지 않는다(배치 63)", () => {
   for (const d of Object.values(HEADER_ICONS)) assert.match(d, /^M/);
   const page = readFileSync(new URL("../src/app/page.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(page, /🌙|☀️|▤|▦|◐/);
   assert.match(page, /study-stages/);
   const palette = readFileSync(new URL("../src/components/CommandPalette.tsx", import.meta.url), "utf8");
-  assert.match(palette, /HEADER_ICONS\.search/);
+  assert.match(palette, /from "lucide-react"/);
+  assert.match(page, /from "lucide-react"/);
 });
 
 test("모션 축소·포커스·모바일 큐 CSS가 있다", () => {

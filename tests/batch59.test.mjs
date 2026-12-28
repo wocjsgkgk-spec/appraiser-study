@@ -5,14 +5,14 @@ import { readFileSync } from "node:fs";
 const d1 = JSON.parse(readFileSync("public/data/gichul1.json", "utf8"));
 const rel = JSON.parse(readFileSync("public/data/related1.json", "utf8"));
 
-test("배치 59: 해설 메모 1,836문항(배치 60 반영 후)", () => {
+test("배치 59: 해설 메모 1,956문항(배치 60 반영 후)", () => {
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 1836);
+  assert.equal(memo.length, 1956);
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
-    "민법": 376, "경제학원론": 329, "부동산학원론": 333,
-    "감정평가관계법규": 468, "회계학": 330,
+    "민법": 400, "경제학원론": 359, "부동산학원론": 353,
+    "감정평가관계법규": 484, "회계학": 360,
   });
 });
 

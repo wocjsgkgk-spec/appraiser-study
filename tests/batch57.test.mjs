@@ -24,20 +24,20 @@ test("배치 57: 시행령 0개 출처 해소 등 조문 26개 추가, 총 386�
   assert.equal(new Set(st.map((s) => `${s.lawName}|${s.article}`)).size, 386);
 });
 
-test("배치 57: 카드 334·연습 322·논술 63, 과목 균형·정답 분산·축 분리", () => {
-  assert.equal(pd.publicCards(TODAY).length, 334);
-  assert.equal(pd.publicQuestions().length, 322);
-  assert.equal(pd.publicEssays().length, 63);
+test("배치 57: 카드 354·연습 342·논술 66, 과목 균형·정답 분산·축 분리", () => {
+  assert.equal(pd.publicCards(TODAY).length, 354);
+  assert.equal(pd.publicQuestions().length, 342);
+  assert.equal(pd.publicEssays().length, 66);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 58, kind);
+    assert.equal(dist.cardsByKind[kind], 62, kind);
   }
   assert.deepEqual(dist.questionsBySubject, {
-    "민법": 67, "경제학원론": 62, "부동산학원론": 62,
-    "감정평가관계법규": 66, "회계학": 65,
+    "민법": 71, "경제학원론": 66, "부동산학원론": 66,
+    "감정평가관계법규": 70, "회계학": 69,
   });
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 21, subject);
+    assert.equal(dist.essaysBySubject[subject], 22, subject);
   }
   const freshQ = pd.publicQuestions().filter((q) => q.id.startsWith("public-q-b57-"));
   assert.equal(freshQ.length, 20);
@@ -57,9 +57,9 @@ test("배치 57: 카드 334·연습 322·논술 63, 과목 균형·정답 분산
   }
 });
 
-test("배치 57: 기출 해설 메모 1836문항(배치 60 반영 후), 과목별 최소 40문항", () => {
+test("배치 57: 기출 해설 메모 1956문항(배치 60 반영 후), 과목별 최소 40문항", () => {
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 1836);
+  assert.equal(memo.length, 1956);
   assert.ok(memo.every((q) => q.explanation.includes("공식 해설 아님")));
   for (const subject of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
     assert.ok(memo.filter((q) => q.subject === subject).length >= 40, subject);

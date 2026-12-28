@@ -453,7 +453,8 @@ export function parseImportedState(json: string): AppState {
           Object.entries(data.packFingerprints)
             .filter((entry): entry is [string, string] =>
               entry[0].length <= 100 && typeof entry[1] === "string" && entry[1].length <= 60)
-            .slice(0, 2000),
+            // 배치 63: 지문 실측 4,085개. 2,000 상한이 팩 갱신을 조용히 막았다.
+            .slice(0, 20000),
         )
       : undefined,
     planChecks: normalizePlanChecks(data.planChecks),

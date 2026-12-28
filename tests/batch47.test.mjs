@@ -16,13 +16,13 @@ test("배치 47 감사: 팩 224·184·158·33, 얇은 단원·중복·근거 누
     data.publicEssays(),
   );
   assert.equal(audit.statutes, 386);
-  assert.equal(audit.cards, 334);
-  assert.equal(audit.questions, 322);
-  assert.equal(audit.essays, 63);
+  assert.equal(audit.cards, 354);
+  assert.equal(audit.questions, 342);
+  assert.equal(audit.essays, 66);
   assert.equal(audit.duplicates, 0);
   assert.equal(audit.missingBasis, 0);
   assert.deepEqual(audit.thinUnits, []);
-  assert.deepEqual(audit.answerIndexCounts, [63, 66, 63, 65, 65]);
+  assert.deepEqual(audit.answerIndexCounts, [67, 70, 67, 69, 69]);
 });
 
 test("배치 47 신규 조문: 용익·담보물권 원문·출처·확인일", () => {
@@ -43,7 +43,7 @@ test("배치 47 신규 조문: 용익·담보물권 원문·출처·확인일", 
 });
 
 test("배치 47 신규 자료: 연습 표시·정답 검산·논술 축 분리·총점 30", () => {
-  const freshQ = data.publicQuestions().slice(-178, -164);
+  const freshQ = data.publicQuestions().slice(-198, -184);
   assert.ok(freshQ.every((q) => q.stem.startsWith("[연습용]")));
   assert.ok(freshQ.every((q) => q.answerIndex !== 1), "신규 정답 2번 회피");
   const byId = new Map(freshQ.map((q) => [q.id, q]));
@@ -51,13 +51,13 @@ test("배치 47 신규 자료: 연습 표시·정답 검산·논술 축 분리·
   assert.match(answer("public-q-civil-280"), /30년/);
   assert.match(answer("public-q-civil-312"), /1년으로 한다/);
   assert.match(answer("public-q-law-312"), /상한 10년/);
-  for (const essay of data.publicEssays().slice(-33, -30)) {
+  for (const essay of data.publicEssays().slice(-36, -33)) {
     assert.ok(essay.title.startsWith("[연습]"), essay.id);
     assert.equal(essay.rubric.reduce((s, r) => s + r.maxScore, 0), 30, essay.id);
     assert.ok(essay.rubric.filter((r) => r.axis === "law").every((r) => r.legalBasis), essay.id);
     assert.ok(essay.rubric.some((r) => r.axis === "ai"), essay.id);
   }
-  for (const card of data.publicCards(TODAY).slice(-170, -160)) {
+  for (const card of data.publicCards(TODAY).slice(-190, -180)) {
     assert.match(card.back, /확인\)$/, card.front);
   }
   // 중복 교체: 디플레이터·질적특성 동일 수치/주제 문항이 하나씩만 남는다.
@@ -93,7 +93,7 @@ test("배치 47 병합: 구버전 상태에서 확장분만 추가·기록 보�
   assert.equal(data.publicPackStatus(legacy).complete, false);
   const once = data.mergePublicPack(legacy, TODAY);
   assert.equal(once.addedStatutes, 12);
-  assert.equal(once.addedCards, 170);
+  assert.equal(once.addedCards, 190);
   assert.equal(once.addedQuestions, 14);
   assert.equal(once.addedEssays, 3);
   const kept = once.state.cards.find((c) => c.id === "public-card-164");

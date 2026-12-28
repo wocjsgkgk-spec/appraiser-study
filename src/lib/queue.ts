@@ -68,8 +68,8 @@ export function buildTodayQueue(
     id: "quiz-10",
     title: "1차 기출 풀이",
     detail: weakest
-      ? `등록 문제 ${state.questions.length}개 · 가장 약한 ${weakest.subject}(${weakest.accuracy}%)부터 풀기`
-      : `등록 문제 ${state.questions.length}개 중 과목 골라 풀기 (과락 위험 과목 우선)`,
+      ? `감정평가사 문제 ${state.questions.filter((q) => q.source !== "related").length}개 · 가장 약한 ${weakest.subject}(${weakest.accuracy}%)부터 풀기`
+      : `감정평가사 문제 ${state.questions.filter((q) => q.source !== "related").length}개 중 과목 골라 풀기 (과락 위험 과목 우선)`,
     tab: "quiz",
     done: done.has("quiz-10"),
     minutes: 20,

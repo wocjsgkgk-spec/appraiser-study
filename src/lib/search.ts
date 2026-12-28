@@ -34,30 +34,76 @@ export interface SearchHit {
   tab: "quiz" | "essay" | "law" | "cards";
 }
 
-interface IndexedHit extends SearchHit { text: string; id: string }
+interface IndexedHit extends SearchHit { text: string; lower: string; choseong: string }
 
 function allHits(state: AppState): IndexedHit[] {
-  return [
-    ...state.questions.map((q) => ({ id: q.id, kind: "1차 문제" as const, title: q.stem, detail: q.subject, tab: "quiz" as const, text: `${q.subject} ${q.stem} ${q.explanation}` })),
+  const rows: (SearchHit & { text: string })[] = [
+    ...state.questions.map((q) => ({
+      id: q.id, kind: "1차 문제" as const, title: q.stem,
+      detail: q.source === "related" ? `${q.subject} · 관련 자격 기출` : q.subject,
+      tab: "quiz" as const, text: `${q.subject} ${q.stem} ${q.explanation}`,
+    })),
     ...state.essays.map((e) => ({ id: e.id, kind: "2차 문항" as const, title: e.title, detail: e.subject, tab: "essay" as const, text: `${e.subject} ${e.title} ${e.prompt}` })),
     ...state.statutes.map((s) => ({ id: s.id, kind: "법령 조문" as const, title: `${s.lawName} ${s.article}`, detail: s.body.slice(0, 80), tab: "law" as const, text: `${s.lawName} ${s.article} ${s.body}` })),
     ...state.cards.map((c) => ({ id: c.id, kind: "암기 카드" as const, title: c.front, detail: c.back.slice(0, 80), tab: "cards" as const, text: `${c.front} ${c.back}` })),
   ];
+  return rows.map((r) => ({
+    ...r,
+    lower: r.text.toLowerCase(),
+    choseong: getChoseong(r.text.replace(/\s+/g, "")),
+  }));
+}
+
+/**
+ * 배치 63: 색인과 Fuse 인스턴스를 상태 참조 기준으로 한 번만 만든다.
+ * 감사 실측으로 입력마다 전체 색인+Fuse 재구축이 289~890ms/회였다.
+ * 상태가 바뀌면(새 객체) 색인을 다시 만들고, 같은 상태에서는 재사용한다.
+ */
+let cachedState: AppState | null = null;
+let cachedIndex: IndexedHit[] = [];
+let cachedFuse: Fuse<IndexedHit> | null = null;
+
+function indexFor(state: AppState): { indexed: IndexedHit[]; fuse: Fuse<IndexedHit> } {
+  if (cachedState !== state || !cachedFuse) {
+    cachedState = state;
+    cachedIndex = allHits(state);
+    cachedFuse = new Fuse(cachedIndex, {
+      keys: ["title", "text"], threshold: 0.35, ignoreLocation: true, minMatchCharLength: 2,
+    });
+  }
+  return { indexed: cachedIndex, fuse: cachedFuse };
+}
+
+/** 테스트·상태 교체 시 색인 캐시를 비운다. */
+export function resetSearchCache(): void {
+  cachedState = null;
+  cachedIndex = [];
+  cachedFuse = null;
+}
+
+function matchesIndexed(hit: IndexedHit, q: string, qLower: string): boolean {
+  if (hit.lower.includes(qLower)) return true;
+  if (isChoseongQuery(q)) return hit.choseong.includes(q.replace(/\s+/g, ""));
+  if (/[ㄱ-ㅎ]/.test(q)) {
+    return hit.choseong.includes(getChoseong(q.replace(/\s+/g, "")));
+  }
+  return false;
 }
 
 /**
  * 통합 검색: 정확한 부분 문자열·초성 일치를 먼저, 그다음 Fuse 퍼지 일치(오타 허용)를
  * 점수 순으로 붙인다. 초성 질의는 퍼지 검색을 건너뛴다.
+ * 정확 일치가 상한 이상이면 퍼지 검색을 생략한다(배치 63).
  */
 export function searchAll(state: AppState, query: string, limit = 20): SearchHit[] {
   const q = query.trim();
   if (!q) return [];
-  const indexed = allHits(state);
-  const exact = indexed.filter((h) => matchesQuery(h.text, q));
+  const { indexed, fuse } = indexFor(state);
+  const qLower = q.toLowerCase();
+  const exact = indexed.filter((h) => matchesIndexed(h, q, qLower));
   const seen = new Set(exact.map((h) => `${h.kind}:${h.id}`));
   let fuzzy: IndexedHit[] = [];
-  if (!isChoseongQuery(q) && q.length >= 2) {
-    const fuse = new Fuse(indexed, { keys: ["title", "text"], threshold: 0.35, ignoreLocation: true, minMatchCharLength: 2 });
+  if (exact.length < limit && !isChoseongQuery(q) && q.length >= 2) {
     fuzzy = fuse.search(q).map((r) => r.item).filter((h) => !seen.has(`${h.kind}:${h.id}`));
   }
   return [...exact, ...fuzzy].slice(0, limit).map((h) => ({ id: h.id, kind: h.kind, title: h.title, detail: h.detail, tab: h.tab }));
