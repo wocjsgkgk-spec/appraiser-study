@@ -32,13 +32,13 @@ test("배치 63: 해설 메모 120문항 추가, 총 2,245문항·잔여 275문�
   }
 });
 
-test("배치 63: 카드 374·연습 362·논술 69, 과목 균형·정답 분산", () => {
-  assert.equal(pd.publicCards(TODAY).length, 374);
-  assert.equal(pd.publicQuestions().length, 362);
-  assert.equal(pd.publicEssays().length, 69);
+test("배치 63: 카드 436·연습 412·논술 69, 과목 균형·정답 분산", () => {
+  assert.equal(pd.publicCards(TODAY).length, 436);
+  assert.equal(pd.publicQuestions().length, 412);
+  assert.equal(pd.publicEssays().length, 75);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 66, kind);
+    assert.equal(dist.cardsByKind[kind], 76, kind);
   }
   const freshQ = pd.publicQuestions().filter((q) => q.id.startsWith("public-q-b63-"));
   assert.equal(freshQ.length, 20);

@@ -171,6 +171,16 @@ export function applyAttemptToWrongNotes(
     return [...notes, { questionId, wrongCount: 0, lastWrongAt: at, graduated: false, uncertain: true, correctStreak: 1, ...schedule }];
   }
   if (existing && !existing.graduated) {
+    // 배치 76: 기한 전 정답은 기록만 하고 사다리를 올리지 않는다.
+    // 같은 자리에서 3회 맞혀 졸업하는 단기 기억 졸업을 막는다.
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(at) ? at : todayKey(new Date(at));
+    if (existing.dueDate && existing.dueDate > day) {
+      return notes.map((n) =>
+        n.questionId === questionId
+          ? { ...n, correctStreak: (n.correctStreak ?? 0) + 1, lastReviewedAt: at }
+          : n,
+      );
+    }
     // 사다리: 현재 간격보다 큰 다음 칸으로. 마지막 칸(7일)을 이미
     // 거쳤으면 졸업한다. 구버전 노트(간격 없음)는 첫 칸부터.
     const current = existing.intervalDays ?? 0;

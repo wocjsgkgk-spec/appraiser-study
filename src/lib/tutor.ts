@@ -49,10 +49,26 @@ const GENERIC = new Set([
   "있는", "없는", "한다", "된다", "하여야", "할수", "수있는", "정하는",
 ]);
 
+const PARTICLES = [
+  "에서는", "에서", "으로", "에게", "까지", "부터", "이라", "라는", "이며",
+  "이고", "이나", "거나", "은", "는", "이", "가", "을", "를", "의", "에",
+  "와", "과", "도", "만", "로", "랑",
+];
+const QUESTION_SUFFIX = /(뭔가요|무엇인가요|인가요|하나요|되나요|인가|뭐예요|뭡니까|입니까|합니까|됩니까|주세요|알려주세요)$/;
+
+/** 조사·질문 어미를 떼어 자연어 질문 토큰을 본문과 맞춘다(배치 76). */
+export function stripParticle(word: string): string {
+  let w = word.replace(QUESTION_SUFFIX, "");
+  for (const p of PARTICLES) {
+    if (w.length > p.length + 1 && w.endsWith(p)) { w = w.slice(0, -p.length); break; }
+  }
+  return w;
+}
+
 export function tokenize(text: string): string[] {
-  return (text.toLowerCase().match(/[가-힣a-z0-9]{2,}/g) ?? []).filter(
-    (t) => !STOP.has(t),
-  );
+  return (text.toLowerCase().match(/[가-힣a-z0-9]{2,}/g) ?? [])
+    .map(stripParticle)
+    .filter((t) => t.length >= 2 && !STOP.has(t));
 }
 
 /** 조문 본문을 항(①②… 또는 줄) 단위 청크로 나눈다(배치 66). */

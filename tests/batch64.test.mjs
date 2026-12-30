@@ -68,10 +68,10 @@ test("배치 64: 퀴즈 필터 자동 해제와 목록 전역 상한", () => {
   assert.equal(b64.LIST_GLOBAL_CAP, 60);
 });
 
-test("배치 64: 카드 374·연습 362·논술 69", () => {
-  assert.equal(pd.publicCards(TODAY).length, 374);
-  assert.equal(pd.publicQuestions().length, 362);
-  assert.equal(pd.publicEssays().length, 69);
+test("배치 64: 카드 436·연습 412·논술 69", () => {
+  assert.equal(pd.publicCards(TODAY).length, 436);
+  assert.equal(pd.publicQuestions().length, 412);
+  assert.equal(pd.publicEssays().length, 75);
   const dist = [0, 0, 0, 0, 0];
   for (const q of b64.batch64Questions) dist[q.answerIndex] += 1;
   assert.deepEqual(dist, [4, 4, 4, 4, 4]);

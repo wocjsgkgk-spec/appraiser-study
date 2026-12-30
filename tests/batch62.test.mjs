@@ -56,20 +56,20 @@ test("배치 62: 해설 품질 구분(실질·보강 필요)과 보강 필요 �
   assert.match(quizTab, /explanationQuality/);
 });
 
-test("배치 62: 카드 374·연습 362·논술 69, 과목 균형·정답 분산·축 분리", () => {
-  assert.equal(pd.publicCards(TODAY).length, 374);
-  assert.equal(pd.publicQuestions().length, 362);
-  assert.equal(pd.publicEssays().length, 69);
+test("배치 62: 카드 436·연습 412·논술 69, 과목 균형·정답 분산·축 분리", () => {
+  assert.equal(pd.publicCards(TODAY).length, 436);
+  assert.equal(pd.publicQuestions().length, 412);
+  assert.equal(pd.publicEssays().length, 75);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 66, kind);
+    assert.equal(dist.cardsByKind[kind], 76, kind);
   }
   assert.deepEqual(dist.questionsBySubject, {
-    "민법": 75, "경제학원론": 70, "부동산학원론": 70,
-    "감정평가관계법규": 74, "회계학": 73,
+    "민법": 85, "경제학원론": 80, "부동산학원론": 80,
+    "감정평가관계법규": 84, "회계학": 83,
   });
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 23, subject);
+    assert.equal(dist.essaysBySubject[subject], 25, subject);
   }
   const freshQ = pd.publicQuestions().filter((q) => q.id.startsWith("public-q-b62-"));
   assert.equal(freshQ.length, 20);

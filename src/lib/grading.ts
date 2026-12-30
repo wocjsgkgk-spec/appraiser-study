@@ -24,6 +24,24 @@ const OUTLINE_MARKERS = [
  * 항목별 점수와 문단 단위 첨삭을 만든다.
  * 법령 근거 항목은 근거 조문을 제시할 수 없으면 감점 대신 "확인 필요"로 표시한다.
  */
+/** 문제문·예시 목차에서 채점 키워드 자동 추출 (배치 76) */
+export function deriveRubricKeywords(essay: EssayQuestion, axis: "law" | "ai"): string[] {
+  const text = `${essay.prompt} ${essay.modelAnswer ?? ""}`;
+  const terms = new Set<string>();
+  for (const m of text.matchAll(/「([^」]{2,30})」/g)) terms.add(m[1].replace(/\s/g, ""));
+  for (const m of text.matchAll(/[가-힣]{2,}(?:법률|법|령|규칙|기준|조례)/g)) terms.add(m[0]);
+  for (const m of text.matchAll(/제\s*\d+\s*조(?:의\s*\d+)?/g)) terms.add(m[0].replace(/\s/g, ""));
+  const lawTerms = [...terms].filter((t) => t.length >= 2 && t.length <= 20);
+  if (axis === "law") return lawTerms.slice(0, 8);
+  // AI 축: 문제문의 핵심 명사(2자 이상, 빈도순) 상위
+  const freq = new Map<string, number>();
+  for (const w of essay.prompt.match(/[가-힣]{2,6}/g) ?? []) {
+    if (/^(다음|문제|경우|대해|관해|설명|검토|하시오|답하시오|출처|공식|직접|작성|예시|목차)$/.test(w)) continue;
+    freq.set(w, (freq.get(w) ?? 0) + 1);
+  }
+  return [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([w]) => w);
+}
+
 export function ruleBasedGrade(
   essay: EssayQuestion,
   answerText: string,
@@ -34,10 +52,14 @@ export function ruleBasedGrade(
   const items: GradeItem[] = [];
 
   for (const rubric of essay.rubric) {
-    const found = rubric.keywords.filter((k) => answerText.includes(k));
-    const missing = rubric.keywords.filter((k) => !answerText.includes(k));
-    const ratio =
-      rubric.keywords.length === 0 ? 0.5 : found.length / rubric.keywords.length;
+    // 배치 76: 공식 2차 기출 rubric은 키워드가 비어 있어 중간값 0.5로
+    // 답안과 무관하게 항상 15/30이 됐다. 문제문·예시 목차에서 법령명·
+    // 조문·핵심 용어를 자동 추출해 실제 포함 여부로 채점하고, 추출도
+    // 안 되면 0점+확인 필요로 표시한다(빈 답안은 0점).
+    const keywords = rubric.keywords.length > 0 ? rubric.keywords : deriveRubricKeywords(essay, rubric.axis);
+    const found = keywords.filter((k) => answerText.includes(k));
+    const missing = keywords.filter((k) => !answerText.includes(k));
+    const ratio = keywords.length === 0 ? 0 : found.length / keywords.length;
     const score = Math.round(rubric.maxScore * ratio * 10) / 10;
     items.push({
       rubricId: rubric.id,
@@ -46,14 +68,14 @@ export function ruleBasedGrade(
       score,
       maxScore: rubric.maxScore,
       reason:
-        rubric.keywords.length === 0
-          ? "키워드가 등록되지 않아 중간값으로 추정했습니다. 기준표에 키워드를 넣으면 정확해집니다."
-          : `핵심 키워드 ${rubric.keywords.length}개 중 ${found.length}개 포함 (${found.join(", ") || "없음"})`,
+        keywords.length === 0
+          ? "채점 키워드를 추출하지 못해 0점으로 두고 확인 필요로 표시했습니다. 기준표에 키워드를 넣으면 채점됩니다."
+          : `${rubric.keywords.length === 0 ? "문제문에서 자동 추출한 " : ""}핵심 키워드 ${keywords.length}개 중 ${found.length}개 포함 (${found.join(", ") || "없음"})`,
       legalBasis: rubric.legalBasis,
       missingKeywords: missing,
       // 법령 근거를 제시할 수 없는 법령 축 항목은 감점 확정으로 보지 않고
       // 확인 필요로 표시한다(근거 없는 감점 금지 원칙).
-      needsCheck: rubric.axis === "law" && !rubric.legalBasis ? true : undefined,
+      needsCheck: keywords.length === 0 || (rubric.axis === "law" && !rubric.legalBasis) ? true : undefined,
     });
 
     if (missing.length > 0) {
@@ -67,9 +89,9 @@ export function ruleBasedGrade(
         scoreImpact: rubric.axis === "law" && !rubric.legalBasis ? 0 : -(rubric.maxScore - score),
         needsCheck: rubric.axis === "law" && !rubric.legalBasis,
       });
-    } else if (rubric.keywords.length > 0) {
+    } else if (keywords.length > 0) {
       const idx = paragraphs.findIndex((p) =>
-        rubric.keywords.some((k) => p.includes(k)),
+        keywords.some((k) => p.includes(k)),
       );
       annotations.push({
         paragraphIndex: idx >= 0 ? idx : 0,

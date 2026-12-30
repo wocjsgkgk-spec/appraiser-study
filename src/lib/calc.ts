@@ -4,13 +4,25 @@
  * 수치는 직접 만든 연습용이며 seed로 결정적으로 생성된다.
  */
 
-export type CalcKind = "comparison" | "official" | "income" | "cost";
+export type CalcKind =
+  | "comparison"
+  | "official"
+  | "income"
+  | "cost"
+  | "dcf"
+  | "lease"
+  | "residual"
+  | "development";
 
 export const CALC_KIND_LABEL: Record<CalcKind, string> = {
   comparison: "거래사례비교법 (비준가격)",
   official: "공시지가기준법 (토지가격)",
   income: "수익환원법 (직접환원)",
   cost: "원가법 (적산가격·정액법)",
+  dcf: "할인현금흐름분석법 (DCF)",
+  lease: "임대사례비교법 (임대료)",
+  residual: "토지잔여법 (토지가격)",
+  development: "개발법 (분양수입 기준 토지가격)",
 };
 
 export interface CalcStep {
@@ -234,11 +246,191 @@ function costProblem(rand: () => number, seed: number): CalcProblem {
   };
 }
 
+function dcfProblem(rand: () => number, seed: number): CalcProblem {
+  const noi = pick(rand, [8_000, 10_000, 12_000, 15_000]); // 만원/년, 매년 동일 가정
+  const years = pick(rand, [3, 5]);
+  const discount = pick(rand, [5, 6, 8, 10]); // %
+  const terminalCap = pick(rand, [5, 5.5, 6, 6.5]); // %
+  const r = discount / 100;
+  const annuity = noi * ((1 - Math.pow(1 + r, -years)) / r);
+  const terminal = noi / (terminalCap / 100);
+  const terminalPv = terminal / Math.pow(1 + r, years);
+  const value = annuity + terminalPv;
+  return {
+    id: `calc-${seed}`,
+    kind: "dcf",
+    title: "할인현금흐름분석법(DCF)으로 수익가격을 구하시오. (연습용 수치, 매년 순수익 동일 가정)",
+    givens: [
+      { label: "연 순수익(NOI, 매년 동일)", value: `${fmt(noi)}만원/년` },
+      { label: "보유기간", value: `${years}년` },
+      { label: "할인율", value: `${discount}%` },
+      { label: "기말 환원이율(복귀가격 산정)", value: `${terminalCap}%` },
+    ],
+    steps: [
+      {
+        label: "보유기간 순수익의 현재가치 합계",
+        formula: `${fmt(noi)} × [1 - (1+${discount}/100)^-${years}] ÷ (${discount}/100)`,
+        expected: Math.round(annuity),
+        unit: "만원",
+      },
+      {
+        label: "복귀가격(기말 매각가격)",
+        formula: `${fmt(noi)} ÷ (${terminalCap}/100)`,
+        expected: Math.round(terminal),
+        unit: "만원",
+      },
+      {
+        label: "복귀가격의 현재가치",
+        formula: `${fmt(terminal)} ÷ (1+${discount}/100)^${years}`,
+        expected: Math.round(terminalPv),
+        unit: "만원",
+      },
+      {
+        label: "수익가격",
+        formula: `${fmt(annuity)} + ${fmt(terminalPv)}`,
+        expected: Math.round(value),
+        unit: "만원",
+      },
+    ],
+    note: "DCF는 보유기간 현금흐름과 복귀가격을 각각 할인해 합산한다. 순수익 성장 가정이 있으면 연도별로 따로 할인해야 한다.",
+  };
+}
+
+function leaseProblem(rand: () => number, seed: number): CalcProblem {
+  const caseRent = pick(rand, [18_000, 24_000, 30_000, 36_000]); // 원/㎡·월
+  const timePct = pick(rand, [1, 2, 3, -1, -2]);
+  const region = pick(rand, [0.95, 1.0, 1.05, 1.1]);
+  const individual = pick(rand, [0.9, 0.95, 1.0, 1.05]);
+  const area = pick(rand, [50, 80, 100, 150]);
+  const afterTime = caseRent * (1 + timePct / 100);
+  const unit = afterTime * region * individual;
+  const monthlyManwon = (unit * area) / 10_000;
+  return {
+    id: `calc-${seed}`,
+    kind: "lease",
+    title: "임대사례비교법으로 대상 부동산의 월 임대료를 구하시오. (연습용 수치)",
+    givens: [
+      { label: "임대사례 단가", value: `${fmt(caseRent)}원/㎡·월` },
+      { label: "시점수정", value: `${timePct > 0 ? "+" : ""}${timePct}%` },
+      { label: "지역요인 비교치", value: String(region) },
+      { label: "개별요인 비교치", value: String(individual) },
+      { label: "대상 면적", value: `${area}㎡` },
+    ],
+    steps: [
+      {
+        label: "시점수정 후 단가",
+        formula: `${fmt(caseRent)} × (1 ${timePct >= 0 ? "+" : "-"} ${Math.abs(timePct)}/100)`,
+        expected: Math.round(afterTime),
+        unit: "원/㎡",
+      },
+      {
+        label: "지역·개별요인 적용 후 임대료 단가",
+        formula: `${fmt(afterTime)} × ${region} × ${individual}`,
+        expected: Math.round(unit),
+        unit: "원/㎡",
+      },
+      {
+        label: "월 임대료",
+        formula: `${fmt(unit)}원/㎡ × ${area}㎡ ÷ 10,000`,
+        expected: Math.round(monthlyManwon),
+        unit: "만원",
+      },
+    ],
+    note: "임대료는 보증금·관리비 등 임대차 조건을 통일한 실질임대료 기준으로 비교해야 한다.",
+  };
+}
+
+function residualProblem(rand: () => number, seed: number): CalcProblem {
+  const noi = pick(rand, [12_000, 18_000, 24_000, 30_000]); // 만원/년 전체
+  const buildingValue = pick(rand, [80_000, 120_000, 160_000, 200_000]); // 만원
+  const buildingRate = pick(rand, [6, 7, 8, 9]); // 건물 환원이율 %
+  const landRate = pick(rand, [4, 4.5, 5, 5.5]); // 토지 환원이율 %
+  const buildingIncome = buildingValue * (buildingRate / 100);
+  const landIncome = noi - buildingIncome;
+  const landValue = landIncome / (landRate / 100);
+  return {
+    id: `calc-${seed}`,
+    kind: "residual",
+    title: "토지잔여법으로 토지가격을 구하시오. (연습용 수치, 연 단위)",
+    givens: [
+      { label: "부동산 전체 순수익(NOI)", value: `${fmt(noi)}만원/년` },
+      { label: "건물 가격", value: `${fmt(buildingValue)}만원` },
+      { label: "건물 환원이율", value: `${buildingRate}%` },
+      { label: "토지 환원이율", value: `${landRate}%` },
+    ],
+    steps: [
+      {
+        label: "건물 귀속 순수익",
+        formula: `${fmt(buildingValue)} × ${buildingRate}/100`,
+        expected: Math.round(buildingIncome),
+        unit: "만원",
+      },
+      {
+        label: "토지 귀속 순수익(잔여)",
+        formula: `${fmt(noi)} - ${fmt(buildingIncome)}`,
+        expected: Math.round(landIncome),
+        unit: "만원",
+      },
+      {
+        label: "토지가격",
+        formula: `${fmt(landIncome)} ÷ (${landRate}/100)`,
+        expected: Math.round(landValue),
+        unit: "만원",
+      },
+    ],
+    note: "토지잔여법은 전체 순수익에서 건물 귀속분을 빼고 남은 토지 귀속 순수익을 토지 환원이율로 환원한다. 건물 가격 산정의 정확도가 결과를 좌우한다.",
+  };
+}
+
+function developmentProblem(rand: () => number, seed: number): CalcProblem {
+  const sales = pick(rand, [300_000, 450_000, 600_000, 900_000]); // 분양수입 만원
+  const costRatio = pick(rand, [55, 60, 65, 70]); // 공사비 등 비율 %
+  const profitRatio = pick(rand, [10, 12, 15]); // 분양수입 대비 이윤 %
+  const costs = sales * (costRatio / 100);
+  const profit = sales * (profitRatio / 100);
+  const landValue = sales - costs - profit;
+  return {
+    id: `calc-${seed}`,
+    kind: "development",
+    title: "개발법으로 개발 대상 토지의 가격을 구하시오. (연습용 수치, 할인 생략)",
+    givens: [
+      { label: "분양수입 총액", value: `${fmt(sales)}만원` },
+      { label: "공사비·부대비용(분양수입 대비)", value: `${costRatio}%` },
+      { label: "개발이윤(분양수입 대비)", value: `${profitRatio}%` },
+    ],
+    steps: [
+      {
+        label: "공사비·부대비용",
+        formula: `${fmt(sales)} × ${costRatio}/100`,
+        expected: Math.round(costs),
+        unit: "만원",
+      },
+      {
+        label: "개발이윤",
+        formula: `${fmt(sales)} × ${profitRatio}/100`,
+        expected: Math.round(profit),
+        unit: "만원",
+      },
+      {
+        label: "토지가격",
+        formula: `${fmt(sales)} - ${fmt(costs)} - ${fmt(profit)}`,
+        expected: Math.round(landValue),
+        unit: "만원",
+      },
+    ],
+    note: "개발법은 분양수입에서 공사비·부대비용과 개발이윤을 차감해 토지가격을 구한다. 실무에서는 사업기간에 따른 할인(현가화)이 필요하다.",
+  };
+}
+
 const BUILDERS: Record<CalcKind, (rand: () => number, seed: number) => CalcProblem> = {
   comparison: comparisonProblem,
   official: officialProblem,
   income: incomeProblem,
   cost: costProblem,
+  dcf: dcfProblem,
+  lease: leaseProblem,
+  residual: residualProblem,
+  development: developmentProblem,
 };
 
 export function generateCalcProblem(kind: CalcKind | "random", seed: number): CalcProblem {
@@ -250,8 +442,14 @@ export function generateCalcProblem(kind: CalcKind | "random", seed: number): Ca
 
 /** "1,234만원" "1234.5" 같은 입력을 숫자로. 못 읽으면 null */
 export function parseCalcInput(raw: string): number | null {
-  const cleaned = raw.replace(/[,\s]/g, "").replace(/(만원|원\/㎡|원|㎡|%)$/g, "");
+  // 배치 76: "3.5억", "35000만", "3억5000만" 단위 표기도 읽는다.
+  const cleaned = raw.replace(/[,\s]/g, "").replace(/(원\/㎡|원|㎡|%)$/g, "");
   if (!cleaned) return null;
+  // 단계 기대값 단위가 만원 기준이라 억은 만원으로 환산하고 만은 숫자만 취한다.
+  const unit = cleaned.match(/^(?:(\d+(?:\.\d+)?)억)?(?:(\d+(?:\.\d+)?)만(?:원)?)?$/);
+  if (unit && (unit[1] || unit[2])) {
+    return (unit[1] ? Number(unit[1]) * 10_000 : 0) + (unit[2] ? Number(unit[2]) : 0);
+  }
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
 }

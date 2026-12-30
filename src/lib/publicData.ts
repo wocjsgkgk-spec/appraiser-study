@@ -62,6 +62,7 @@ import { batch61CardRows, batch61Essays, batch61Questions } from "./batch61.ts";
 import { batch62CardRows, batch62Essays, batch62Questions } from "./batch62.ts";
 import { batch63CardRows, batch63Essays, batch63Questions } from "./batch63.ts";
 import { batch64CardRows, batch64Essays, batch64Questions } from "./batch64.ts";
+import { batch76CardRows, batch76Essays, batch76Questions, batch76Statutes } from "./batch76.ts";
 
 export const PUBLIC_DATA_CHECKED_AT = "2026-12-22";
 
@@ -1029,6 +1030,8 @@ export function publicStatutes(): Statute[] {
     ...batch55Statutes,
     // 배치 57: 관계법규 시행령 0개 출처 해소(src/lib/batch57.ts)
     ...batch57Statutes,
+    // 배치 76: 민법 총칙·물권 잔여·감정평가법 후반 조문 40개(src/lib/batch76.ts)
+    ...batch76Statutes,
   ];
 }
 
@@ -1273,6 +1276,8 @@ export function publicCards(today: string): Card[] {
     ...batch63CardRows,
     // 배치 64: 과목별 카드 각 4장(src/lib/batch64.ts)
     ...batch64CardRows,
+    // 배치 76: 과목별 카드 각 10장 + 판례 카드 12장(src/lib/batch76.ts)
+    ...batch76CardRows,
   ];
   return rows.map(([front, back, kind], i) => ({
     id: `public-card-${i + 1}`,
@@ -1280,7 +1285,8 @@ export function publicCards(today: string): Card[] {
     back,
     kind: kind ?? "시험 제도",
     intervalDays: 1,
-    dueDate: today,
+    // 배치 76: 신규 팩 카드가 전부 적용 당일 due가 되지 않게 14일에 분산
+    dueDate: (() => { const base = typeof today === 'string' && today ? today : new Date().toISOString().slice(0, 10); const d = new Date(`${base.slice(0, 10)}T00:00:00Z`); if (Number.isNaN(d.getTime())) return base; d.setUTCDate(d.getUTCDate() + (i % 14)); return d.toISOString().slice(0, 10); })(),
     reviews: 0,
     createdAt: new Date().toISOString(),
   }));
@@ -2607,6 +2613,8 @@ export function publicQuestions(): Question[] {
     ...batch63Questions,
     // 배치 64: 연습 문제 20개(src/lib/batch64.ts)
     ...batch64Questions,
+    // 배치 76: 연습 문제 50개(src/lib/batch76.ts)
+    ...batch76Questions,
   ];
 }
 
@@ -3208,6 +3216,8 @@ export function publicEssays(): EssayQuestion[] {
     ...batch63Essays,
     // 배치 64: 과목별 논술 연습 각 1개(src/lib/batch64.ts)
     ...batch64Essays,
+    // 배치 76: 과목별 논술 연습 각 2개(src/lib/batch76.ts)
+    ...batch76Essays,
   ];
 }
 

@@ -15,11 +15,11 @@ test("확신도: 애매·찍음 정답도 오답 노트 수집, 확실 정답이
   notes = applyAttemptToWrongNotes(notes, "q1", true, "2026-12-18T09:00:00", "guess");
   assert.equal(notes[0].graduated, false);
   // 배치 71: 확실 정답은 사다리를 오르고 마지막 칸을 넘겨야 졸업한다
-  notes = applyAttemptToWrongNotes(notes, "q1", true, "2026-12-19T09:00:00", "sure");
+  notes = applyAttemptToWrongNotes(notes, "q1", true, "2026-12-20T09:00:00", "sure");
   assert.equal(notes[0].graduated, false);
-  notes = applyAttemptToWrongNotes(notes, "q1", true, "2026-12-22T09:00:00", "sure");
+  notes = applyAttemptToWrongNotes(notes, "q1", true, "2026-12-23T09:00:00", "sure");
   assert.equal(notes[0].graduated, false);
-  notes = applyAttemptToWrongNotes(notes, "q1", true, "2026-12-29T09:00:00", "sure");
+  notes = applyAttemptToWrongNotes(notes, "q1", true, "2026-12-30T09:00:00", "sure");
   assert.equal(notes[0].graduated, true);
   // 틀리면 uncertain 해제 + wrongCount 증가
   notes = applyAttemptToWrongNotes(notes, "q1", false, "2026-12-20T09:00:00", "sure");
