@@ -41,6 +41,11 @@ import type {
 } from "@/lib/types";
 import { ANNOTATION_LABEL, uid } from "./shared";
 import PdfCanvas from "./PdfCanvas";
+import {
+  deleteHandwrittenFiles,
+  loadHandwrittenFiles,
+  saveHandwrittenFiles,
+} from "@/lib/idbStore";
 import { extractPdfTextWithPdfJs } from "@/lib/pdfDoc";
 
 export interface HandwrittenGradePayload {
@@ -124,10 +129,11 @@ export default function HandwrittenPanel({
   const [extractState, setExtractState] = useState<ExtractState>("idle");
   const [message, setMessage] = useState(
     initialDraft
-      ? `보관된 자필 초안을 불러왔습니다(전사·메모 ${initialDraft.memos.length}개·펜 획 ${initialDraft.strokes.length}개). 파일 본문은 보관되지 않으니 ${initialDraft.fileName ? `같은 파일(${initialDraft.fileName})을` : "자필 파일을"} 다시 올리면 메모·획 위치를 페이지 위에서 확인할 수 있습니다.`
+      ? `보관된 자필 초안을 불러왔습니다(전사·메모 ${initialDraft.memos.length}개·펜 획 ${initialDraft.strokes.length}개). 원본이 이 기기에 보관돼 있으면 자동으로 다시 열리고, 없으면 ${initialDraft.fileName ? `같은 파일(${initialDraft.fileName})을` : "자필 파일을"} 다시 올리면 메모·획 위치를 페이지 위에서 확인할 수 있습니다.`
       : "",
   );
   const [savedNote, setSavedNote] = useState("");
+  const [storedOriginal, setStoredOriginal] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState(initialDraft?.savedAt ?? "");
   const [draftError, setDraftError] = useState("");
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
@@ -162,6 +168,30 @@ export default function HandwrittenPanel({
     const urls = urlsRef;
     return () => urls.current.forEach((u) => URL.revokeObjectURL(u));
   }, []);
+
+  // 배치 72: 보관된 자필 원본이 있으면 자동으로 다시 연다.
+  // 세대 가드로 늦은 복원이 새 업로드를 덮지 않게 한다.
+  useEffect(() => {
+    let cancelled = false;
+    const genAtMount = fileGenRef.current;
+    void loadHandwrittenFiles(essayId).then((stored) => {
+      if (cancelled || !stored || fileGenRef.current !== genAtMount) return;
+      const files = stored.files.map(
+        (f) => new File([f.blob], f.name, { type: f.type }),
+      );
+      void acceptFiles(files, { restored: true }).then(() => {
+        if (!cancelled) {
+          setMessage((prev) =>
+            prev
+              ? prev
+              : `이 기기에 보관된 자필 원본(${stored.displayName})을 다시 열었습니다.`,
+          );
+        }
+      });
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [essayId]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -281,7 +311,7 @@ export default function HandwrittenPanel({
       setSelectedMemoId(null);
       setMode("off");
       setMessage(
-        "저장된 첨삭 메모·펜 획을 불러왔습니다. 파일 본문은 저장되지 않으므로, 같은 파일을 다시 올리면 메모·획 위치를 페이지 위에서 확인할 수 있습니다.",
+        "저장된 첨삭 메모·펜 획을 불러왔습니다. 이 기기에 보관된 원본이 있으면 자동으로 다시 열리고, 없으면 같은 파일을 다시 올리면 메모·획 위치를 페이지 위에서 확인할 수 있습니다.",
       );
     }
   }
@@ -300,7 +330,7 @@ export default function HandwrittenPanel({
     setPage(knownPages);
   }
 
-  async function acceptFiles(list: FileList | File[]) {
+  async function acceptFiles(list: FileList | File[], opts?: { restored?: boolean }) {
     const files = [...list];
     const check = validateAnswerFiles(
       files.map((f) => ({ name: f.name, type: f.type, size: f.size })),
@@ -352,6 +382,17 @@ export default function HandwrittenPanel({
     setSavedNote("");
     setStrokeNote("");
     setMessage(notice.trim());
+    // 배치 72: 자필 원본을 이 기기 IndexedDB에 보관해 새로고침·탭
+    // 이동 뒤에도 다시 열 수 있게 한다. 백업·동기화에는 넣지 않는다.
+    if (!opts?.restored) {
+      void saveHandwrittenFiles(essayId, {
+        displayName,
+        savedAt: new Date().toISOString(),
+        files: files.map((f) => ({ name: f.name, type: f.type, blob: f })),
+      }).then((ok) => setStoredOriginal(ok));
+    } else {
+      setStoredOriginal(true);
+    }
 
     if (check.kind === "image") {
       setExtractState("none");
@@ -432,6 +473,8 @@ export default function HandwrittenPanel({
     } catch {
       /* 초안 삭제 실패는 화면 초기화를 막지 않는다 */
     }
+    void deleteHandwrittenFiles(essayId);
+    setStoredOriginal(false);
     onCancelEditing();
   }
 
@@ -647,12 +690,12 @@ export default function HandwrittenPanel({
       <p className="muted">
         답안지에 자필로 쓴 뒤 스캔·촬영한 PDF 1개 또는 이미지 최대 {MAX_ANSWER_IMAGES}장
         (장당 1쪽)을 올려 확인하세요. 파일 합계 상한 {formatBytes(MAX_ANSWER_FILE_BYTES)}.
-        파일 본문은 브라우저에 저장되지 않고 이 화면에서만 미리보기로 쓰입니다.
-        새로고침하거나 탭을 옮기면 파일은 다시 올려야 하지만, 전사 텍스트·첨삭
-        메모·펜 획은 이 문항 초안으로 보관돼 이어서 쓸 수 있습니다. 다른 이름의
+        파일 본문은 이 기기 브라우저(IndexedDB)에 문항별 최신 1벌만 보관돼
+        새로고침·탭 이동 뒤에도 다시 열립니다. 전사 텍스트·첨삭
+        메모·펜 획도 이 문항 초안으로 보관돼 이어서 쓸 수 있습니다. 다른 이름의
         파일을 올리면 옛 메모·획이 오귀속되지 않게 경고하고 지웁니다. JSON
-        백업에도 파일 본문은 포함되지 않고 메타데이터·메모·펜 획·채점 텍스트만
-        들어갑니다.
+        백업·동기화에도 파일 본문은 포함되지 않고 메타데이터·메모·펜 획·채점
+        텍스트만 들어갑니다. 기기를 바꾸면 원본 파일은 따로 옮겨야 합니다.
       </p>
 
       <div
@@ -700,7 +743,7 @@ export default function HandwrittenPanel({
         )}
         {!editing && draftSavedAt && (
           <p className="muted" style={{ marginBottom: 0 }}>
-            자필 초안 보관됨 {draftSavedLabel(draftSavedAt)} (전사·메모·펜 획, 파일 본문 제외)
+            자필 초안 보관됨 {draftSavedLabel(draftSavedAt)} (전사·메모·펜 획{storedOriginal ? "·원본 파일 이 기기 보관" : ""})
           </p>
         )}
         {draftError && (

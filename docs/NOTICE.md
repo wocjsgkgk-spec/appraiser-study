@@ -288,3 +288,21 @@ MIT이나 무결점이라고 단정하지 않으며, 도입 시 설치 패키지
 - flexsearch(Apache-2.0): fuse 병목 측정 후 재검토.
 - react-activity-calendar(MIT, 의존성 2): 자체 SVG로 대체 가능해 보류.
 - @serwist/next(MIT): 서비스워커 캐시 무효화 설계 선행으로 보류.
+
+## 배치 72 (2026-12-30) — 후보 검사 7곳, 새 벤더링 없음
+
+남은 기능(탭 상태 복원·스냅샷 슬롯·자필 원본·동기화 병합) 후보
+7곳을 GitHub 순차 조회로 검사했다(429 없음). LICENSE 원문·
+package.json·최신 커밋을 확인했고 설치·빌드는 하지 않았다.
+무결점이라고 단정하지 않는다.
+
+- nuqs(MIT, 의존성 1, React 19·Next peer 명시): 탭 내부 상태까지
+  URL로 복원·공유하기로 결정할 때만 조건부 1순위. 이번 배치는
+  기기 로컬 복원으로 충분해 보류.
+- jsondiffpatch(MIT, 의존성 1): 동기화 델타·충돌 표시 보조로만
+  조건부 2순위. 도메인 병합 규칙은 자체 유지가 필요해 보류.
+- Dexie(Apache-2.0)·idb-keyval(Apache-2.0)·localForage(Apache-2.0,
+  2024-07 이후 정체): 기존 idb 같은 DB·스토어에 키를 늘리는 것으로
+  충분해 두 번째 IndexedDB 래퍼는 보류·제외.
+- Automerge(MIT, WASM)·Yjs(MIT, main이 RC): CRDT 문서 모델로
+  동기화 구조 재설계가 필요해 보류.

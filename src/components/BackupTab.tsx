@@ -9,7 +9,21 @@ import { syncStateSummary } from "@/lib/sync";
 import { mergeSyncDownload, toSyncState } from "@/lib/batch63";
 import { planReplace } from "@/lib/batch65";
 import { formatImportReport, parseImportedStateWithReport } from "@/lib/batch66";
-import { loadSnapshotFromIdb, saveSnapshotToIdb } from "@/lib/idbStore";
+import {
+  clearSyncBaseSnapshot,
+  loadSnapshotFromIdb,
+  loadSnapshotSlotsRaw,
+  loadSyncBaseSnapshot,
+  saveSnapshotSlotsRaw,
+  saveSnapshotToIdb,
+  saveSyncBaseSnapshot,
+} from "@/lib/idbStore";
+import {
+  canUseSyncBaseSnapshot,
+  parseSnapshotSlots,
+  pushSnapshotSlot,
+  type SnapshotSlot,
+} from "@/lib/batch72";
 import { buildJarvisSummary, summaryToJson, summaryToMarkdown } from "@/lib/summary";
 // fflate 0.8.4 · ical-generator 11.1.5 (MIT, 버전 고정) — ZIP 묶음·캘린더 내보내기
 import { buildExamCalendar, buildZipBundle } from "@/lib/bundle";
@@ -58,13 +72,28 @@ export default function BackupTab({
   const [hasSnapshot, setHasSnapshot] = useState(
     () => typeof window !== "undefined" && !!localStorage.getItem(SNAPSHOT_KEY),
   );
+  // 배치 72: 교체 전 스냅샷 다중 슬롯(최대 5벌, 기기 로컬).
+  const [snapshotSlots, setSnapshotSlots] = useState<SnapshotSlot[]>([]);
   // 배치 64: 스냅샷은 IndexedDB에 둔다. 옛 localStorage 스냅샷은 1회 이전.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
+      const slots = parseSnapshotSlots(await loadSnapshotSlotsRaw());
+      if (slots.length > 0) {
+        if (!cancelled) { setSnapshotSlots(slots); setHasSnapshot(true); }
+        return;
+      }
       const idbRaw = await loadSnapshotFromIdb();
       if (cancelled) return;
-      if (idbRaw) { setHasSnapshot(true); return; }
+      if (idbRaw) {
+        // 옛 단일 스냅샷을 슬롯으로 이전한다.
+        const migrated = pushSnapshotSlot([], {
+          id: "legacy", createdAt: "", label: "교체 전 상태(이전 보관본)", json: idbRaw,
+        });
+        await saveSnapshotSlotsRaw(JSON.stringify(migrated));
+        if (!cancelled) { setSnapshotSlots(migrated); setHasSnapshot(true); }
+        return;
+      }
       try {
         const localRaw = localStorage.getItem(SNAPSHOT_KEY);
         if (localRaw && (await saveSnapshotToIdb(localRaw))) {
@@ -126,6 +155,8 @@ export default function BackupTab({
 
   function rememberSyncBase(updatedAt: string | null) {
     setSyncBase(updatedAt);
+    // 배치 72: 기준이 무효화되면 기준 스냅샷도 함께 버린다.
+    if (!updatedAt) void clearSyncBaseSnapshot();
     try {
       if (updatedAt) localStorage.setItem(SYNC_BASE_KEY, updatedAt);
       else localStorage.removeItem(SYNC_BASE_KEY);
@@ -135,13 +166,15 @@ export default function BackupTab({
   async function syncUpload(force = false) {
     setSyncBusy(true);
     try {
+      // 배치 72: 올린 페이로드 그대로를 기준 스냅샷으로 남긴다.
+      const uploadedJson = exportState(toSyncState(getState()));
       const res = await fetch("/api/sync", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           // 배치 63: 기출 본문(팩으로 다시 받는 항목)은 빼고 사용자 기록만 올린다.
           // 배치 65: 렌더 시점이 아닌 클릭 시점 최신 상태로 올린다.
-          state: JSON.parse(exportState(toSyncState(getState()))) as unknown,
+          state: JSON.parse(uploadedJson) as unknown,
           baseUpdatedAt: syncBase,
           force,
         }),
@@ -170,6 +203,9 @@ export default function BackupTab({
         return;
       }
       rememberSyncBase(data.updatedAt ?? null);
+      if (data.updatedAt) {
+        void saveSyncBaseSnapshot({ updatedAt: data.updatedAt, json: uploadedJson });
+      }
       update((s) => ({ ...s, lastSyncAt: new Date().toISOString() }));
       setMessage(
         `서버에 업로드했습니다${data.updatedAt ? ` (${new Date(data.updatedAt).toLocaleString("ko-KR")})` : ""}. 다른 기기에서 다운로드하면 이어서 쓸 수 있습니다.`,
@@ -203,7 +239,17 @@ export default function BackupTab({
       // 클릭 시점 병합본에 덮여 사라지지 않는다.
       const remote = parseImportedState(JSON.stringify(data.state));
       const base = getState();
-      const preview = mergeSyncDownload(base, remote);
+      // 배치 72: 마지막으로 서버와 맞춘 기준 스냅샷이 있으면 진짜
+      // 공통 조상으로 3방향 병합한다(삭제 전파 포함). 기준이 어긋나면
+      // 기존 합집합 병합으로 돌아가 미업로드 기록을 지우지 않는다.
+      const baseSnap = await loadSyncBaseSnapshot();
+      const ancestor =
+        baseSnap && canUseSyncBaseSnapshot(syncBase, baseSnap.updatedAt)
+          ? parseImportedState(baseSnap.json)
+          : null;
+      const preview = ancestor
+        ? mergeSyncDownload(base, remote, ancestor)
+        : mergeSyncDownload(base, remote);
       const when = data.updatedAt
         ? new Date(data.updatedAt).toLocaleString("ko-KR")
         : "알 수 없음";
@@ -218,9 +264,20 @@ export default function BackupTab({
       const { snapshotOk, changedDuringWait } = await replaceWithSnapshot(
         base,
         // 배치 67: 확인 시점(base)과 대조해 대기 중 편집·설정 변경까지 살린다.
-        (latest) => ({ ...mergeSyncDownload(latest, remote, base, { propagateDeletions: false }), lastSyncAt: new Date().toISOString() }),
+        (latest) => ({
+          ...(ancestor
+            ? mergeSyncDownload(latest, remote, ancestor)
+            : mergeSyncDownload(latest, remote, base, { propagateDeletions: false })),
+          lastSyncAt: new Date().toISOString(),
+        }),
       );
       rememberSyncBase(data.updatedAt ?? null);
+      if (data.updatedAt) {
+        void saveSyncBaseSnapshot({
+          updatedAt: data.updatedAt,
+          json: exportState(toSyncState(remote)),
+        });
+      }
       setMessage(
         (snapshotOk
           ? "서버 데이터를 내려받아 적용했습니다. 교체 전 상태로 되돌릴 수도 있습니다."
@@ -292,8 +349,21 @@ export default function BackupTab({
    * 팩 적용 상태는 localStorage 쿼터를 넘어 폴백이 사실상 실패하므로
    * 성공 여부를 돌려줘 안내 문구를 정직하게 만든다.
    */
-  async function saveSnapshotOf(source: AppState): Promise<boolean> {
+  async function saveSnapshotOf(source: AppState, label = "교체 전 상태"): Promise<boolean> {
     const json = exportState(source);
+    const slot: SnapshotSlot = {
+      id: uid(), createdAt: new Date().toISOString(), label, json,
+    };
+    const slots = pushSnapshotSlot(
+      parseSnapshotSlots(await loadSnapshotSlotsRaw()),
+      slot,
+    );
+    if (await saveSnapshotSlotsRaw(JSON.stringify(slots))) {
+      setSnapshotSlots(slots);
+      try { localStorage.removeItem(SNAPSHOT_KEY); } catch { /* 무시 */ }
+      setHasSnapshot(true);
+      return true;
+    }
     if (await saveSnapshotToIdb(json)) {
       try { localStorage.removeItem(SNAPSHOT_KEY); } catch { /* 무시 */ }
       setHasSnapshot(true);
@@ -301,6 +371,7 @@ export default function BackupTab({
     }
     try {
       localStorage.setItem(SNAPSHOT_KEY, json);
+      localStorage.setItem(SNAPSHOT_KEY + "-at", new Date().toISOString());
       setHasSnapshot(true);
       return true;
     } catch {
@@ -390,8 +461,16 @@ export default function BackupTab({
     }
   }
 
-  async function restoreSnapshot() {
-    const raw = (await loadSnapshotFromIdb()) ?? localStorage.getItem(SNAPSHOT_KEY);
+  async function restoreSnapshot(slot?: SnapshotSlot) {
+    const localRaw = localStorage.getItem(SNAPSHOT_KEY);
+    const localAt = localStorage.getItem(SNAPSHOT_KEY + "-at") ?? "";
+    const raw =
+      slot?.json ??
+      (localRaw && localAt > (snapshotSlots[0]?.createdAt ?? "")
+        ? localRaw
+        : snapshotSlots[0]?.json) ??
+      (await loadSnapshotFromIdb()) ??
+      localRaw;
     if (!raw) return;
     // 배치 65: 확인 기준 상태를 잡아 두고, 실제 보관·교체는 적용
     // 시점 최신 상태 기준으로 한다(기다리는 동안 생긴 기록 보존).
@@ -600,7 +679,7 @@ export default function BackupTab({
           카드 {state.cards.length}장 · 답안 {state.answers.length}건 ·
           조문 {state.statutes.length}개
           <br />
-          자필 답안 파일(PDF·이미지) 본문은 저장되지 않으므로 이 백업에도
+          자필 답안 파일(PDF·이미지) 본문은 이 기기에만 보관되므로 이 백업에도
           포함되지 않습니다. 파일 메타데이터·페이지 첨삭 메모·채점 텍스트만
           백업되며, 원본 파일은 따로 보관하세요. 작성 중인 논술·자필 전사·
           계산·모의 초안은 백업 JSON·ZIP에 함께 담겨 가져오기로 복원됩니다.
@@ -618,6 +697,20 @@ export default function BackupTab({
             <button className="ghost" onClick={() => void restoreSnapshot()}>
               가져오기 전 상태로 되돌리기
             </button>
+          )}
+          {snapshotSlots.length > 1 && (
+            <span className="muted">
+              보관본 {snapshotSlots.length}벌:{" "}
+              {snapshotSlots.map((slot, i) => (
+                <button
+                  key={slot.id}
+                  className="ghost"
+                  onClick={() => void restoreSnapshot(slot)}
+                >
+                  {i + 1}. {slot.createdAt ? new Date(slot.createdAt).toLocaleString("ko-KR") : slot.label}
+                </button>
+              ))}
+            </span>
           )}
           <button className="ghost" onClick={downloadTsv} disabled={state.cards.length === 0}>
             암기 카드 TSV 내보내기 (Anki용)

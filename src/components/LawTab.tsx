@@ -20,6 +20,7 @@ import { nextStudyUnits, packHealth, statuteLawCounts } from "@/lib/batch45";
 import { checkedAtCounts, latestCheckedAt } from "@/lib/batch46";
 import { subjectAnswerBias } from "@/lib/batch47";
 import { uid, type Updater } from "./shared";
+import { loadTabWorkState, saveTabWorkState } from "@/lib/batch72";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
 import { isLawGroupOpen, lawGroupRenderCount, LAW_GROUP_PAGE } from "@/lib/batch59";
 import type { SearchTarget } from "@/lib/batch48";
@@ -64,8 +65,9 @@ export default function LawTab({
   const [message, setMessage] = useState("");
   const formRef = useRef<HTMLDivElement>(null);
   const [clozeId, setClozeId] = useState<string | null>(null);
-  const [statuteFilter, setStatuteFilter] = useState("");
-  const [statuteInput, setStatuteInput] = useState("");
+  const [restoredLaw] = useState(() => loadTabWorkState().law);
+  const [statuteFilter, setStatuteFilter] = useState(restoredLaw?.statuteFilter ?? "");
+  const [statuteInput, setStatuteInput] = useState(restoredLaw?.statuteFilter ?? "");
   const [globalShown, setGlobalShown] = useState(LIST_GLOBAL_CAP);
   const [packMessage, setPackMessage] = useState("");
   const [packBusy, setPackBusy] = useState(false);
@@ -78,7 +80,7 @@ export default function LawTab({
   );
   const [highlightId, setHighlightId] = useState<string | null>(null);
   // 배치 59: 닫힌 법령 그룹은 조문 카드를 렌더링하지 않는다(DOM 축소).
-  const [openLawGroups, setOpenLawGroups] = useState<ReadonlySet<string>>(new Set());
+  const [openLawGroups, setOpenLawGroups] = useState<ReadonlySet<string>>(() => new Set(restoredLaw?.openGroups ?? []));
   const [lawGroupShown, setLawGroupShown] = useState<Record<string, number>>({});
   // 배치 64: 검색 디바운스 150ms. 키 입력마다 조문 386개 본문 includes와
   // 전 그룹 렌더를 반복하지 않는다. 필터가 바뀌면 렌더 한도를 리셋한다.
@@ -101,6 +103,9 @@ export default function LawTab({
       setHighlightId(st.id);
     }
   }
+  useEffect(() => {
+    saveTabWorkState({ law: { statuteFilter, openGroups: [...openLawGroups] } });
+  }, [statuteFilter, openLawGroups]);
   useEffect(() => {
     if (!highlightId) return;
     const t = setTimeout(() => {
@@ -340,7 +345,6 @@ export default function LawTab({
           </span>
         </summary>
       <div className="card card-accent">
-        <h3>공개 자료 팩 (최신 확인 {latestCheckedAt(publicStatutes(), PUBLIC_SOURCES)})</h3>
         <p className="muted">
           법령 조문 원문, Q-Net 공식 안내, 공공누리 제1유형으로 공개된 공식
           기출을 담았습니다. 학원 교재·해설·모범답안은 복제하지 않습니다.

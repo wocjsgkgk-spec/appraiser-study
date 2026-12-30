@@ -8,6 +8,7 @@ import { ratingPreviews, reviewProgress } from "@/lib/batch29";
 import type { AppState, CardRating } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 import type { SearchTarget } from "@/lib/batch48";
+import { loadTabWorkState, saveTabWorkState } from "@/lib/batch72";
 
 export default function CardsTab({
   state,
@@ -20,12 +21,13 @@ export default function CardsTab({
 }) {
   const today = todayKey();
   const due = dueCards(state.cards, today);
-  const [index, setIndex] = useState(0);
+  const [restoredCards] = useState(() => loadTabWorkState().cards);
+  const [index, setIndex] = useState(restoredCards?.index ?? 0);
   const [flipped, setFlipped] = useState(false);
   const [reviewed, setReviewed] = useState(0);
   const [form, setForm] = useState({ front: "", back: "", kind: "법규 조문" });
-  const [listQuery, setListQuery] = useState("");
-  const [listKind, setListKind] = useState("전체");
+  const [listQuery, setListQuery] = useState(restoredCards?.listQuery ?? "");
+  const [listKind, setListKind] = useState(restoredCards?.listKind ?? "전체");
   const [listLimit, setListLimit] = useState(30);
   // 배치 70: 목록 인라인 편집. FSRS 상태는 editCard가 그대로 유지한다.
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -59,6 +61,9 @@ export default function CardsTab({
       setHighlightId(card.id);
     }
   }
+  useEffect(() => {
+    saveTabWorkState({ cards: { listQuery, listKind, index } });
+  }, [listQuery, listKind, index]);
   useEffect(() => {
     if (!highlightId) return;
     const t = setTimeout(() => {

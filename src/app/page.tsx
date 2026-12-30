@@ -303,6 +303,13 @@ export default function Home() {
   // 로딩이 끝나 nav가 실제로 렌더된 뒤에도 다시 맞춘다(배치 30).
   // 해시로 성적 탭에 바로 들어오면 로딩 중 효과 1회가 소실돼
   // 모바일 독 활성 탭이 화면 밖에 남고 제목도 기본값으로 남았다.
+  // 배치 72: 검색 이동·퀴즈 의도는 한 번 소비하면 비운다. 안 비우면
+  // 탭 재진입(재마운트)마다 다시 점프해 복원된 작업 상태를 덮는다.
+  useEffect(() => {
+    if (!searchTarget && !quizIntent) return;
+    const t = setTimeout(() => { setSearchTarget(null); setQuizIntent(null); }, 0);
+    return () => clearTimeout(t);
+  }, [searchTarget, quizIntent]);
   const loaded = Boolean(state && auth);
   useEffect(() => { document.title = tabDocumentTitle(tab); }, [tab, loaded]);
 

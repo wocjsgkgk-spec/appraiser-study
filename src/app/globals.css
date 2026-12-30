@@ -609,6 +609,10 @@ input[type="radio"] {
 
 input[type="date"] {
   font-variant-numeric: tabular-nums;
+  /* 배치 72: 360px에서 date 입력이 카드 경계를 10px 벗어나던 것 방지 */
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .row {

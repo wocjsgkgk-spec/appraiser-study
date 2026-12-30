@@ -71,6 +71,100 @@ export async function loadSnapshotFromIdb(): Promise<string | null> {
   }
 }
 
+/* 배치 72: 스냅샷 다중 슬롯·동기화 기준·자필 원본 (전부 기기 로컬) */
+
+const SNAPSHOT_SLOTS_KEY = "pre-import-snapshots-v2";
+const SYNC_BASE_STATE_KEY = "sync-base-state-v1";
+const HANDWRITTEN_FILE_PREFIX = "handwritten-file:";
+
+async function idbGet(key: string): Promise<unknown> {
+  if (typeof indexedDB === "undefined") return null;
+  try {
+    return await (await db()).get(STORE, key);
+  } catch {
+    return null;
+  }
+}
+async function idbPut(key: string, value: unknown): Promise<boolean> {
+  if (typeof indexedDB === "undefined") return false;
+  try {
+    await (await db()).put(STORE, value, key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function idbDelete(key: string): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  try {
+    await (await db()).delete(STORE, key);
+  } catch {
+    /* 무시 */
+  }
+}
+
+export async function loadSnapshotSlotsRaw(): Promise<string | null> {
+  const v = await idbGet(SNAPSHOT_SLOTS_KEY);
+  return typeof v === "string" ? v : null;
+}
+export async function saveSnapshotSlotsRaw(json: string): Promise<boolean> {
+  return idbPut(SNAPSHOT_SLOTS_KEY, json);
+}
+
+/** 동기화 기준 스냅샷: 마지막으로 서버와 맞춘 상태와 그 서버 시각. */
+export interface SyncBaseSnapshot {
+  updatedAt: string;
+  json: string;
+}
+export async function saveSyncBaseSnapshot(snap: SyncBaseSnapshot): Promise<boolean> {
+  return idbPut(SYNC_BASE_STATE_KEY, JSON.stringify(snap));
+}
+export async function loadSyncBaseSnapshot(): Promise<SyncBaseSnapshot | null> {
+  const v = await idbGet(SYNC_BASE_STATE_KEY);
+  if (typeof v !== "string") return null;
+  try {
+    const parsed = JSON.parse(v) as SyncBaseSnapshot;
+    return typeof parsed.updatedAt === "string" && typeof parsed.json === "string"
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+export async function clearSyncBaseSnapshot(): Promise<void> {
+  await idbDelete(SYNC_BASE_STATE_KEY);
+}
+
+/**
+ * 자필 원본 보관(배치 72): 문항별 파일 Blob을 IndexedDB에 둔다.
+ * 백업·동기화에는 포함되지 않으며, 이 기기에서만 다시 열린다.
+ * 문항당 최신 1벌만 유지해 용량이 무한히 자라지 않게 한다.
+ */
+export interface StoredHandwrittenFiles {
+  displayName: string;
+  savedAt: string;
+  files: { name: string; type: string; blob: Blob }[];
+}
+export async function saveHandwrittenFiles(
+  essayId: string,
+  stored: StoredHandwrittenFiles,
+): Promise<boolean> {
+  return idbPut(HANDWRITTEN_FILE_PREFIX + essayId, stored);
+}
+export async function loadHandwrittenFiles(
+  essayId: string,
+): Promise<StoredHandwrittenFiles | null> {
+  const v = (await idbGet(HANDWRITTEN_FILE_PREFIX + essayId)) as
+    | StoredHandwrittenFiles
+    | null;
+  if (!v || !Array.isArray(v.files) || v.files.length === 0) return null;
+  if (!v.files.every((f) => f && f.blob instanceof Blob)) return null;
+  return v;
+}
+export async function deleteHandwrittenFiles(essayId: string): Promise<void> {
+  await idbDelete(HANDWRITTEN_FILE_PREFIX + essayId);
+}
+
 /**
  * 마이그레이션 판정: IndexedDB가 비어 있고 localStorage에 기존 데이터가 있으면
  * 그 데이터를 그대로 옮긴다. 둘 다 있으면 IndexedDB를 우선한다.
