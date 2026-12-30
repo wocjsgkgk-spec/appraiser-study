@@ -390,3 +390,18 @@ package.json·최근 커밋을 확인했다(429 없음). 설치 후 이
   react-timer-hook 4.0.9(MIT)·usehooks-ts 3.1.1(MIT,
   lodash.debounce 의존): 기존 템플릿 문자열·자체 디바운스·
   자체 useTimer·idb 계층과 겹쳐 보류.
+
+## 배치 78 (2026-12-30) — 새 벤더링 없음, 자체 구현
+후보 7곳을 순차 검사했다(429 없음). 라이선스·최근 커밋/릴리스·
+npm 의존성/peer/엔진/크기 확인까지이며 설치·소스 전수 감사는
+하지 않았다. 무결점이라고 단정하지 않는다.
+- react-highlight-words 1.0.0(MIT, highlight-words-core 2.0.0
+  MIT): 검색 하이라이트 조건부 1순위였으나 초성·퍼지 매칭은
+  표시되지 않고 정확 일치 분할은 작아 자체 구현했다.
+- p-limit 7.3.3(MIT)·react-intersection-observer 11.0.1(MIT)·
+  write-excel-file 4.1.24(MIT)·vitest 5.1.2(MIT, dev 전용)·
+  rate-limiter-flexible 11.10.0(ISC): 현재 필요성이 작거나
+  기존 로직/CSV와 중복, 외부 저장소는 과금 금지와 충돌해 보류.
+- csp-header 6.4.0: 루트 LICENSE 없고 npm 메타데이터 WTFPL이라
+  허용 라이선스 목록 밖으로 제외. CSP는 네이티브 Report-Only로
+  자체 구현했다.

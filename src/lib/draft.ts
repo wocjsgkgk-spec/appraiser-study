@@ -18,6 +18,9 @@ export interface MockDraft {
   answers: Record<string, string>;
   limitMinutes: number;
   savedAt: string;
+  /** 배치 78: 연도×과목 세트 출처 */
+  year?: number;
+  subject?: string;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -48,7 +51,7 @@ export function parseMockDraft(raw: string | null): MockDraft | null {
     if (!isRecord(data)) return null;
     if (!Array.isArray(data.essayIds) || data.essayIds.length === 0) return null;
     if (!data.essayIds.every((id) => typeof id === "string" && id.length <= 100)) return null;
-    const essayIds = [...new Set(data.essayIds as string[])].slice(0, 10);
+    const essayIds = [...new Set(data.essayIds as string[])].slice(0, 20);
     if (!isRecord(data.answers)) return null;
     const answers: Record<string, string> = {};
     for (const id of essayIds) {
@@ -64,6 +67,9 @@ export function parseMockDraft(raw: string | null): MockDraft | null {
           ? Math.min(600, data.limitMinutes)
           : 100,
       savedAt: typeof data.savedAt === "string" ? data.savedAt : "",
+      ...(typeof data.year === "number" && data.year >= 2000 && data.year <= 2100
+        ? { year: Math.floor(data.year), subject: typeof data.subject === "string" ? data.subject.slice(0, 50) : undefined }
+        : {}),
     };
   } catch {
     return null;

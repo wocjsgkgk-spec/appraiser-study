@@ -86,7 +86,7 @@ test("배치77 타임아웃 없는 fetch가 남지 않았다(기존 타임아웃
   for (const file of files) {
     const src = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
     assert.ok(!/(?<![\w.])fetch\(/.test(src), file);
-    assert.ok(src.includes("fetchWithTimeout"), file);
+    assert.ok(src.includes("fetchWithTimeout") || src.includes("fetchJsonWithTimeout"), file); // 배치 78 본문 포함
   }
 });
 

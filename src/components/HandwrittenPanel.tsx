@@ -53,6 +53,7 @@ import {
   sha256Hex,
 } from "@/lib/batch73";
 import { extractPdfTextWithPdfJs } from "@/lib/pdfDoc";
+import { draftWriteDecision } from "@/lib/batch74";
 
 export interface HandwrittenGradePayload {
   text: string;
@@ -146,6 +147,9 @@ export default function HandwrittenPanel({
   const [savedNote, setSavedNote] = useState("");
   const [storedOriginal, setStoredOriginal] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState(initialDraft?.savedAt ?? "");
+  // 배치 78: 자필 초안 다중 탭 가드
+  const draftBaseSavedAtRef = useRef(initialDraft?.savedAt ?? "");
+  const [draftConflict, setDraftConflict] = useState<HandwrittenDraft | null>(null);
   const [draftError, setDraftError] = useState("");
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [getStrokeFn, setGetStrokeFn] = useState<GetStrokeFn | null>(null);
@@ -217,15 +221,26 @@ export default function HandwrittenPanel({
     if (editing?.source === "graded") suppressDraftRef.current = true;
   }, [editing]);
 
-  function saveDraftNow() {
+  function saveDraftNow(force = false) {
     if (suppressDraftRef.current || editingRef.current) return;
     const draft = { ...latestDraftRef.current, savedAt: new Date().toISOString() };
     try {
-      const map = upsertHandwrittenDraft(
-        parseHandwrittenDraftMap(localStorage.getItem(HANDWRITTEN_DRAFT_KEY)),
-        draft,
-      );
+      const storedMap = parseHandwrittenDraftMap(localStorage.getItem(HANDWRITTEN_DRAFT_KEY));
+      const stored = storedMap[essayId];
+      // 배치 78: 다른 탭이 더 최근에 쓴 자필 초안은 덮지 않는다.
+      if (!force && stored && draftWriteDecision({
+        baseSavedAt: draftBaseSavedAtRef.current,
+        storedSavedAt: stored.savedAt,
+        storedContent: JSON.stringify({ ...stored, savedAt: "" }),
+        nextContent: JSON.stringify({ ...draft, savedAt: "" }),
+      }) === "conflict") {
+        if (mountedRef.current) setDraftConflict(stored);
+        return;
+      }
+      const map = upsertHandwrittenDraft(storedMap, draft);
       localStorage.setItem(HANDWRITTEN_DRAFT_KEY, JSON.stringify(map));
+      draftBaseSavedAtRef.current = draft.savedAt;
+      if (mountedRef.current) setDraftConflict(null);
       draftDirtyRef.current = false;
       if (mountedRef.current) {
         setDraftSavedAt(
@@ -815,6 +830,25 @@ export default function HandwrittenPanel({
       </div>
 
       {message && <div className="banner" role="status">{message}</div>}
+      {draftConflict && (
+        <div className="banner danger" role="alert">
+          다른 탭에서 이 문항 자필 초안이 더 최근에 저장됐습니다. 지금 입력은
+          아직 덮어쓰지 않았습니다.{" "}
+          <button type="button" className="primary" onClick={() => {
+            setTranscript(draftConflict.transcript);
+            setMemos(draftConflict.memos);
+            setStrokes(draftConflict.strokes);
+            setDraftFileName(draftConflict.fileName);
+            setDraftFileHash(draftConflict.fileHash);
+            draftBaseSavedAtRef.current = draftConflict.savedAt;
+            setDraftSavedAt(draftConflict.savedAt);
+            setDraftConflict(null);
+          }}>다른 탭 초안 불러오기</button>{" "}
+          <button type="button" className="ghost" onClick={() => saveDraftNow(true)}>
+            지금 입력으로 덮기
+          </button>
+        </div>
+      )}
 
       {file && (
         <>

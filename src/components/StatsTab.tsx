@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { todayKey } from "@/lib/cards";
 import { CALC_KIND_LABEL, type CalcKind } from "@/lib/calc";
 import { formatClock } from "@/lib/training";
@@ -24,6 +24,56 @@ import {
   FIRST_MOCK_DRAFT_KEY, parseFirstMockDraft, resumableMockQuestions,
   serializeFirstMockDraft, type FirstMockDraft,
 } from "@/lib/batch30";
+
+
+/**
+ * 배치 78: 연도 세트(최대 200문항) 문항 목록을 타이머 틱과 분리한다.
+ * seconds 상태가 500ms마다 바뀌어도 답안이 안 바뀌면 목록은 다시 그리지 않는다.
+ */
+const MockQuestionList = memo(function MockQuestionList({
+  exam, answers, mockSeed, onAnswer,
+}: {
+  exam: Question[];
+  answers: Record<string, number>;
+  mockSeed: number;
+  onAnswer: (id: string, original: number) => void;
+}) {
+  return (
+    <>
+      <div className="row" role="navigation" aria-label="모의고사 문항 이동" style={{ flexWrap: "wrap" }}>
+        {exam.map((q, i) => {
+          const answered = answers[q.id] !== undefined;
+          return (
+            <button
+              key={q.id}
+              type="button"
+              className={answered ? "primary" : "ghost"}
+              aria-label={`${i + 1}번 문항으로 이동 (${answered ? "답함" : "미답"})`}
+              onClick={() => document.getElementById(`mock-q-${q.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" })}
+            >
+              {i + 1}{answered ? "" : "·"}
+            </button>
+          );
+        })}
+      </div>
+      {exam.map((q, i) => (
+        <div key={q.id} id={`mock-q-${q.id}`} style={{ marginBottom: 16 }}>
+          <p><span className="badge">{q.subject}</span> {i + 1}. {q.stem}</p>
+          {choiceOrder(q.id, q.choices.length, mockSeed).map((original, display) => (
+            <label key={original} style={{ display: "block" }}>
+              <input
+                type="radio"
+                name={q.id}
+                checked={answers[q.id] === original}
+                onChange={() => onAnswer(q.id, original)}
+              /> {display + 1}. {q.choices[original]}
+            </label>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+});
 
 export default function StatsTab({ state, update, go }: { state: AppState; update: Updater; go?: (tab: string) => void }) {
   const [copied, setCopied] = useState(false);
@@ -62,6 +112,9 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     typeof window === "undefined" ? null : parseFirstMockDraft(localStorage.getItem(FIRST_MOCK_DRAFT_KEY)),
   );
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const onMockAnswer = useCallback((id: string, original: number) => {
+    setAnswers((a) => ({ ...a, [id]: original }));
+  }, []);
   // 모의 보기 순서 씨앗(배치 37): 시작 시각에서 만들어 이어풀기에서도 같은 순서다.
   const [mockSeed, setMockSeed] = useState(1);
   const [seconds, setSeconds] = useState(0);
@@ -604,7 +657,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
             )}
             <div className="row">
               <label>세트{" "}
-                <select style={{ width: "auto" }} value={mockYear} onChange={(e) => setMockYear(Number(e.target.value))} aria-label="1차 모의고사 세트">
+                <select style={{ width: "auto" }} value={mockYear} onChange={(e) => { const y = Number(e.target.value); setMockYear(y); if (y > 0) setMockLimit(200); }} aria-label="1차 모의고사 세트">
                   <option value={0}>혼합 20문항</option>
                   {mockYears.map((y) => (
                     <option key={y.year} value={y.year}>{y.year}년 실전 {y.total}문항{y.excludedMissing > 0 ? ` (제외 ${y.excludedMissing})` : ""}</option>
@@ -613,14 +666,14 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
               </label>
               <label>제한 시간{" "}
                 <select style={{ width: "auto" }} value={mockLimit} onChange={(e) => setMockLimit(Number(e.target.value))} aria-label="1차 모의고사 제한 시간">
-                  <option value={0}>제한 없음</option><option value={20}>20분</option><option value={40}>40분</option><option value={80}>80분</option>
+                  <option value={0}>제한 없음</option><option value={20}>20분</option><option value={40}>40분</option><option value={80}>80분</option><option value={120}>120분</option><option value={200}>200분 (연도 세트 실전)</option>
                 </select>
               </label>
               <button className="primary" onClick={startExam} disabled={mockPool.total === 0}>모의고사 시작</button>
             </div>
             {(state.mockExams ?? []).length > 0 && (
               <table>
-                <thead><tr><th>일시</th><th>점수</th><th>평균·과락 판정</th><th>과목별</th><th>소요</th></tr></thead>
+                <thead><tr><th scope="col">일시</th><th scope="col">점수</th><th scope="col">평균·과락 판정</th><th scope="col">과목별</th><th scope="col">소요</th></tr></thead>
                 <tbody>
                   {[...(state.mockExams ?? [])].reverse().slice(0, 5).map((m) => {
                     const avg = m.total ? Math.round((m.correct / m.total) * 100) : 0;
@@ -643,38 +696,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
           <>
             <p><strong>경과 {mm}:{ss}</strong>{mockLimit > 0 && <> · 제한 {mockLimit}분 (종료 시 자동 제출)</>} · 답한 문항 {Object.keys(answers).length}/{exam.length}
               {exam.length - Object.keys(answers).length > 0 && <> · 미답 {exam.length - Object.keys(answers).length}문항</>}</p>
-            {/* 배치 70: 문항 네비게이터. 답한 문항은 채워 표시하고 누르면 이동한다. */}
-            <div className="row" role="navigation" aria-label="모의고사 문항 이동" style={{ flexWrap: "wrap" }}>
-              {exam.map((q, i) => {
-                const answered = answers[q.id] !== undefined;
-                return (
-                  <button
-                    key={q.id}
-                    type="button"
-                    className={answered ? "primary" : "ghost"}
-                    aria-label={`${i + 1}번 문항으로 이동 (${answered ? "답함" : "미답"})`}
-                    onClick={() => document.getElementById(`mock-q-${q.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" })}
-                  >
-                    {i + 1}{answered ? "" : "·"}
-                  </button>
-                );
-              })}
-            </div>
-            {exam.map((q, i) => (
-              <div key={q.id} id={`mock-q-${q.id}`} style={{ marginBottom: 16 }}>
-                <p><span className="badge">{q.subject}</span> {i + 1}. {q.stem}</p>
-                {choiceOrder(q.id, q.choices.length, mockSeed).map((original, display) => (
-                  <label key={original} style={{ display: "block" }}>
-                    <input
-                      type="radio"
-                      name={q.id}
-                      checked={answers[q.id] === original}
-                      onChange={() => setAnswers((a) => ({ ...a, [q.id]: original }))}
-                    /> {display + 1}. {q.choices[original]}
-                  </label>
-                ))}
-              </div>
-            ))}
+            <MockQuestionList exam={exam} answers={answers} mockSeed={mockSeed} onAnswer={onMockAnswer} />
             <button className="primary" onClick={() => submitExam()}>제출하고 채점</button>{" "}
             <button className="ghost" onClick={() => {
               if (Object.keys(answers).length > 0 && !window.confirm("모의고사를 취소할까요? 답한 내용은 기록되지 않습니다.")) return;

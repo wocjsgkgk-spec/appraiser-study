@@ -362,6 +362,9 @@ export interface EssayMockRecord {
   limitSeconds: number;
   totalScore: number;
   maxScore: number;
+  /** 배치 78: 연도×과목 실전 세트면 그 연도·과목 */
+  year?: number;
+  subject?: Subject2;
 }
 
 export interface CalcAttemptRecord {

@@ -267,3 +267,17 @@ export async function clearAllHandwrittenFiles(): Promise<number> {
   for (const e of entries) await deleteHandwrittenFiles(e.essayId);
   return entries.length;
 }
+
+/** 손상 원본 보관(배치 78): 팩 상태가 커서 localStorage 쿼터를 넘을 수 있어 IDB 별도 키에 둔다. */
+const CORRUPT_BACKUP_KEY = "corrupt-state-backup-v1";
+export async function saveCorruptBackupToIdb(raw: string): Promise<boolean> {
+  const existing = await idbGet(CORRUPT_BACKUP_KEY);
+  if (typeof existing === "string" && existing && existing !== raw) {
+    return idbPut(`${CORRUPT_BACKUP_KEY}-latest`, raw);
+  }
+  return idbPut(CORRUPT_BACKUP_KEY, raw);
+}
+export async function loadCorruptBackupFromIdb(): Promise<string | null> {
+  const v = await idbGet(CORRUPT_BACKUP_KEY);
+  return typeof v === "string" ? v : null;
+}

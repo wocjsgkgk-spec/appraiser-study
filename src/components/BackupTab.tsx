@@ -41,7 +41,7 @@ import {
 } from "@/lib/batch74";
 import type { AppState } from "@/lib/types";
 import type { Updater } from "./shared";
-import { fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
+import { fetchJsonWithTimeout, fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
 
 const SNAPSHOT_KEY = "appraiser-study-pre-import-snapshot-v1";
 const SYNC_BASE_KEY = "appraiser-study-sync-base-updated-at-v1";
@@ -165,11 +165,10 @@ export default function BackupTab({
   );
   const loadStatus = useCallback(async () => {
     try {
-      const res = await fetchWithTimeout("/api/status", { cache: "no-store" }, FETCH_TIMEOUTS.clientApi);
-      const data = (await res.json()) as ConnectionStatus & { error?: string };
+      const { res, data } = await fetchJsonWithTimeout<ConnectionStatus & { error?: string }>("/api/status", { cache: "no-store" }, FETCH_TIMEOUTS.clientApi);
       if (!res.ok) {
         setConn(null);
-        setConnError(data.error ?? "연결 상태를 불러오지 못했습니다.");
+        setConnError(data?.error ?? "연결 상태를 불러오지 못했습니다.");
         return;
       }
       setConn(data);
@@ -181,11 +180,10 @@ export default function BackupTab({
 
   useEffect(() => {
     let cancelled = false;
-    fetchWithTimeout("/api/status", { cache: "no-store" }, FETCH_TIMEOUTS.clientApi)
-      .then(async (res) => {
-        const data = (await res.json()) as ConnectionStatus & { error?: string };
+    fetchJsonWithTimeout<ConnectionStatus & { error?: string }>("/api/status", { cache: "no-store" }, FETCH_TIMEOUTS.clientApi)
+      .then(async ({ res, data }) => {
         if (cancelled) return;
-        if (!res.ok) setConnError(data.error ?? "연결 상태를 불러오지 못했습니다.");
+        if (!res.ok || !data) setConnError(data?.error ?? "연결 상태를 불러오지 못했습니다.");
         else setConn(data);
       })
       .catch(() => {
@@ -211,7 +209,10 @@ export default function BackupTab({
     try {
       // 배치 72: 올린 페이로드 그대로를 기준 스냅샷으로 남긴다.
       const uploadedJson = exportState(toSyncState(getState()));
-      const res = await fetchWithTimeout("/api/sync", {
+      const { res, data } = await fetchJsonWithTimeout<{
+        ok?: boolean; updatedAt?: string; error?: string;
+        conflict?: boolean; serverUpdatedAt?: string;
+      }>("/api/sync", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -221,13 +222,9 @@ export default function BackupTab({
           baseUpdatedAt: syncBase,
           force,
         }),
-      }, FETCH_TIMEOUTS.clientApi);
-      const data = (await res.json()) as {
-        ok?: boolean; updatedAt?: string; error?: string;
-        conflict?: boolean; serverUpdatedAt?: string;
-      };
-      if (res.status === 409 && data.conflict) {
-        const when = data.serverUpdatedAt
+      }, FETCH_TIMEOUTS.sync);
+      if (res.status === 409 && data?.conflict) {
+        const when = data?.serverUpdatedAt
           ? new Date(data.serverUpdatedAt).toLocaleString("ko-KR")
           : "알 수 없음";
         if (
@@ -242,16 +239,16 @@ export default function BackupTab({
         return;
       }
       if (!res.ok) {
-        setMessage(data.error ?? "업로드에 실패했습니다.");
+        setMessage(data?.error ?? "업로드에 실패했습니다.");
         return;
       }
-      rememberSyncBase(data.updatedAt ?? null);
-      if (data.updatedAt) {
+      rememberSyncBase(data?.updatedAt ?? null);
+      if (data?.updatedAt) {
         void saveSyncBaseSnapshot({ updatedAt: data.updatedAt, json: uploadedJson });
       }
       update((s) => ({ ...s, lastSyncAt: new Date().toISOString() }));
       setMessage(
-        `서버에 업로드했습니다${data.updatedAt ? ` (${new Date(data.updatedAt).toLocaleString("ko-KR")})` : ""}. 다른 기기에서 다운로드하면 이어서 쓸 수 있습니다.`,
+        `서버에 업로드했습니다${data?.updatedAt ? ` (${new Date(data.updatedAt).toLocaleString("ko-KR")})` : ""}. 다른 기기에서 다운로드하면 이어서 쓸 수 있습니다.`,
       );
     } catch {
       setMessage("업로드 중 오류가 발생했습니다.");
@@ -263,15 +260,14 @@ export default function BackupTab({
   async function syncDownload() {
     setSyncBusy(true);
     try {
-      const res = await fetchWithTimeout("/api/sync", { cache: "no-store" }, FETCH_TIMEOUTS.clientApi);
-      const data = (await res.json()) as {
+      const { res, data } = await fetchJsonWithTimeout<{
         exists?: boolean; state?: unknown; updatedAt?: string | null; error?: string;
-      };
+      }>("/api/sync", { cache: "no-store" }, FETCH_TIMEOUTS.sync);
       if (!res.ok) {
-        setMessage(data.error ?? "다운로드에 실패했습니다.");
+        setMessage(data?.error ?? "다운로드에 실패했습니다.");
         return;
       }
-      if (!data.exists || !data.state) {
+      if (!data?.exists || !data.state) {
         setMessage("서버에 업로드된 데이터가 없습니다. 먼저 한 기기에서 업로드하세요.");
         return;
       }
@@ -314,8 +310,8 @@ export default function BackupTab({
           lastSyncAt: new Date().toISOString(),
         }),
       );
-      rememberSyncBase(data.updatedAt ?? null);
-      if (data.updatedAt) {
+      rememberSyncBase(data?.updatedAt ?? null);
+      if (data?.updatedAt) {
         void saveSyncBaseSnapshot({
           updatedAt: data.updatedAt,
           json: exportState(toSyncState(remote)),
@@ -510,8 +506,9 @@ export default function BackupTab({
       rememberSyncBase(null);
       // 초안은 상태 교체가 끝난 뒤에 덮어쓴다. 봉투에 없는 초안 종류는
       // 이 기기 것을 지우지 않는다(구버전 백업으로 초안이 사라지지 않게).
+      const failedDrafts: string[] = [];
       for (const [key, value] of Object.entries(importedDrafts)) {
-        try { localStorage.setItem(key, value); } catch { /* 공간 부족 시 무시 */ }
+        try { localStorage.setItem(key, value); } catch { failedDrafts.push(key); }
       }
       setMessage(
         (snapshotOk
@@ -522,6 +519,7 @@ export default function BackupTab({
             : changedDuringWait
               ? " 확인하는 사이 생긴 기록은 적용 시점 보관본 저장이 실패해 보관본에 없을 수 있습니다."
               : "") +
+          (failedDrafts.length > 0 ? ` 초안 ${failedDrafts.length}종은 브라우저 공간 부족으로 복원하지 못했습니다.` : "") +
           (reportText ? ` 정규화 보고: ${reportText}.` : ""),
       );
     } catch (e) {

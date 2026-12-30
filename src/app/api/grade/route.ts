@@ -1,11 +1,11 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE, authBlock, usageLimits } from "@/lib/auth";
-import { serverAiGuard, serverAiRecordTokens } from "@/lib/aiGuard";
+import { serverAiGuard, serverAiRecordTokens, serverAiRefundCall } from "@/lib/aiGuard";
 import { normalizeAiGrade, ruleBasedGrade } from "@/lib/grading";
 import { buildGradePrompt, normalizePromptVariant } from "@/lib/promptLab";
 import type { EssayQuestion } from "@/lib/types";
-import { callAi, hasAiProvider } from "@/lib/aiCall";
+import { callAi, hasAiProvider, hasPaidAiProvider } from "@/lib/aiCall";
 
 /**
  * AI 채점 라우트.
@@ -58,7 +58,7 @@ export async function POST(req: Request) {
 
   // 배치 75: 서버 가드(인스턴스 메모리, 최선 노력형). 한도 초과 시
   // 과금 호출 없이 규칙 기반 채점으로 폴백한다.
-  const guard = hasAiProvider() ? serverAiGuard(usageLimits()) : { ok: false, reason: undefined };
+  const guard = hasPaidAiProvider() ? serverAiGuard(usageLimits()) : { ok: true, reason: undefined };
   if (!hasAiProvider() || !guard.ok) {
     return NextResponse.json({
       grade: ruleBasedGrade(essay, answerText),
@@ -69,7 +69,8 @@ export async function POST(req: Request) {
 
   try {
     const outcome = await callAi(prompt, true);
-    serverAiRecordTokens(outcome.tokensIn + outcome.tokensOut);
+    if (!outcome.paidAttempted) serverAiRefundCall();
+    serverAiRecordTokens((outcome.attemptedTokensIn ?? outcome.tokensIn) + (outcome.attemptedTokensOut ?? outcome.tokensOut));
     const grade = normalizeAiGrade(extractJson(outcome.text), essay, outcome.provider);
     if (!grade) {
       // 배치 75: 해석 실패해도 성공한 호출의 토큰은 기록에 남긴다.

@@ -24,7 +24,7 @@ import { hashForAction, parseHashAction, type QuizIntentMode } from "@/lib/batch
 import { searchAll } from "@/lib/search";
 import { parseImportedState } from "@/lib/store";
 import { mergeSyncDownload } from "@/lib/batch63";
-import { createSaveSerializer, initialRawCandidates, loadStateFromIdbResult, saveStateToIdb } from "@/lib/idbStore";
+import { createSaveSerializer, initialRawCandidates, loadStateFromIdbResult, saveCorruptBackupToIdb, saveStateToIdb } from "@/lib/idbStore";
 import { celebrate } from "@/lib/celebrate";
 import { focusGoalKey, focusHeadline, normalizeFocusGoal } from "@/lib/focusGoal";
 const MobileSheet = dynamic(() => import("@/components/MobileSheet"));
@@ -70,7 +70,8 @@ import {
   createDebouncedSaver, reloadGuardDecision, type DebouncedSaver,
 } from "@/lib/batch65";
 import type { UpdateOptions } from "@/components/shared";
-import { fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
+import { fetchJsonWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
+import { highlightSegments, initialLoadSaveBlocked } from "@/lib/batch78";
 import TabErrorBoundary from "@/components/TabErrorBoundary";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
@@ -234,6 +235,10 @@ export default function Home() {
     else delete document.documentElement.dataset.theme;
   }, [theme]);
   const [recovered, setRecovered] = useState(false);
+  // 배치 78: 초기 로드 저장 가드(폴백본·손상 원본 보호)
+  const [saveBlocked, setSaveBlocked] = useState(false);
+  const saveBlockedRef = useRef(false);
+  const [corruptPreserved, setCorruptPreserved] = useState<boolean | null>(null);
   const [foreignSave, setForeignSave] = useState(false);
   // 배치 48: 저장 세대와 다른 탭 저장 배너 상태를 ref로도 들고 있어
   // update가 최신본을 덮지 않게 한다.
@@ -336,9 +341,8 @@ export default function Home() {
   }, [tab, loaded]);
 
   useEffect(() => {
-    fetchWithTimeout("/api/auth", {}, FETCH_TIMEOUTS.clientApi)
-      .then((r) => r.json())
-      .then(setAuth)
+    fetchJsonWithTimeout("/api/auth", {}, FETCH_TIMEOUTS.clientApi)
+      .then(({ data }) => setAuth(data as never))
       .catch(() => {
         // 조회 실패를 로컬 개발 모드로 오인하지 않는다. 서버 API는 각자 인증을 검사한다.
         setAuthOffline(true);
@@ -364,7 +368,12 @@ export default function Home() {
         return;
       }
       if (idbResult.status === "error" && localRaw) {
-        setStorageError("IndexedDB를 읽지 못해 localStorage 보관본으로 시작했습니다. 최신 기록이 아닐 수 있으니 백업이 있으면 대조하세요.");
+        // 배치 78: 오래된 폴백본으로 저장해 IDB 최신본을 덮지 않게 막는다.
+        if (initialLoadSaveBlocked({ idbError: true, startedFromLocalFallback: true, corruptPreserved: null })) {
+          saveBlockedRef.current = true;
+          setSaveBlocked(true);
+        }
+        setStorageError("IndexedDB를 읽지 못해 localStorage 보관본으로 시작했습니다. 최신 기록이 아닐 수 있어 저장을 막아 두었습니다. 새로고침해 IndexedDB가 읽히면 저장이 재개됩니다.");
       }
       const idbRaw = idbResult.status === "value" ? idbResult.raw : null;
       const candidates = initialRawCandidates(idbRaw, localRaw);
@@ -388,7 +397,7 @@ export default function Home() {
           baseStateRef.current = parsed;
           setState(parsed);
           generationRef.current = candidate.generation;
-          if (candidate.source === "local") {
+          if (candidate.source === "local" && idbResult.status !== "error") {
             // 폴백본이 최신이면 같은 세대로 IndexedDB에도 옮겨 둔다.
             void saveStateToIdb(wrapStoredState(JSON.stringify(parsed), candidate.generation, candidate.savedAt || Date.now()));
           }
@@ -399,15 +408,25 @@ export default function Home() {
         }
       }
       // 전부 손상: 원본을 지우지 않고 보관한 뒤 샘플로 시작한다.
-      // 이전 보관본이 있으면 덮어쓰지 않고 최신 보관본을 따로 둔다.
-      try {
-        const key = `${STORAGE_KEY}-corrupt-backup`;
-        const existing = localStorage.getItem(key);
-        if (!existing) localStorage.setItem(key, lastCorrupt ?? "");
-        else if (existing !== lastCorrupt) {
-          localStorage.setItem(`${key}-latest`, lastCorrupt ?? "");
-        }
-      } catch { /* 보관 실패 시에도 화면은 연다 */ }
+      // 배치 78: 팩 상태는 localStorage 쿼터를 넘을 수 있어 IDB 별도
+      // 키에 먼저 보관하고, 보관 성공 여부를 정직하게 안내한다.
+      let preserved = await saveCorruptBackupToIdb(lastCorrupt ?? "");
+      if (!preserved) {
+        try {
+          const key = `${STORAGE_KEY}-corrupt-backup`;
+          const existing = localStorage.getItem(key);
+          if (!existing) localStorage.setItem(key, lastCorrupt ?? "");
+          else if (existing !== lastCorrupt) {
+            localStorage.setItem(`${key}-latest`, lastCorrupt ?? "");
+          }
+          preserved = true;
+        } catch { preserved = false; }
+      }
+      setCorruptPreserved(preserved);
+      if (initialLoadSaveBlocked({ idbError: false, startedFromLocalFallback: false, corruptPreserved: preserved })) {
+        saveBlockedRef.current = true;
+        setSaveBlocked(true);
+      }
       setRecovered(true);
       const { seedState } = await import("@/lib/seed");
       if (cancelled) return;
@@ -451,6 +470,10 @@ export default function Home() {
   // JSON.stringify하고 그때 저장 세대를 확정한다. 크래시 유실 구간은
   // batch65.ts 머리말에 명시했다(마지막 400ms 안팎 + 쓰기 완료 전 종료).
   const flushSave = useCallback((next: AppState) => {
+    if (saveBlockedRef.current) {
+      setStorageError("저장이 막혀 있습니다. IndexedDB를 다시 읽거나 백업을 가져온 뒤 새로고침하세요. 지금 입력은 이 화면에만 있습니다.");
+      return;
+    }
     // 배치 70(P0): 다른 탭 저장이 감지된 상태(배너)에서 예약된
     // 디바운스 flush가 그대로 쓰면, 상대 탭을 닫은 뒤에는 상대
     // 기록이 저장소에서 사라진다. 병합 재로딩을 먼저 거치고,
@@ -557,6 +580,7 @@ export default function Home() {
                 toast.success("다른 탭의 최신 학습 기록을 불러왔습니다.");
               }
               baseStateRef.current = merged;
+              if (!idbReadError) { saveBlockedRef.current = false; setSaveBlocked(false); }
               generationRef.current = Math.max(generationRef.current, candidate.generation);
               foreignSaveRef.current = false;
               setForeignSave(false);
@@ -695,7 +719,7 @@ export default function Home() {
     if (authBusy || !password) return;
     setAuthBusy(true);
     try {
-      const res = await fetchWithTimeout("/api/auth", {
+      const { res, data } = await fetchJsonWithTimeout<{ error?: string }>("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
@@ -704,7 +728,6 @@ export default function Home() {
         setAuth((a) => (a ? { ...a, authed: true } : a));
         setAuthError("");
       } else {
-        const data = (await res.json().catch(() => null)) as { error?: string } | null;
         setAuthError(data?.error ?? "비밀번호가 다릅니다.");
       }
     } catch {
@@ -808,10 +831,13 @@ export default function Home() {
       <a className="skip-link" href="#main">본문으로 건너뛰기</a>
       <main id="main" data-tab={tab}>
       {storageError && <div className="banner danger" role="alert">{storageError}</div>}
+      {saveBlocked && !storageError && <div className="banner danger" role="alert">저장이 막혀 있습니다. 새로고침해 IndexedDB가 읽히거나 백업을 가져오면 재개됩니다.</div>}
       {recovered && (
         <div className="banner danger" role="alert">
-          저장된 데이터를 읽지 못해 샘플 데이터로 시작했습니다. 원본은 브라우저에
-          따로 보관했으니, 백업 JSON이 있으면 백업·사용량 탭에서 가져오세요.
+          저장된 데이터를 읽지 못해 샘플 데이터로 시작했습니다.
+          {corruptPreserved === false
+            ? " 원본 보관에 실패해 저장을 막아 두었습니다. 백업 JSON이 있으면 백업·사용량 탭에서 가져오세요."
+            : " 원본은 브라우저에 따로 보관했으니, 백업 JSON이 있으면 백업·사용량 탭에서 가져오세요."}
         </div>
       )}
       {foreignSave && (
@@ -1008,7 +1034,7 @@ export default function Home() {
             <div ref={searchRef}>
             {searchHits.map((hit, i) => (
               <div key={i} className="search-hit">
-                <span><span className="badge accent">{hit.kind}</span> {hit.title} <span className="muted">{hit.detail}</span></span>
+                <span><span className="badge accent">{hit.kind}</span> {highlightSegments(hit.title, debouncedQuery).map((seg, j) => seg.hit ? <mark key={j}>{seg.text}</mark> : <span key={j}>{seg.text}</span>)} <span className="muted">{highlightSegments(hit.detail, debouncedQuery).map((seg, j) => seg.hit ? <mark key={j}>{seg.text}</mark> : <span key={j}>{seg.text}</span>)}</span></span>
                 <button
                   className="ghost"
                   aria-label={`${hit.title}으로 이동`}
@@ -1023,7 +1049,7 @@ export default function Home() {
               <MobileSheet triggerLabel="검색 결과 시트로 보기" title="통합 검색 결과">
                 {searchHits.map((hit, i) => (
                   <div key={i} className="search-hit">
-                    <span><span className="badge accent">{hit.kind}</span> {hit.title} <span className="muted">{hit.detail}</span></span>
+                    <span><span className="badge accent">{hit.kind}</span> {highlightSegments(hit.title, debouncedQuery).map((seg, j) => seg.hit ? <mark key={j}>{seg.text}</mark> : <span key={j}>{seg.text}</span>)} <span className="muted">{highlightSegments(hit.detail, debouncedQuery).map((seg, j) => seg.hit ? <mark key={j}>{seg.text}</mark> : <span key={j}>{seg.text}</span>)}</span></span>
                   </div>
                 ))}
               </MobileSheet>
@@ -1054,8 +1080,8 @@ export default function Home() {
       {tab === "calc" && <TabErrorBoundary tab={tab}><CalcTab state={state} update={update} /></TabErrorBoundary>}
       {tab === "cards" && <TabErrorBoundary tab={tab}><CardsTab state={state} update={update} searchTarget={searchTarget} /></TabErrorBoundary>}
       {tab === "law" && <TabErrorBoundary tab={tab}><LawTab state={state} update={update} searchTarget={searchTarget} /></TabErrorBoundary>}
-      {tab === "tutor" && <TutorTab state={state} update={update} go={(t) => goTab(t as Tab)} />}
-      {tab === "stats" && <StatsTab state={state} update={update} go={(t) => goTab(t as Tab)} />}
+      {tab === "tutor" && <TabErrorBoundary tab={tab}><TutorTab state={state} update={update} go={(t) => goTab(t as Tab)} /></TabErrorBoundary>}
+      {tab === "stats" && <TabErrorBoundary tab={tab}><StatsTab state={state} update={update} go={(t) => goTab(t as Tab)} /></TabErrorBoundary>}
       {tab === "backup" && (
         <TabErrorBoundary tab={tab}>
           <BackupTab state={state} getState={getState} update={update} limits={auth.limits} />

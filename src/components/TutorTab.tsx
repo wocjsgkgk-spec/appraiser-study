@@ -17,7 +17,7 @@ import {
 import type { AppState } from "@/lib/types";
 import { runRagBenchmark, type RagBenchmarkResult } from "@/lib/batch44";
 import { uid } from "./shared";
-import { fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
+import { fetchJsonWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
 
 /**
  * AI 튜터: 등록된 조문·카드·문제를 근거로 질문에 답한다.
@@ -137,14 +137,11 @@ export default function TutorTab({
       }
     }
     try {
-      const res = await fetchWithTimeout("/api/tutor", {
+      const { res, data } = await fetchJsonWithTimeout<TutorResult & { error?: string }>("/api/tutor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: q, snippets: ranked }),
       }, FETCH_TIMEOUTS.grade);
-      const data = (await res.json().catch(() => null)) as
-        | (TutorResult & { error?: string })
-        | null;
       if (!res.ok || !data) {
         setError(data?.error ?? "튜터 응답을 받지 못했습니다.");
         return;

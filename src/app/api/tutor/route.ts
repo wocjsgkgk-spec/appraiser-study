@@ -1,8 +1,8 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE, authBlock, usageLimits } from "@/lib/auth";
-import { serverAiGuard, serverAiRecordTokens } from "@/lib/aiGuard";
-import { callAi, hasAiProvider } from "@/lib/aiCall";
+import { serverAiGuard, serverAiRecordTokens, serverAiRefundCall } from "@/lib/aiGuard";
+import { callAi, hasAiProvider, hasPaidAiProvider } from "@/lib/aiCall";
 import {
   buildTutorPrompt,
   citationWarning,
@@ -81,7 +81,7 @@ export async function POST(req: Request) {
     sourceUrl: s.sourceUrl ?? "",
   }));
 
-  const guard = hasAiProvider() ? serverAiGuard(usageLimits()) : { ok: false, reason: undefined };
+  const guard = hasPaidAiProvider() ? serverAiGuard(usageLimits()) : { ok: true, reason: undefined };
   if (!hasAiProvider() || !guard.ok) {
     return NextResponse.json({
       answer: extractiveAnswer(question, ranked),
@@ -93,7 +93,8 @@ export async function POST(req: Request) {
 
   try {
     const outcome = await callAi(buildTutorPrompt(question, ranked), false);
-    serverAiRecordTokens(outcome.tokensIn + outcome.tokensOut);
+    if (!outcome.paidAttempted) serverAiRefundCall();
+    serverAiRecordTokens((outcome.attemptedTokensIn ?? outcome.tokensIn) + (outcome.attemptedTokensOut ?? outcome.tokensOut));
     // 배치 66: 답변 인용 사후 검증. 없는 번호·인용 누락을 표시한다.
     const warning = citationWarning(verifyCitations(outcome.text, ranked));
     return NextResponse.json({

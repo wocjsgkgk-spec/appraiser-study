@@ -12,9 +12,16 @@ export interface AiOutcome {
   text: string;
   tokensIn: number;
   tokensOut: number;
+  /** 배치 78: 폴백으로 시도한 유료 제공자까지 합친 토큰(가드 기록용) */
+  attemptedTokensIn?: number;
+  attemptedTokensOut?: number;
+  /** 유료 제공자를 실제로 시도했는지(로컬만 성공하면 false) */
+  paidAttempted?: boolean;
 }
 
 const TIMEOUT_MS = 60_000;
+/** 배치 78: 전체 마감. 클라이언트 채점 타임아웃(150초)보다 짧게 둔다. */
+export const AI_TOTAL_DEADLINE_MS = 120_000;
 /** 배치 75: 전 제공자 출력 상한 통일(호출당 비용 상한). */
 export const AI_MAX_OUTPUT_TOKENS = 4096;
 
@@ -22,14 +29,14 @@ function env(name: string): string {
   return (process.env[name] ?? "").trim();
 }
 
-async function callLocal(prompt: string, jsonMode: boolean): Promise<AiOutcome> {
+async function callLocal(prompt: string, jsonMode: boolean, timeoutMs: number = TIMEOUT_MS): Promise<AiOutcome> {
   const base = normalizeLocalAiBaseUrl(env("LOCAL_AI_BASE_URL"));
   const model = env("LOCAL_AI_MODEL");
   if (!base || !model) throw new Error("로컬 AI 주소·모델 미설정");
   const key = env("LOCAL_AI_API_KEY");
   const res = await fetch(localAiChatUrl(base), {
     method: "POST",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: {
       "Content-Type": "application/json",
       ...(key ? { Authorization: `Bearer ${key}` } : {}),
@@ -54,13 +61,13 @@ async function callLocal(prompt: string, jsonMode: boolean): Promise<AiOutcome> 
   };
 }
 
-async function callGemini(prompt: string, jsonMode: boolean): Promise<AiOutcome> {
+async function callGemini(prompt: string, jsonMode: boolean, timeoutMs: number = TIMEOUT_MS): Promise<AiOutcome> {
   const model = env("GEMINI_MODEL") || "gemini-2.0-flash";
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: "POST",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       headers: { "Content-Type": "application/json", "x-goog-api-key": env("GEMINI_API_KEY") },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
@@ -81,11 +88,11 @@ async function callGemini(prompt: string, jsonMode: boolean): Promise<AiOutcome>
   };
 }
 
-async function callAnthropic(prompt: string): Promise<AiOutcome> {
+async function callAnthropic(prompt: string, timeoutMs: number = TIMEOUT_MS): Promise<AiOutcome> {
   const model = env("ANTHROPIC_MODEL") || "claude-sonnet-4-5";
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: {
       "Content-Type": "application/json",
       "x-api-key": env("ANTHROPIC_API_KEY"),
@@ -110,11 +117,11 @@ async function callAnthropic(prompt: string): Promise<AiOutcome> {
   };
 }
 
-async function callOpenAi(prompt: string, jsonMode: boolean): Promise<AiOutcome> {
+async function callOpenAi(prompt: string, jsonMode: boolean, timeoutMs: number = TIMEOUT_MS): Promise<AiOutcome> {
   const model = env("OPENAI_MODEL") || "gpt-4o-mini";
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${env("OPENAI_API_KEY")}`,
@@ -142,7 +149,7 @@ async function callOpenAi(prompt: string, jsonMode: boolean): Promise<AiOutcome>
 export interface ProviderAttempt {
   name: string;
   configured: boolean;
-  call: (prompt: string, jsonMode: boolean) => Promise<AiOutcome>;
+  call: (prompt: string, jsonMode: boolean, timeoutMs?: number) => Promise<AiOutcome>;
 }
 
 export function aiProviders(): ProviderAttempt[] {
@@ -155,20 +162,40 @@ export function aiProviders(): ProviderAttempt[] {
       call: callLocal,
     },
     { name: "gemini", configured: env("GEMINI_API_KEY").length > 0, call: callGemini },
-    { name: "anthropic", configured: env("ANTHROPIC_API_KEY").length > 0, call: (p) => callAnthropic(p) },
+    { name: "anthropic", configured: env("ANTHROPIC_API_KEY").length > 0, call: (p, _json, timeoutMs) => callAnthropic(p, timeoutMs) },
     { name: "openai", configured: env("OPENAI_API_KEY").length > 0, call: callOpenAi },
   ];
 }
 
-/** 설정된 제공자를 순서대로 시도한다. 전부 실패하면 마지막 오류를 던진다. */
+/**
+ * 설정된 제공자를 순서대로 시도한다. 전부 실패하면 마지막 오류를 던진다.
+ * 배치 78: 전체 마감 안에서만 다음 제공자를 시도하고, 빈 응답으로
+ * 넘어간 유료 제공자의 토큰도 합쳐 돌려준다(가드 누락 방지).
+ */
 export async function callAi(prompt: string, jsonMode: boolean): Promise<AiOutcome> {
   const configured = aiProviders().filter((p) => p.configured);
   if (configured.length === 0) throw new Error("AI 제공자 미설정");
+  const deadline = Date.now() + AI_TOTAL_DEADLINE_MS;
   let lastError: unknown = null;
+  let attemptedIn = 0;
+  let attemptedOut = 0;
+  let paidAttempted = false;
   for (const provider of configured) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      lastError = new Error("AI 전체 마감 시간을 넘겨 중단했습니다.");
+      break;
+    }
+    if (provider.name !== "local") paidAttempted = true;
     try {
-      const outcome = await provider.call(prompt, jsonMode);
-      if (outcome.text.trim()) return outcome;
+      const outcome = await provider.call(prompt, jsonMode, Math.min(TIMEOUT_MS, remaining));
+      if (provider.name !== "local") {
+        attemptedIn += outcome.tokensIn;
+        attemptedOut += outcome.tokensOut;
+      }
+      if (outcome.text.trim()) {
+        return { ...outcome, attemptedTokensIn: attemptedIn, attemptedTokensOut: attemptedOut, paidAttempted };
+      }
       lastError = new Error(`${provider.name} 빈 응답`);
     } catch (e) {
       lastError = e;
@@ -179,4 +206,9 @@ export async function callAi(prompt: string, jsonMode: boolean): Promise<AiOutco
 
 export function hasAiProvider(): boolean {
   return aiProviders().some((p) => p.configured);
+}
+
+/** 배치 78: 과금 가드는 유료 제공자가 설정됐을 때만 적용한다(로컬 제외). */
+export function hasPaidAiProvider(): boolean {
+  return aiProviders().some((p) => p.configured && p.name !== "local");
 }

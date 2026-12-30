@@ -429,6 +429,9 @@ export function parseImportedState(json: string): AppState {
           limitSeconds: Math.floor(clampNumber(m.limitSeconds, 0, 86400, 0)),
           maxScore: clampNumber(m.maxScore, 0, 10000, 0),
           totalScore: Math.min(clampNumber(m.maxScore, 0, 10000, 0), clampNumber(m.totalScore, 0, 10000, 0)),
+          ...(typeof m.year === "number" && m.year >= 2000 && m.year <= 2100
+            ? { year: Math.floor(m.year), subject: subject2(m.subject) }
+            : {}),
         }))).filter((m) => isValidTimestamp(m.at))
       : [],
     calcAttempts: Array.isArray(raw.calcAttempts)

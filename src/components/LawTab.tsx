@@ -32,7 +32,7 @@ import {
 } from "@/lib/gichul";
 import type { EssayQuestion, Question } from "@/lib/types";
 import { allocateRenderBudget, LIST_GLOBAL_CAP } from "@/lib/batch64";
-import { fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
+import { fetchJsonWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
 
 interface LawHit {
   lawName: string;
@@ -75,8 +75,9 @@ export default function LawTab({
   const [packMessage, setPackMessage] = useState("");
   const [packBusy, setPackBusy] = useState(false);
   const [gichulIndex, setGichulIndex] = useState<GichulIndexItem[] | null>(null);
-  const pack = publicPackStatus(state);
-  const packDist = publicPackDistribution();
+  // 배치 78: 렌더마다 팩 전체를 다시 만들지 않는다.
+  const pack = useMemo(() => publicPackStatus(state), [state]);
+  const packDist = useMemo(() => publicPackDistribution(), []);
   const audit = useMemo(
     () => packAudit(publicStatutes(), publicCards("2000-01-01"), publicQuestions(), publicEssays()),
     [],
@@ -127,12 +128,14 @@ export default function LawTab({
     setPackMessage("공개 자료 팩과 공식 기출을 내려받는 중입니다…");
     try {
       const [r1, r2, r3] = await Promise.all([
-        fetchWithTimeout("/data/gichul1.json", {}, FETCH_TIMEOUTS.packData), fetchWithTimeout("/data/gichul2.json", {}, FETCH_TIMEOUTS.packData), fetchWithTimeout("/data/related1.json", {}, FETCH_TIMEOUTS.packData),
+        fetchJsonWithTimeout<{ questions: Question[] }>("/data/gichul1.json", {}, FETCH_TIMEOUTS.packData),
+        fetchJsonWithTimeout<{ essays: EssayQuestion[] }>("/data/gichul2.json", {}, FETCH_TIMEOUTS.packData),
+        fetchJsonWithTimeout<{ questions: Question[] }>("/data/related1.json", {}, FETCH_TIMEOUTS.packData),
       ]);
-      if (!r1.ok || !r2.ok || !r3.ok) throw new Error("gichul fetch failed");
-      const d1 = (await r1.json()) as { questions: Question[] };
-      const d2 = (await r2.json()) as { essays: EssayQuestion[] };
-      const d3 = (await r3.json()) as { questions: Question[] };
+      if (!r1.res.ok || !r2.res.ok || !r3.res.ok || !r1.data || !r2.data || !r3.data) throw new Error("gichul fetch failed");
+      const d1 = r1.data;
+      const d2 = r2.data;
+      const d3 = r3.data;
       let msg = "";
       await update((s) => {
         const r = mergePublicPack(s, todayKey());
@@ -167,9 +170,8 @@ export default function LawTab({
   async function loadGichulIndex() {
     if (gichulIndex) return;
     try {
-      const res = await fetchWithTimeout("/data/gichul-index.json", {}, FETCH_TIMEOUTS.packData);
-      const data = (await res.json()) as { items: GichulIndexItem[] };
-      setGichulIndex(data.items);
+      const { data } = await fetchJsonWithTimeout<{ items: GichulIndexItem[] }>("/data/gichul-index.json", {}, FETCH_TIMEOUTS.packData);
+      setGichulIndex(data?.items ?? []);
     } catch {
       setGichulIndex([]);
     }
@@ -195,15 +197,14 @@ export default function LawTab({
   async function search() {
     setMessage("조회 중...");
     try {
-      const res = await fetchWithTimeout(`/api/law?query=${encodeURIComponent(query)}`, {}, FETCH_TIMEOUTS.clientApi);
-      const data = (await res.json()) as { hits?: LawHit[]; error?: string };
+      const { res, data } = await fetchJsonWithTimeout<{ hits?: LawHit[]; error?: string }>(`/api/law?query=${encodeURIComponent(query)}`, {}, FETCH_TIMEOUTS.clientApi);
       if (!res.ok) {
         setHits([]);
-        setMessage(data.error ?? "조회 실패");
+        setMessage(data?.error ?? "조회 실패");
         return;
       }
-      setHits(data.hits ?? []);
-      setMessage(data.hits?.length ? "" : "검색 결과가 없습니다.");
+      setHits(data?.hits ?? []);
+      setMessage(data?.hits?.length ? "" : "검색 결과가 없습니다.");
     } catch {
       setMessage("조회 중 오류가 발생했습니다.");
     }
@@ -216,19 +217,18 @@ export default function LawTab({
     }
     setMessage(`${hit.lawName} 조문을 가져오는 중...`);
     try {
-      const res = await fetchWithTimeout(`/api/law?lawId=${encodeURIComponent(hit.lawId)}`, {}, FETCH_TIMEOUTS.clientApi);
-      const data = (await res.json()) as { articles?: LawArticle[]; error?: string };
+      const { res, data } = await fetchJsonWithTimeout<{ articles?: LawArticle[]; error?: string }>(`/api/law?lawId=${encodeURIComponent(hit.lawId)}`, {}, FETCH_TIMEOUTS.clientApi);
       if (!res.ok) {
         setArticles([]);
         setArticleHit(null);
-        setMessage(data.error ?? "조문 조회 실패");
+        setMessage(data?.error ?? "조문 조회 실패");
         return;
       }
-      setArticles(data.articles ?? []);
+      setArticles(data?.articles ?? []);
       setArticleHit(hit);
       setArticleFilter("");
       setMessage(
-        data.articles?.length
+        data?.articles?.length
           ? `조문 ${data.articles.length}개를 가져왔습니다. 등록 폼에 채우거나 바로 등록하세요. 등록 전 원문과 대조하는 것이 좋습니다.`
           : "조문을 찾지 못했습니다. 응답 형식이 다를 수 있으니 원문 링크에서 확인해 직접 등록하세요.",
       );

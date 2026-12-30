@@ -31,7 +31,7 @@ test("배치 49·50 기출 데이터셋: 1차 2520·2차 156·색인 범위", ()
     assert.ok(e.prompt.includes("공식 모범답안·채점기준은 공개되지 않아"));
     assert.ok(e.rubric.some((r) => r.axis === "law"));
     assert.ok(e.rubric.some((r) => r.axis === "ai"));
-    assert.equal(e.rubric.reduce((a, r) => a + r.maxScore, 0), 30);
+    assert.ok([10,15,20,30,35,40].includes(Math.round(e.rubric.reduce((a, r) => a + r.maxScore, 0)))); // 배치 78 실제 배점
   }
   // 스캔본으로 빠진 범위가 기록돼 있다.
   assert.equal(d2.skipped.length, 0); // 배치 56 전 문항 반영

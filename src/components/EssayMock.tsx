@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ruleBasedGrade } from "@/lib/grading";
 import {
   answerVolume,
@@ -8,7 +8,8 @@ import {
   formatClock,
   pickEssayMock,
 } from "@/lib/training";
-import type { AppState, EssayQuestion, GradeResult } from "@/lib/types";
+import { SUBJECTS_2, type AppState, type EssayQuestion, type GradeResult, type Subject2 } from "@/lib/types";
+import { availableEssayYears, essayYearSubjectSet } from "@/lib/batch78";
 import GradeView from "./GradeView";
 import TimerBar from "./TimerBar";
 import { gradeEssayViaApi, uid, type Updater } from "./shared";
@@ -37,6 +38,12 @@ export default function EssayMock({
   update: Updater;
 }) {
   const [limitMinutes, setLimitMinutes] = useState(100);
+  const [mode, setMode] = useState<"mixed" | "year">("mixed");
+  const years = useMemo(() => availableEssayYears(state.essays), [state.essays]);
+  const [year, setYear] = useState(0);
+  const [subject, setSubject] = useState<Subject2>(SUBJECTS_2[0]);
+  const [setInfo, setSetInfo] = useState<{ year: number; subject: Subject2 } | null>(null);
+  const effectiveYear = year || years[0] || 0;
   const [autoSubmit, setAutoSubmit] = useState(false);
   const [picked, setPicked] = useState<EssayQuestion[] | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -69,10 +76,11 @@ export default function EssayMock({
           answers,
           limitMinutes,
           savedAt: new Date().toISOString(),
+          ...(setInfo ? { year: setInfo.year, subject: setInfo.subject } : {}),
         }),
       );
     } catch { /* 저장 실패 시에도 작성은 계속 */ }
-  }, [picked, answers, limitMinutes]);
+  }, [picked, answers, limitMinutes, setInfo]);
 
   function resumeDraft() {
     if (!savedDraft) return;
@@ -85,6 +93,8 @@ export default function EssayMock({
       return;
     }
     setLimitMinutes(savedDraft.limitMinutes);
+    setSetInfo(savedDraft.year && savedDraft.subject && SUBJECTS_2.includes(savedDraft.subject as Subject2)
+      ? { year: savedDraft.year, subject: savedDraft.subject as Subject2 } : null);
     setPicked(questions);
     setAnswers(savedDraft.answers);
     setCurrent(0);
@@ -101,8 +111,11 @@ export default function EssayMock({
     if (freshDraft) setSavedDraft(freshDraft);
     // 이어풀기 초안이 있으면 확인 없이 지우지 않는다(배치 31).
     if (freshDraft && !window.confirm("임시저장된 모의고사 답안이 있습니다. 새로 시작하면 그 답안은 지워집니다. 계속할까요?")) return;
-    const questions = pickEssayMock(state.essays, Date.now() % 100000);
-    if (questions.length === 0) return;
+    const set = mode === "year" && effectiveYear
+      ? essayYearSubjectSet(state.essays, effectiveYear, subject) : null;
+    const questions = set ? set.essays : pickEssayMock(state.essays, Date.now() % 100000);
+    if (questions.length === 0) { setError("선택한 연도·과목의 공식 기출이 없습니다. 공개 자료 팩을 적용했는지 확인하세요."); return; }
+    setSetInfo(set ? { year: set.year, subject: set.subject } : null);
     setPicked(questions);
     setAnswers({});
     setCurrent(0);
@@ -165,6 +178,7 @@ export default function EssayMock({
             limitSeconds: limitMinutes * 60,
             totalScore: Math.round(graded.reduce((sum, g) => sum + finalGradeTotal(g.grade), 0) * 10) / 10,
             maxScore: graded.reduce((sum, g) => sum + g.grade.maxTotal, 0),
+            ...(setInfo ? { year: setInfo.year, subject: setInfo.subject } : {}),
           },
         ],
       }));
@@ -207,7 +221,7 @@ export default function EssayMock({
 
   return (
     <div className="card">
-      <h3>2차 모의고사 (과목별 1문항 · 시간 제한 · 제출 후 첨삭 채점)</h3>
+      <h3>2차 모의고사 (혼합 3문항 또는 연도×과목 4문항 실전 세트)</h3>
       {!picked && !results && savedDraft && (
         <div className="banner" role="status">
           제출하지 않은 모의고사 답안이 임시저장돼 있습니다
@@ -228,17 +242,33 @@ export default function EssayMock({
       {!picked && !results && (
         <>
           <p className="muted">
-            등록된 논술 {state.essays.length}문항에서 감정평가실무·감정평가이론·
-            감정평가 및 보상법규 과목별로 1문항씩 출제합니다. 제출하면 문항별
-            첨삭 채점 결과와 소요 시간이 기록됩니다.
+            혼합은 과목별 1문항씩 3문항, 연도×과목 실전 세트는 공식 기출
+            한 과목 4문항(합계 100점)을 출제합니다. 컴퓨터 작성 모의이며,
+            자필 답안은 각 문항의 자필 업로드에서 따로 첨삭하세요.
           </p>
           <div className="row">
+            <select style={{ maxWidth: 180, flex: "1 1 150px" }} value={mode} aria-label="모의고사 방식"
+              onChange={(e) => { const m = e.target.value as "mixed" | "year"; setMode(m); if (m === "year") setLimitMinutes(120); }}>
+              <option value="mixed">과목 혼합 3문항</option>
+              <option value="year">연도×과목 실전 4문항</option>
+            </select>
+            {mode === "year" && (<>
+              <select style={{ maxWidth: 140, flex: "1 1 110px" }} value={effectiveYear} aria-label="연도"
+                onChange={(e) => setYear(Number(e.target.value))}>
+                {years.map((y) => <option key={y} value={y}>{y}년</option>)}
+              </select>
+              <select style={{ maxWidth: 220, flex: "1 1 170px" }} value={subject} aria-label="과목"
+                onChange={(e) => setSubject(e.target.value as Subject2)}>
+                {SUBJECTS_2.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </>)}
             <select
               style={{ maxWidth: 180, flex: "1 1 150px" }}
               value={limitMinutes}
               onChange={(e) => setLimitMinutes(Number(e.target.value))}
               aria-label="제한 시간"
             >
+              {!ESSAY_TIME_PRESETS.some((p) => p.minutes === 120) && <option value={120}>120분 (실전)</option>}
               {ESSAY_TIME_PRESETS.map((p) => (
                 <option key={p.minutes} value={p.minutes}>
                   {p.label}
@@ -265,9 +295,10 @@ export default function EssayMock({
             <table>
               <thead>
                 <tr>
-                  <th>일시</th>
-                  <th>점수</th>
-                  <th>소요 / 제한</th>
+                  <th scope="col">일시</th>
+                  <th scope="col">세트</th>
+                  <th scope="col">점수</th>
+                  <th scope="col">소요 / 제한</th>
                 </tr>
               </thead>
               <tbody>
@@ -277,6 +308,7 @@ export default function EssayMock({
                   .map((m) => (
                     <tr key={m.id}>
                       <td>{localDateKey(m.at)}</td>
+                      <td>{m.year ? `${m.year}년 ${m.subject ?? ""}` : "혼합"}</td>
                       <td>
                         {m.totalScore} / {m.maxScore}점
                       </td>

@@ -10,9 +10,11 @@
  */
 
 export interface AiGuardState {
-  /** 한국시간 날짜 키(YYYY-MM-DD) */
+  /** 한국시간 날짜 키(YYYY-MM-DD). 일 호출 카운터 기준 */
   day: string;
   calls: number;
+  /** 한국시간 월 키(YYYY-MM). 월 토큰 카운터 기준(배치 78 분리) */
+  month: string;
   tokens: number;
 }
 
@@ -20,8 +22,24 @@ export function kstDayKey(nowMs: number): string {
   return new Date(nowMs + 9 * 3600_000).toISOString().slice(0, 10);
 }
 
+export function kstMonthKey(nowMs: number): string {
+  return kstDayKey(nowMs).slice(0, 7);
+}
+
 export function emptyAiGuard(nowMs: number): AiGuardState {
-  return { day: kstDayKey(nowMs), calls: 0, tokens: 0 };
+  return { day: kstDayKey(nowMs), calls: 0, month: kstMonthKey(nowMs), tokens: 0 };
+}
+
+/** 날짜가 바뀌면 일 호출만, 달이 바뀌면 월 토큰까지 새로 시작한다. */
+function rollGuard(state: AiGuardState, nowMs: number): AiGuardState {
+  const today = kstDayKey(nowMs);
+  const month = kstMonthKey(nowMs);
+  return {
+    day: today,
+    calls: state.day === today ? state.calls : 0,
+    month,
+    tokens: state.month === month ? state.tokens : 0,
+  };
 }
 
 /**
@@ -33,8 +51,7 @@ export function reserveAiCall(
   nowMs: number,
   limits: { dailyCallLimit: number; monthlyTokenLimit: number },
 ): { state: AiGuardState; ok: boolean; reason?: string } {
-  const today = kstDayKey(nowMs);
-  const base = state.day === today ? state : emptyAiGuard(nowMs);
+  const base = rollGuard(state, nowMs);
   if (base.calls >= limits.dailyCallLimit) {
     return {
       state: base,
@@ -46,7 +63,7 @@ export function reserveAiCall(
     return {
       state: base,
       ok: false,
-      reason: `AI 토큰 한도(${limits.monthlyTokenLimit.toLocaleString("ko-KR")})에 닿아 무료 대체로 답했습니다. 한도는 환경변수 AI_FREE_MONTHLY_TOKEN_LIMIT로 조정할 수 있습니다.`,
+      reason: `이번 달 AI 토큰 한도(${limits.monthlyTokenLimit.toLocaleString("ko-KR")})에 닿아 무료 대체로 답했습니다. 한도는 환경변수 AI_FREE_MONTHLY_TOKEN_LIMIT로 조정할 수 있습니다.`,
     };
   }
   return { state: { ...base, calls: base.calls + 1 }, ok: true };
@@ -58,8 +75,7 @@ export function recordAiTokens(
   nowMs: number,
   tokens: number,
 ): AiGuardState {
-  const today = kstDayKey(nowMs);
-  const base = state.day === today ? state : emptyAiGuard(nowMs);
+  const base = rollGuard(state, nowMs);
   const add = Number.isFinite(tokens) && tokens > 0 ? Math.floor(tokens) : 0;
   return { ...base, tokens: base.tokens + add };
 }
@@ -78,4 +94,13 @@ export function serverAiGuard(
 
 export function serverAiRecordTokens(tokens: number, nowMs: number = Date.now()): void {
   guardState = recordAiTokens(guardState, nowMs, tokens);
+}
+
+/** 로컬 AI만으로 성공해 유료 시도가 없었으면 예약한 호출 수를 돌려준다. */
+export function refundAiCall(state: AiGuardState, nowMs: number): AiGuardState {
+  const base = rollGuard(state, nowMs);
+  return { ...base, calls: Math.max(0, base.calls - 1) };
+}
+export function serverAiRefundCall(nowMs: number = Date.now()): void {
+  guardState = refundAiCall(guardState, nowMs);
 }

@@ -90,7 +90,7 @@ test("배치 37 보기 섞기 배선: 기록은 원래 보기 번호로 저장�
   assert.match(quiz, /보기 순서 섞기/);
   const stats = read("../src/components/StatsTab.tsx");
   assert.match(stats, /choiceOrder\(q\.id, q\.choices\.length, mockSeed\)/);
-  assert.match(stats, /\[q\.id\]: original/);
+  assert.match(stats, /\[id\]: original/); // 배치 78 메모 목록 콜백
   // 이어풀기 초안은 시작 시각 씨앗으로 같은 순서를 복원한다.
   assert.match(stats, /savedDraft\.startedAt % 1000003/);
 });

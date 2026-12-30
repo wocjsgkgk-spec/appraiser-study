@@ -29,6 +29,8 @@ const OUTLINE_MARKERS = [
 // 조사 붙은 형태를 걸러, 문제문 베끼기가 예시 목차보다 잘 받는 왜곡을 줄인다.
 const DERIVE_STOP_TERMS = new Set([
   "채점기준", "모범답안", "예시목차", "직접작성", "공식", "해설", "키워드",
+  // 법령명 정규식 파편(배치 78 실측: 지방법·관련법·특례법 등)
+  "관련법", "지방법", "특례법", "해당법", "관계법",
   "다음", "문제", "경우", "대해", "관해", "설명", "검토", "하시오", "답하시오",
   "출처", "직접", "작성", "예시", "목차", "기준", "항목", "내용", "사항",
 ]);
@@ -37,7 +39,20 @@ function stripParticle(word: string): string {
   const stripped = word.replace(PARTICLE_SUFFIX, "");
   return stripped.length >= 2 ? stripped : word;
 }
-export function deriveRubricKeywords(essay: EssayQuestion, axis: "law" | "ai"): string[] {
+const CALC_TERMS = [
+  "공시지가기준법", "거래사례비교법", "수익환원법", "원가법", "개발법",
+  "시산가액", "기준시점", "사정보정", "시점수정", "지역요인", "개별요인",
+  "요인비교", "순수익", "환원율", "재조달원가", "감가수정", "표준지",
+  "비교표준지", "최종 감정평가액", "감정평가액", "단위면적", "면적",
+];
+const LOGIC_TERMS = ["요건", "적용", "인과관계", "따라서", "결론", "검토", "판단"];
+const STRUCTURE_TERMS = ["서론", "본론", "결론", "목차", "Ⅰ", "Ⅱ", "Ⅲ"];
+
+export function deriveRubricKeywords(
+  essay: EssayQuestion,
+  axis: "law" | "ai",
+  rubricId?: string,
+): string[] {
   // 안내 문구를 먼저 지워 오염 키워드가 추출되지 않게 한다.
   const model = (essay.modelAnswer ?? "")
     .replace(/공식\s*(채점기준|모범답안)[^\n.]*/g, " ")
@@ -50,7 +65,19 @@ export function deriveRubricKeywords(essay: EssayQuestion, axis: "law" | "ai"): 
   const lawTerms = [...terms].filter(
     (t) => t.length >= 2 && t.length <= 20 && !DERIVE_STOP_TERMS.has(t),
   );
-  if (axis === "law") return lawTerms.slice(0, 8);
+  // 배치 78: 축 공유가 아니라 항목별로 다른 키워드셋을 쓴다.
+  if (rubricId === "calc" || rubricId === "data-calc") {
+    const found = CALC_TERMS.filter((t) => text.includes(t));
+    if (found.length > 0) return found.slice(0, 8);
+  }
+  if (axis === "law" && lawTerms.length > 0) return lawTerms.slice(0, 8);
+  if (rubricId === "logic") {
+    const found = LOGIC_TERMS.filter((t) => model.includes(t) || t === "결론");
+    return [...new Set(found)].slice(0, 6);
+  }
+  if (rubricId === "structure") return STRUCTURE_TERMS.slice(0, 5);
+  // 법령 축 키워드가 0개면(43문항) 예시 목차 핵심 용어로 폴백해
+  // 만점 상한이 구조적으로 잘리지 않게 한다. 확인 필요 표시는 유지된다.
   // AI 축: 예시 목차의 핵심 명사를 우선한다. 문제문에서 뽑으면 문제문을
   // 그대로 베낀 답안이 만점에 가까워지는 왜곡이 생긴다(배치 77 실측).
   const source = model.trim().length >= 20 ? model : essay.prompt;
@@ -78,7 +105,7 @@ export function ruleBasedGrade(
     // 답안과 무관하게 항상 15/30이 됐다. 문제문·예시 목차에서 법령명·
     // 조문·핵심 용어를 자동 추출해 실제 포함 여부로 채점하고, 추출도
     // 안 되면 0점+확인 필요로 표시한다(빈 답안은 0점).
-    const keywords = rubric.keywords.length > 0 ? rubric.keywords : deriveRubricKeywords(essay, rubric.axis);
+    const keywords = rubric.keywords.length > 0 ? rubric.keywords : deriveRubricKeywords(essay, rubric.axis, rubric.id);
     const found = keywords.filter((k) => answerText.includes(k));
     const missing = keywords.filter((k) => !answerText.includes(k));
     const ratio = keywords.length === 0 ? 0 : found.length / keywords.length;
@@ -97,7 +124,12 @@ export function ruleBasedGrade(
       missingKeywords: missing,
       // 법령 근거를 제시할 수 없는 법령 축 항목은 감점 확정으로 보지 않고
       // 확인 필요로 표시한다(근거 없는 감점 금지 원칙).
-      needsCheck: keywords.length === 0 || (rubric.axis === "law" && !rubric.legalBasis) ? true : undefined,
+      needsCheck:
+        keywords.length === 0 ||
+        (rubric.axis === "law" && rubric.keywords.length === 0) ||
+        (rubric.axis === "law" && !rubric.legalBasis)
+          ? true
+          : undefined,
     });
 
     if (missing.length > 0) {

@@ -9,7 +9,7 @@ import {
   syncWriteMode,
   validateSyncPayload,
 } from "@/lib/sync";
-import { fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
+import { fetchJsonWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
 
 /**
  * 기기 간 동기화: AppState 전체를 Supabase 테이블 appraiser_state의
@@ -43,7 +43,7 @@ function headers(key: string): Record<string, string> {
 }
 
 async function fetchRow(cfg: { url: string; key: string }) {
-  const res = await fetchWithTimeout(
+  const { res, data } = await fetchJsonWithTimeout(
     `${cfg.url}/rest/v1/appraiser_state?id=eq.main&select=state,updated_at`,
     { headers: headers(cfg.key), cache: "no-store" }, FETCH_TIMEOUTS.serverExternal,
   );
@@ -55,7 +55,7 @@ async function fetchRow(cfg: { url: string; key: string }) {
         : `Supabase 조회 실패 (HTTP ${res.status}). SUPABASE_URL과 서비스롤 키를 확인하세요.`,
     );
   }
-  return parseSyncRow(await res.json());
+  return parseSyncRow(data);
 }
 
 export async function GET() {
@@ -124,8 +124,8 @@ export async function PUT(req: Request) {
     // 그 행을 덮지 않고 충돌로 답한다.
     const mode = syncWriteMode(force, baseUpdatedAt);
     const conditional = mode === "conditional-patch";
-    const res = conditional
-      ? await fetchWithTimeout(
+    const { res, data: writeData } = conditional
+      ? await fetchJsonWithTimeout(
           `${cfg.url}/rest/v1/appraiser_state?id=eq.main&updated_at=eq.${encodeURIComponent(baseUpdatedAt as string)}`,
           {
             method: "PATCH",
@@ -135,13 +135,13 @@ export async function PUT(req: Request) {
           }, FETCH_TIMEOUTS.serverExternal,
         )
       : mode === "insert-only"
-        ? await fetchWithTimeout(`${cfg.url}/rest/v1/appraiser_state`, {
+        ? await fetchJsonWithTimeout(`${cfg.url}/rest/v1/appraiser_state`, {
             method: "POST",
             headers: { ...headers(cfg.key), Prefer: "return=representation" },
             body: JSON.stringify({ id: "main", state, updated_at: now }),
             cache: "no-store",
           }, FETCH_TIMEOUTS.serverExternal)
-        : await fetchWithTimeout(`${cfg.url}/rest/v1/appraiser_state?on_conflict=id`, {
+        : await fetchJsonWithTimeout(`${cfg.url}/rest/v1/appraiser_state?on_conflict=id`, {
             method: "POST",
             headers: {
               ...headers(cfg.key),
@@ -163,7 +163,7 @@ export async function PUT(req: Request) {
       );
     }
     if (conditional && res.ok) {
-      const rows = await res.json().catch(() => null);
+      const rows = writeData;
       if (!Array.isArray(rows) || rows.length === 0) {
         const current = await fetchRow(cfg).catch(() => null);
         return json(
@@ -190,7 +190,7 @@ export async function PUT(req: Request) {
         502,
       );
     }
-    const saved = parseSyncRow(await res.json().catch(() => null));
+    const saved = parseSyncRow(writeData);
     return json({ ok: true, updatedAt: saved?.updatedAt || now });
   } catch (e) {
     return json(

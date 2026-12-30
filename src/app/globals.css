@@ -2443,3 +2443,11 @@ nav.tabs button.active{color:var(--accent-contrast)}
 @media (min-width:1500px){
   .queue-list{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* 배치 78 코드 리뷰: 시스템 다크에서 뒤쪽 :root 골드가 다크 값을 덮던 문제 수정.
+   강제 다크(html[data-theme=dark])는 기존 규칙 유지, 모바일 레이아웃 규칙은 건드리지 않는다. */
+@media (prefers-color-scheme: dark){
+  html:not([data-theme="light"]){--gold:#e3b959;--gold-soft:#38300f;--gold-line:#6f5c22}
+}
+mark{background:var(--gold-soft);color:inherit;padding:0 .08em;border-radius:3px}
+main[data-tab="law"] a{overflow-wrap:anywhere}
