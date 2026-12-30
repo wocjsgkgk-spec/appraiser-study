@@ -15,6 +15,8 @@ export interface AiOutcome {
 }
 
 const TIMEOUT_MS = 60_000;
+/** 배치 75: 전 제공자 출력 상한 통일(호출당 비용 상한). */
+export const AI_MAX_OUTPUT_TOKENS = 4096;
 
 function env(name: string): string {
   return (process.env[name] ?? "").trim();
@@ -34,6 +36,7 @@ async function callLocal(prompt: string, jsonMode: boolean): Promise<AiOutcome> 
     },
     body: JSON.stringify({
       model,
+      max_tokens: AI_MAX_OUTPUT_TOKENS,
       ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
       messages: [{ role: "user", content: prompt }],
     }),
@@ -61,7 +64,7 @@ async function callGemini(prompt: string, jsonMode: boolean): Promise<AiOutcome>
       headers: { "Content-Type": "application/json", "x-goog-api-key": env("GEMINI_API_KEY") },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        ...(jsonMode ? { generationConfig: { responseMimeType: "application/json" } } : {}),
+        generationConfig: { maxOutputTokens: AI_MAX_OUTPUT_TOKENS, ...(jsonMode ? { responseMimeType: "application/json" } : {}) },
       }),
     },
   );
@@ -90,7 +93,7 @@ async function callAnthropic(prompt: string): Promise<AiOutcome> {
     },
     body: JSON.stringify({
       model,
-      max_tokens: 4096,
+      max_tokens: AI_MAX_OUTPUT_TOKENS,
       messages: [{ role: "user", content: prompt }],
     }),
   });
@@ -118,6 +121,7 @@ async function callOpenAi(prompt: string, jsonMode: boolean): Promise<AiOutcome>
     },
     body: JSON.stringify({
       model,
+      max_tokens: AI_MAX_OUTPUT_TOKENS,
       ...(jsonMode ? { response_format: { type: "json_object" } } : {}),
       messages: [{ role: "user", content: prompt }],
     }),

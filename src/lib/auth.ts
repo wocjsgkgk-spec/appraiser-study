@@ -66,8 +66,41 @@ export function checkPassword(input: unknown, env: AuthEnv = process.env): boole
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-export function sessionToken(env: AuthEnv = process.env): string {
-  return tokenFor(appPassword(env));
+/** 배치 75: 세션 수명(일). 기본 30일, 환경변수로 1~90일 조정. */
+export function sessionDays(env: AuthEnv = process.env): number {
+  const n = Number(env.APP_SESSION_DAYS ?? "30");
+  return Number.isFinite(n) ? Math.min(90, Math.max(1, Math.floor(n))) : 30;
+}
+
+function sessionSignature(password: string, exp: number): string {
+  return createHash("sha256")
+    .update(`appraiser-study-session:${password}:${exp}`)
+    .digest("hex");
+}
+
+/**
+ * 배치 75: 만료시각을 서명에 묶은 세션 토큰(v2.<exp>.<sig>).
+ * 이전 고정 해시 토큰은 복사하면 무기한 유효했다. 이제 서버가
+ * 만료를 검증하므로 쿠키를 복사해도 수명이 지나면 통하지 않는다.
+ * 기존 쿠키는 다음 방문 때 1회 재로그인으로 교체된다.
+ */
+export function sessionToken(env: AuthEnv = process.env, nowMs: number = Date.now()): string {
+  const exp = Math.floor(nowMs / 1000) + sessionDays(env) * 86400;
+  return `v2.${exp}.${sessionSignature(appPassword(env), exp)}`;
+}
+
+/** 토큰 만료시각(초). 형식이 다르거나 서명이 틀리면 null. */
+export function sessionExpiry(
+  cookieValue: string | undefined,
+  env: AuthEnv = process.env,
+): number | null {
+  if (!cookieValue) return null;
+  const m = /^v2\.(\d{1,12})\.([0-9a-f]{64})$/.exec(cookieValue);
+  if (!m) return null;
+  const exp = Number(m[1]);
+  const a = Buffer.from(m[2]);
+  const b = Buffer.from(sessionSignature(appPassword(env), exp));
+  return a.length === b.length && timingSafeEqual(a, b) ? exp : null;
 }
 
 export function isAuthed(
@@ -77,10 +110,11 @@ export function isAuthed(
   const state = gateState(env);
   if (state === "local-open") return true;
   if (state === "misconfigured") return false;
-  if (!cookieValue) return false;
-  const a = Buffer.from(cookieValue);
-  const b = Buffer.from(sessionToken(env));
-  return a.length === b.length && timingSafeEqual(a, b);
+  const exp = sessionExpiry(cookieValue, env);
+  if (exp === null) return false;
+  const nowSec = Math.floor(Date.now() / 1000);
+  // 만료됐거나, 발급 수명보다 훨씬 먼 미래로 조작된 토큰은 거부한다.
+  return exp > nowSec && exp <= nowSec + (sessionDays(env) + 1) * 86400;
 }
 
 /**

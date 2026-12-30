@@ -7,6 +7,7 @@ import {
   gateEnabled,
   gateState,
   isAuthed,
+  sessionDays,
   sessionToken,
   usageLimits,
 } from "@/lib/auth";
@@ -73,8 +74,22 @@ export async function POST(req: Request) {
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 30,
+      maxAge: 60 * 60 * 24 * sessionDays(),
     });
   }
+  return res;
+}
+
+/** 배치 75: 로그아웃. 쿠키를 지운다(토큰 자체는 만료시각까지 유효하나
+ *  이 기기에서는 사라진다. 전 기기 폐기는 비밀번호 변경으로 한다). */
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true });
+  res.cookies.set(AUTH_COOKIE, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
   return res;
 }

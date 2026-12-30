@@ -274,6 +274,7 @@ export default function CalcTab({
                   ))}
               </label>
               <input
+                type="text"
                 inputMode="decimal"
                 placeholder={`숫자 입력 (${step.unit})`}
                 value={inputs[i] ?? ""}

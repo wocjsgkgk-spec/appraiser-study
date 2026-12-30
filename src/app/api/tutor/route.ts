@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { AUTH_COOKIE, authBlock } from "@/lib/auth";
+import { AUTH_COOKIE, authBlock, usageLimits } from "@/lib/auth";
+import { serverAiGuard, serverAiRecordTokens } from "@/lib/aiGuard";
 import { callAi, hasAiProvider } from "@/lib/aiCall";
 import {
   buildTutorPrompt,
@@ -80,17 +81,19 @@ export async function POST(req: Request) {
     sourceUrl: s.sourceUrl ?? "",
   }));
 
-  if (!hasAiProvider()) {
+  const guard = hasAiProvider() ? serverAiGuard(usageLimits()) : { ok: false, reason: undefined };
+  if (!hasAiProvider() || !guard.ok) {
     return NextResponse.json({
       answer: extractiveAnswer(question, ranked),
       citations,
       usage: { provider: "extractive", tokensIn: 0, tokensOut: 0 },
-      note: "AI가 연결되지 않아 등록 자료에서 찾은 원문을 보여줍니다.",
+      note: guard.reason ?? "AI가 연결되지 않아 등록 자료에서 찾은 원문을 보여줍니다.",
     });
   }
 
   try {
     const outcome = await callAi(buildTutorPrompt(question, ranked), false);
+    serverAiRecordTokens(outcome.tokensIn + outcome.tokensOut);
     // 배치 66: 답변 인용 사후 검증. 없는 번호·인용 누락을 표시한다.
     const warning = citationWarning(verifyCitations(outcome.text, ranked));
     return NextResponse.json({

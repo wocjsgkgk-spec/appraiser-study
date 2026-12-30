@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { AUTH_COOKIE, authBlock } from "@/lib/auth";
+import { AUTH_COOKIE, authBlock, usageLimits } from "@/lib/auth";
+import { serverAiGuard, serverAiRecordTokens } from "@/lib/aiGuard";
 import { normalizeAiGrade, ruleBasedGrade } from "@/lib/grading";
 import { buildGradePrompt, normalizePromptVariant } from "@/lib/promptLab";
 import type { EssayQuestion } from "@/lib/types";
@@ -44,7 +45,7 @@ export async function POST(req: Request) {
   // 깨진 기준표·과대 입력이 채점 로직을 무너뜨리거나 비용을 키우지 않게 막는다.
   if (
     !Array.isArray(body.essay.rubric) || body.essay.rubric.length === 0 || body.essay.rubric.length > 30 ||
-    body.essay.rubric.some((r) => !r || typeof r.name !== "string" || typeof r.maxScore !== "number" || !Number.isFinite(r.maxScore) || r.maxScore <= 0 || r.maxScore > 1000 || !Array.isArray(r.keywords)) ||
+    body.essay.rubric.some((r) => !r || typeof r.name !== "string" || typeof r.maxScore !== "number" || !Number.isFinite(r.maxScore) || r.maxScore <= 0 || r.maxScore > 1000 || !Array.isArray(r.keywords) || r.keywords.length > 50 || r.keywords.some((k) => typeof k !== "string" || k.length > 100)) ||
     body.answerText.length > 60000 || String(body.essay.prompt ?? "").length > 20000
   ) {
     return NextResponse.json(
@@ -55,18 +56,29 @@ export async function POST(req: Request) {
   const { essay, answerText } = body;
   const prompt = buildGradePrompt(essay, answerText, normalizePromptVariant(body.variant));
 
-  if (!hasAiProvider()) {
+  // 배치 75: 서버 가드(인스턴스 메모리, 최선 노력형). 한도 초과 시
+  // 과금 호출 없이 규칙 기반 채점으로 폴백한다.
+  const guard = hasAiProvider() ? serverAiGuard(usageLimits()) : { ok: false, reason: undefined };
+  if (!hasAiProvider() || !guard.ok) {
     return NextResponse.json({
       grade: ruleBasedGrade(essay, answerText),
       usage: { provider: "rule-based", tokensIn: 0, tokensOut: 0 },
-      note: "AI 키가 없어 규칙 기반 자가 채점(참고용)으로 채점했습니다.",
+      note: guard.reason ?? "AI 키가 없어 규칙 기반 자가 채점(참고용)으로 채점했습니다.",
     });
   }
 
   try {
     const outcome = await callAi(prompt, true);
+    serverAiRecordTokens(outcome.tokensIn + outcome.tokensOut);
     const grade = normalizeAiGrade(extractJson(outcome.text), essay, outcome.provider);
-    if (!grade) throw new Error("AI 응답을 해석하지 못했습니다.");
+    if (!grade) {
+      // 배치 75: 해석 실패해도 성공한 호출의 토큰은 기록에 남긴다.
+      return NextResponse.json({
+        grade: ruleBasedGrade(essay, answerText),
+        usage: { provider: outcome.provider, tokensIn: outcome.tokensIn, tokensOut: outcome.tokensOut },
+        note: "AI 응답을 해석하지 못해 규칙 기반 자가 채점(참고용)으로 대체했습니다.",
+      });
+    }
     return NextResponse.json({
       grade,
       usage: {

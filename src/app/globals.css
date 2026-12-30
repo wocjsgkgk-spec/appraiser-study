@@ -2288,10 +2288,12 @@ th{background:var(--surface-muted)}
   .queue-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .today-panels{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px}
   /* 탭별 콘텐츠 폭: 읽기·풀이 탭은 좁게 중앙, 자료 탭은 넓게 */
+  /* 배치 75: 좁은 탭군도 왼쪽 정렬로 맞춰 탭 전환 시 제목이
+     65px 점프하지 않게 한다(폭 자체는 읽기 폭 유지). */
   main[data-tab="quiz"] .tab-section,
   main[data-tab="calc"] .tab-section,
   main[data-tab="cards"] .tab-section,
-  main[data-tab="tutor"] .tab-section{max-width:940px;margin-inline:auto}
+  main[data-tab="tutor"] .tab-section{max-width:940px;margin-inline:0 auto}
   main[data-tab="essay"] .tab-section,
   main[data-tab="law"] .tab-section,
   main[data-tab="stats"] .tab-section,
@@ -2306,7 +2308,8 @@ th{background:var(--surface-muted)}
   th{white-space:nowrap}
   td{font-variant-numeric:tabular-nums}
   /* 설명 문단 줄 길이 */
-  .card>p,.tab-section>p{max-width:72ch}
+  /* 배치 75: PC에서 문단이 카드 절반만 쓰던 것을 넓힌다. */
+  .card>p,.tab-section>p{max-width:92ch}
   /* 타이머 pill 잘림 방지 */
   .focus-timer{right:18px}
 }

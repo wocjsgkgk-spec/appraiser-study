@@ -701,6 +701,17 @@ export default function BackupTab({
   return (
     <section className="tab-section">
       <h2>백업·사용량</h2>
+      <div className="row" style={{ justifyContent: "flex-end" }}>
+        <button
+          type="button"
+          className="ghost"
+          onClick={() => {
+            void fetch("/api/auth", { method: "DELETE" }).then(() => window.location.reload());
+          }}
+        >
+          이 기기에서 로그아웃
+        </button>
+      </div>
 
       <details className="today-group">
         <summary>
@@ -732,7 +743,9 @@ export default function BackupTab({
         <p className="muted">
           한도는 제공자 정책에 따라 달라지는 추정값입니다. 환경변수
           AI_FREE_DAILY_CALL_LIMIT, AI_FREE_MONTHLY_TOKEN_LIMIT로 조정할 수 있습니다.
-          규칙 기반 자가 채점은 토큰을 쓰지 않습니다.
+          규칙 기반 자가 채점은 토큰을 쓰지 않습니다. 서버에서도 같은 한도로
+          호출을 막고 무료 대체로 답하지만(인스턴스 메모리 기준), 유료 키를
+          연결할 때는 제공자 콘솔의 예산 상한·알림도 함께 설정하세요.
         </p>
         {state.usage.length > 0 && (
           <table>
@@ -952,6 +965,10 @@ export default function BackupTab({
         </p>
         <p className="muted">
           지금 업로드하면 약 {(syncBytes / 1_000_000).toFixed(2)}MB가 올라갑니다(상한 4MB).
+          기록은 풀이 {state.attempts.length.toLocaleString("ko-KR")}건 · 답안{" "}
+          {state.answers.length.toLocaleString("ko-KR")}건 · 카드{" "}
+          {state.cards.length.toLocaleString("ko-KR")}장이며, 자동 삭제 없이
+          쌓입니다. 상한에 닿기 전에 백업 JSON을 보관하세요.
           {syncBytes > 3_000_000
             ? " 상한에 가까워지고 있어, 오래된 기록이 쌓이면 업로드가 막힐 수 있습니다. 백업 JSON을 따로 보관하세요."
             : ""}
