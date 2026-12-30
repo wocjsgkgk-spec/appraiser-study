@@ -56,7 +56,7 @@ export function buildJarvisSummary(
     dueCardCount: due.length,
   });
   const done = queue.filter((t) => t.done).length;
-  const stats = subjectStats(state.attempts);
+  const stats = subjectStats(state.attempts, state.questions);
   const ready = readiness(state);
   const graded = state.answers
     .filter((a) => a.grade && a.grade.maxTotal > 0)

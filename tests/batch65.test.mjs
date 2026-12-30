@@ -162,7 +162,7 @@ test("배치 65: page·BackupTab 배선(디바운스 flush·취소·재병합·�
   const backup = readFileSync("src/components/BackupTab.tsx", "utf8");
   assert.match(backup, /replaceWithSnapshot/);
   assert.match(backup, /planReplace\(base, latest, build\)/);
-  assert.match(backup, /mergeSyncDownload\(latest, remote\)/); // 적용 시점 재병합
+  assert.match(backup, /mergeSyncDownload\(latest, remote, base\)/); // 적용 시점 재병합
   assert.doesNotMatch(backup, /mergeSyncDownload\(state,/); // 클릭 시점 병합 제거
   assert.match(backup, /위 건수는 확인 시점 기준입니다/);
   assert.match(backup, /공개 자료 팩 가져오기·업데이트/); // 다운로드 후 팩 재적용 안내

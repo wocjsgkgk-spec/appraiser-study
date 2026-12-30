@@ -18,7 +18,7 @@ export interface FocusTask {
 export function focusPlan(state: AppState, today: string): FocusTask[] {
   const tasks: FocusTask[] = [];
 
-  const stats = subjectStats(state.attempts);
+  const stats = subjectStats(state.attempts, state.questions);
   const sampled = stats.filter((s) => s.total >= 5 && s.accuracy !== null);
   const weakest = [...sampled].sort((a, b) => (a.accuracy ?? 100) - (b.accuracy ?? 100))[0];
   const activeWrong = state.wrongNotes.filter((n) => !n.graduated).length;

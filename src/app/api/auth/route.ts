@@ -8,7 +8,7 @@ import {
   sessionToken,
   usageLimits,
 } from "@/lib/auth";
-import { throttleCheck, throttleFail, type ThrottleEntry } from "@/lib/ops";
+import { pruneThrottle, throttleCheck, throttleFail, type ThrottleEntry } from "@/lib/ops";
 
 export async function GET() {
   const store = await cookies();
@@ -24,6 +24,7 @@ const throttle = new Map<string, ThrottleEntry>();
 export async function POST(req: Request) {
   const key = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const now = Date.now();
+  pruneThrottle(throttle, now);
   const check = throttleCheck(throttle.get(key), now);
   if (check.blocked) {
     return NextResponse.json(

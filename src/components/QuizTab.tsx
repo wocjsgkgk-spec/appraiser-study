@@ -30,7 +30,7 @@ import {
   explanationCoverage,
   explanationFilterLabel,
   type ExplanationFilter,
-} from "@/lib/batch61";
+} from "@/lib/explanation";
 import { explanationQuality } from "@/lib/batch62";
 import { explanationFilterApplies, searchTargetPool, unitOptionsForPool } from "@/lib/batch63";
 import { reconcileQuizFilters } from "@/lib/batch64";
@@ -147,7 +147,7 @@ export default function QuizTab({
     }
   }
   useEffect(() => { startedAtRef.current = Date.now(); }, [currentId, mode]);
-  const stats = subjectStats(state.attempts);
+  const stats = subjectStats(state.attempts, state.questions);
 
   function pick(choice: number) {
     if (!current || pickedForCurrent !== null) return;
@@ -307,7 +307,7 @@ export default function QuizTab({
         {coverage.length > 0 && (
           <span className="muted explanation-coverage">공식 기출 해설 메모: {coverage.map((c) => `${c.subject} ${c.withMemo}/${c.total} (${c.percent}%)`).join(" · ")} · 실질 메모 {quality.substantive}문항, 보강 필요 {quality.thin}문항 · 직접 작성 메모이며 공식 해설이 아닙니다.</span>
         )}
-        <span className="muted">등록 분포: {SUBJECTS_1.map((s) => `${s} ${state.questions.filter((q) => q.subject === s).length}`).join(" · ")}{shuffleChoices ? " · 보기 위치는 세션마다 섞입니다(위치 암기 방지)" : ""}</span>
+        <span className="muted">등록 분포(감정평가사 문제 기준, 관련 자격 제외): {SUBJECTS_1.map((s) => `${s} ${state.questions.filter((q) => q.subject === s && q.source !== "related").length}`).join(" · ")}{shuffleChoices ? " · 보기 위치는 세션마다 섞입니다(위치 암기 방지)" : ""}</span>
       </div>
       </details>
       {message && <div className="banner" role="status">{message}</div>}

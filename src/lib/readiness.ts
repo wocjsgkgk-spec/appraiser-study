@@ -20,7 +20,7 @@ export interface Readiness {
  * 표본이 적으면 점수를 낮게 보정해 과신을 막는다.
  */
 export function readiness(state: AppState): Readiness {
-  const stats = subjectStats(state.attempts);
+  const stats = subjectStats(state.attempts, state.questions);
   const attempted = stats.filter((s) => s.accuracy !== null);
   const firstRaw =
     attempted.length === 0

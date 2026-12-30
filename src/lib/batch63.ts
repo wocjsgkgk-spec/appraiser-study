@@ -67,24 +67,43 @@ export function toSyncState(state: AppState): AppState {
  * 서버를 기준으로 하되, 카드 복습 횟수·오답 횟수처럼 진행이 더 나간
  * 쪽이 이 기기 기록이면 그쪽을 남긴다. 날짜별 완료 기록은 합집합이다.
  */
+const sameJson = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * 배치 67: 확인 창을 여는 시점 상태(base)를 알면 3방향으로 병합한다.
+ * 확인 대기 중 이 기기에서 같은 id 기록을 고쳤고(local≠base) 서버본이
+ * 그 편집을 담고 있지 않으면(remote가 base와 같거나 없음) 로컬 편집을
+ * 살린다. 양쪽 다 고쳤으면 기존 규칙(preferLocal, 없으면 서버 우선)을 쓴다.
+ */
 function unionById<T extends { id: string }>(
   remote: T[] | undefined,
   local: T[] | undefined,
   preferLocal?: (localItem: T, remoteItem: T) => boolean,
+  base?: T[] | undefined,
 ): T[] {
+  const baseById = new Map((base ?? []).map((i) => [i.id, i]));
   const byId = new Map<string, T>();
   for (const item of remote ?? []) byId.set(item.id, item);
   for (const item of local ?? []) {
     const existing = byId.get(item.id);
-    if (!existing) byId.set(item.id, item);
+    if (!existing) { byId.set(item.id, item); continue; }
+    const baseItem = baseById.get(item.id);
+    const localEditedDuringWait = base !== undefined && !sameJson(item, baseItem);
+    const remoteHasEdit = base !== undefined && !sameJson(existing, baseItem);
+    if (localEditedDuringWait && !remoteHasEdit) byId.set(item.id, item);
     else if (preferLocal?.(item, existing)) byId.set(item.id, item);
   }
   // 서버 순서를 유지하고 이 기기에만 있는 기록은 뒤에 붙인다.
-  const remoteIds = new Set((remote ?? []).map((i) => i.id));
-  return [
-    ...(remote ?? []).map((i) => byId.get(i.id)!),
-    ...(local ?? []).filter((i) => !remoteIds.has(i.id)),
-  ];
+  // 중복 id는 첫 항목만 남긴다(정규화를 거치지 않은 입력 방어).
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const item of [...(remote ?? []), ...(local ?? [])]) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push(byId.get(item.id)!);
+  }
+  return out;
 }
 
 function unionDateLists(
@@ -99,16 +118,27 @@ function unionDateLists(
   return out;
 }
 
-export function mergeSyncDownload(local: AppState, remote: AppState): AppState {
-  const questions = unionById(remote.questions, local.questions);
-  const essays = unionById(remote.essays, local.essays);
+export function mergeSyncDownload(
+  local: AppState,
+  remote: AppState,
+  base?: AppState,
+): AppState {
+  const questions = unionById(remote.questions, local.questions, undefined, base?.questions);
+  const essays = unionById(remote.essays, local.essays, undefined, base?.essays);
+  const baseWrong = new Map((base?.wrongNotes ?? []).map((n) => [n.questionId, n]));
   const wrongByQuestion = new Map(
     remote.wrongNotes.map((n) => [n.questionId, n]),
   );
   for (const note of local.wrongNotes) {
     const existing = wrongByQuestion.get(note.questionId);
+    // 배치 67: 확인 대기 중 졸업·수정했고 서버본이 그 전 상태면 로컬을 살린다.
+    const editedDuringWait =
+      base !== undefined && !sameJson(note, baseWrong.get(note.questionId));
+    const remoteHasEdit =
+      base !== undefined && !sameJson(existing, baseWrong.get(note.questionId));
     if (
       !existing ||
+      (editedDuringWait && !remoteHasEdit) ||
       note.wrongCount > existing.wrongCount ||
       (note.wrongCount === existing.wrongCount &&
         note.lastWrongAt > existing.lastWrongAt)
@@ -116,27 +146,42 @@ export function mergeSyncDownload(local: AppState, remote: AppState): AppState {
       wrongByQuestion.set(note.questionId, note);
     }
   }
+  // 배치 67: 시험 일정·목표·계획·영어 성적·큐 순서 같은 단일 설정도
+  // 확인 대기 중 이 기기에서 바꿨으면 그 값을 살린다. 대기 전부터
+  // 달랐던 설정은 다운로드 의미대로 서버본을 따른다.
+  const setting = <K extends keyof AppState>(key: K): AppState[K] =>
+    base !== undefined && !sameJson(local[key], base[key]) && sameJson(remote[key], base[key])
+      ? local[key]
+      : remote[key];
+  const laterIso = (a?: string, b?: string): string | undefined =>
+    !a ? b : !b ? a : a > b ? a : b;
   return {
     ...remote,
+    examDates: setting("examDates"),
+    studyGoals: setting("studyGoals"),
+    plan: setting("plan"),
+    englishScore: setting("englishScore"),
+    queueOrder: setting("queueOrder"),
+    lastBackupAt: laterIso(local.lastBackupAt, remote.lastBackupAt),
     questions,
     essays,
-    attempts: unionById(remote.attempts, local.attempts),
+    attempts: unionById(remote.attempts, local.attempts, undefined, base?.attempts),
     wrongNotes: [...wrongByQuestion.values()],
-    answers: unionById(remote.answers, local.answers),
-    cards: unionById(remote.cards, local.cards, (l, r) => l.reviews > r.reviews),
-    statutes: unionById(remote.statutes, local.statutes),
-    usage: unionById(remote.usage, local.usage),
+    answers: unionById(remote.answers, local.answers, undefined, base?.answers),
+    cards: unionById(remote.cards, local.cards, (l, r) => l.reviews > r.reviews, base?.cards),
+    statutes: unionById(remote.statutes, local.statutes, undefined, base?.statutes),
+    usage: unionById(remote.usage, local.usage, undefined, base?.usage),
     completions: unionDateLists(remote.completions, local.completions),
     missionCompletions: unionDateLists(
       remote.missionCompletions,
       local.missionCompletions,
     ),
-    mockExams: unionById(remote.mockExams, local.mockExams),
-    essayMocks: unionById(remote.essayMocks, local.essayMocks),
-    calcAttempts: unionById(remote.calcAttempts, local.calcAttempts),
-    clozeAttempts: unionById(remote.clozeAttempts, local.clozeAttempts),
-    studyLogs: unionById(remote.studyLogs, local.studyLogs),
-    quickNotes: unionById(remote.quickNotes, local.quickNotes),
+    mockExams: unionById(remote.mockExams, local.mockExams, undefined, base?.mockExams),
+    essayMocks: unionById(remote.essayMocks, local.essayMocks, undefined, base?.essayMocks),
+    calcAttempts: unionById(remote.calcAttempts, local.calcAttempts, undefined, base?.calcAttempts),
+    clozeAttempts: unionById(remote.clozeAttempts, local.clozeAttempts, undefined, base?.clozeAttempts),
+    studyLogs: unionById(remote.studyLogs, local.studyLogs, undefined, base?.studyLogs),
+    quickNotes: unionById(remote.quickNotes, local.quickNotes, undefined, base?.quickNotes),
     planChecks: unionDateLists(remote.planChecks, local.planChecks),
     // 배치 65: 지문은 이 기기(로컬) 우선. 옛 원격 지문이 로컬 최신
     // 지문을 덮으면 팩 갱신 판정이 어긋난다(batch65.mergePackFingerprints).

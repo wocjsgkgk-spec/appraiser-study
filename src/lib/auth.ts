@@ -20,7 +20,8 @@ function tokenFor(password: string): string {
 export function checkPassword(input: string): boolean {
   const pw = appPassword();
   if (!pw) return true;
-  const a = Buffer.from(tokenFor(input));
+  // 환경변수 값도 trim하므로 입력 앞뒤 공백은 같은 기준으로 본다(배치 67).
+  const a = Buffer.from(tokenFor(input.trim()));
   const b = Buffer.from(tokenFor(pw));
   return a.length === b.length && timingSafeEqual(a, b);
 }

@@ -61,7 +61,7 @@ export function buildTodayQueue(
     minutes: 50,
   });
   // 표본 5문항 미만 과목은 약하다고 단정하지 않는다(미션·레이더와 같은 기준).
-  const weakest = subjectStats(state.attempts)
+  const weakest = subjectStats(state.attempts, state.questions)
     .filter((s) => s.accuracy !== null && s.total >= 5)
     .sort((a, b) => (a.accuracy ?? 100) - (b.accuracy ?? 100))[0];
   tasks.push({

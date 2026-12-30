@@ -1,5 +1,5 @@
 import { rankSnippets, TUTOR_SNIPPET_LIMIT, type KnowledgeSnippet, type RankedSnippet } from "./tutor.ts";
-import { isThinExplanationMemo } from "./batch61.ts";
+import { isThinExplanationMemo } from "./explanation.ts";
 import { shuffled } from "./quiz.ts";
 import type { AppState, Question, Subject1 } from "./types.ts";
 

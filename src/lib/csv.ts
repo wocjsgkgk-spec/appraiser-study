@@ -46,18 +46,27 @@ function parseRows(csv: string): Record<string, string>[] {
 
 export interface CsvImportResult<T> { items: T[]; skipped: number }
 
+/**
+ * 배치 67: CSV 가져오기도 저장 정규화(store.ts)와 같은 길이 상한을
+ * 적용하고 행 수를 제한한다. 상한 없는 가져오기는 상태·동기화
+ * 페이로드를 부풀리고 다음 로드 정규화에서 조용히 잘렸다.
+ */
+export const CSV_MAX_ROWS = 5000;
+const cap = (v: string | undefined, max: number): string => (v ?? "").slice(0, max);
+
 export function parseQuestionsCsv(csv: string, makeId: () => string, now: string): CsvImportResult<Question> {
   const items: Question[] = [];
   let skipped = 0;
   for (const row of parseRows(csv)) {
+    if (items.length >= CSV_MAX_ROWS) { skipped++; continue; }
     const subject = SUBJECTS_1.includes(row.subject as Subject1) ? (row.subject as Subject1) : null;
-    const choices = [row.choice1, row.choice2, row.choice3, row.choice4, row.choice5].map((c) => c ?? "");
+    const choices = [row.choice1, row.choice2, row.choice3, row.choice4, row.choice5].map((c) => cap(c, 2000));
     const answer = Number(row.answer);
     if (!subject || !row.stem || choices.some((c) => !c) || !(answer >= 1 && answer <= 5)) { skipped++; continue; }
     items.push({
-      id: makeId(), subject, stem: row.stem, choices, answerIndex: answer - 1,
-      explanation: row.explanation ?? "", source: "user", createdAt: now,
-      unit: row.unit || undefined,
+      id: makeId(), subject, stem: cap(row.stem, 10000), choices, answerIndex: answer - 1,
+      explanation: cap(row.explanation, 10000), source: "user", createdAt: now,
+      unit: cap(row.unit, 50) || undefined,
       year: Number(row.year) >= 1990 && Number(row.year) <= 2100 ? Math.floor(Number(row.year)) : undefined,
       difficulty: (["하", "중", "상"].includes(row.difficulty) ? row.difficulty : undefined) as Question["difficulty"],
     });
@@ -69,9 +78,10 @@ export function parseCardsCsv(csv: string, makeId: () => string, today: string, 
   const items: Card[] = [];
   let skipped = 0;
   for (const row of parseRows(csv)) {
+    if (items.length >= CSV_MAX_ROWS) { skipped++; continue; }
     if (!row.front || !row.back) { skipped++; continue; }
     items.push({
-      id: makeId(), front: row.front, back: row.back, kind: row.kind || "일반",
+      id: makeId(), front: cap(row.front, 5000), back: cap(row.back, 10000), kind: cap(row.kind, 50) || "일반",
       intervalDays: 1, dueDate: today, reviews: 0, createdAt: now,
     });
   }

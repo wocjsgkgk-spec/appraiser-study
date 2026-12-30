@@ -203,7 +203,7 @@ export default function BackupTab({
         : "알 수 없음";
       if (
         !window.confirm(
-          `서버 데이터(마지막 업로드: ${when})\n${syncStateSummary(preview)}\n위 건수는 확인 시점 기준입니다. 적용할 때는 그 사이 이 기기에서 생긴 풀이·답안·카드 진행 등 기록까지 합집합으로 병합해 반영합니다. 기존 데이터는 이 데이터로 교체되며, 교체 전 상태는 적용 시점 기준으로 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
+          `서버 데이터(마지막 업로드: ${when})\n${syncStateSummary(preview)}\n위 건수는 확인 시점 기준입니다. 적용할 때는 그 사이 이 기기에서 생긴 풀이·답안·카드 진행 등 기록과 고친 항목·시험 일정 같은 설정 변경까지 병합해 반영합니다. 기존 데이터는 이 데이터로 교체되며, 교체 전 상태는 적용 시점 기준으로 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
         )
       ) {
         setMessage("다운로드를 취소했습니다.");
@@ -211,7 +211,8 @@ export default function BackupTab({
       }
       const { snapshotOk, changedDuringWait } = await replaceWithSnapshot(
         base,
-        (latest) => ({ ...mergeSyncDownload(latest, remote), lastSyncAt: new Date().toISOString() }),
+        // 배치 67: 확인 시점(base)과 대조해 대기 중 편집·설정 변경까지 살린다.
+        (latest) => ({ ...mergeSyncDownload(latest, remote, base), lastSyncAt: new Date().toISOString() }),
       );
       rememberSyncBase(data.updatedAt ?? null);
       setMessage(

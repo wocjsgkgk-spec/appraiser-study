@@ -38,8 +38,8 @@ test("배치 62: 해설 품질 구분(실질·보강 필요)과 보강 필요 �
   );
   assert.equal(quality.total, 2520);
   assert.equal(quality.withMemo, 2245);
-  assert.equal(quality.thin, 240);
-  assert.equal(quality.substantive, 2245 - 240);
+  assert.equal(quality.thin, 170); // 배치67 보강 교체 반영
+  assert.equal(quality.substantive, 2245 - 170);
   assert.equal(quality.withoutMemo, 275);
   const qs = [
     { explanation: "직접 작성 해설 메모(공식 해설 아님): 최종정답은 1번입니다. 근거" },

@@ -47,7 +47,7 @@ export interface WeeklyReview { markdown: string; focus: string[]; }
 /** 최근 7일 회고와 다음 주 집중 항목을 데이터에서 만든다. 합격 예측이 아니다. */
 export function weeklyReview(state: AppState, today: string): WeeklyReview {
   const bal = weeklyBalance(state, today);
-  const stats = subjectStats(state.attempts).filter((s) => s.total >= 5 && s.accuracy !== null);
+  const stats = subjectStats(state.attempts, state.questions).filter((s) => s.total >= 5 && s.accuracy !== null);
   const weakest = [...stats].sort((a, b) => (a.accuracy ?? 0) - (b.accuracy ?? 0))[0];
   const weak = weakRubrics(state.answers, 3);
   const focus: string[] = [];

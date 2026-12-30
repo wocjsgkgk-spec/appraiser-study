@@ -55,17 +55,22 @@ function allHits(state: AppState): IndexedHit[] {
 }
 
 /**
- * 배치 63: 색인과 Fuse 인스턴스를 상태 참조 기준으로 한 번만 만든다.
+ * 배치 63: 색인과 Fuse 인스턴스를 한 번만 만든다.
  * 감사 실측으로 입력마다 전체 색인+Fuse 재구축이 289~890ms/회였다.
- * 상태가 바뀌면(새 객체) 색인을 다시 만들고, 같은 상태에서는 재사용한다.
+ * 배치 67: 캐시 키를 상태 전체가 아니라 색인 대상 목록(문제·논술·
+ * 조문·카드) 참조로 좁혔다. 풀이 기록만 쌓여도 상태 객체가 바뀌어
+ * 다음 검색에서 200ms 안팎 색인을 다시 만들던 낭비를 없앤다.
  */
-let cachedState: AppState | null = null;
+let cachedParts: [unknown, unknown, unknown, unknown] | null = null;
 let cachedIndex: IndexedHit[] = [];
 let cachedFuse: Fuse<IndexedHit> | null = null;
 
 function indexFor(state: AppState): { indexed: IndexedHit[]; fuse: Fuse<IndexedHit> } {
-  if (cachedState !== state || !cachedFuse) {
-    cachedState = state;
+  const parts: [unknown, unknown, unknown, unknown] = [
+    state.questions, state.essays, state.statutes, state.cards,
+  ];
+  if (!cachedFuse || !cachedParts || parts.some((p, i) => p !== cachedParts![i])) {
+    cachedParts = parts;
     cachedIndex = allHits(state);
     cachedFuse = new Fuse(cachedIndex, {
       keys: ["title", "text"], threshold: 0.35, ignoreLocation: true, minMatchCharLength: 2,
@@ -76,9 +81,29 @@ function indexFor(state: AppState): { indexed: IndexedHit[]; fuse: Fuse<IndexedH
 
 /** 테스트·상태 교체 시 색인 캐시를 비운다. */
 export function resetSearchCache(): void {
-  cachedState = null;
+  cachedParts = null;
   cachedIndex = [];
   cachedFuse = null;
+}
+
+/**
+ * 배치 67: 종류별 라운드로빈으로 섞어 상한 안에서 조문·카드·논술이
+ * 1차 문제 수천 건 뒤에 묻히지 않게 한다. 종류 안 순서는 유지한다.
+ */
+export function interleaveByKind<T extends { kind: SearchHit["kind"] }>(hits: T[]): T[] {
+  // 종류 순서는 처음 등장한 순서를 따른다(기존 상위 종류를 앞세움).
+  const kinds = [...new Set(hits.map((h) => h.kind))];
+  const queues = kinds.map((k) => hits.filter((h) => h.kind === k));
+  const out: T[] = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const queue of queues) {
+      const next = queue.shift();
+      if (next) { out.push(next); added = true; }
+    }
+  }
+  return out;
 }
 
 function matchesIndexed(hit: IndexedHit, q: string, qLower: string): boolean {
@@ -100,11 +125,20 @@ export function searchAll(state: AppState, query: string, limit = 20): SearchHit
   if (!q) return [];
   const { indexed, fuse } = indexFor(state);
   const qLower = q.toLowerCase();
-  const exact = indexed.filter((h) => matchesIndexed(h, q, qLower));
+  // 배치 67: 제목 일치를 본문 일치보다 앞세우고, 종류별로 섞어
+  // 상한 안에서 모든 종류가 드러나게 한다.
+  const exact = indexed
+    .filter((h) => matchesIndexed(h, q, qLower))
+    .sort((a, b) =>
+      Number(b.title.toLowerCase().includes(qLower)) -
+      Number(a.title.toLowerCase().includes(qLower)),
+    );
   const seen = new Set(exact.map((h) => `${h.kind}:${h.id}`));
   let fuzzy: IndexedHit[] = [];
   if (exact.length < limit && !isChoseongQuery(q) && q.length >= 2) {
     fuzzy = fuse.search(q).map((r) => r.item).filter((h) => !seen.has(`${h.kind}:${h.id}`));
   }
-  return [...exact, ...fuzzy].slice(0, limit).map((h) => ({ id: h.id, kind: h.kind, title: h.title, detail: h.detail, tab: h.tab }));
+  return [...interleaveByKind(exact), ...interleaveByKind(fuzzy)]
+    .slice(0, limit)
+    .map((h) => ({ id: h.id, kind: h.kind, title: h.title, detail: h.detail, tab: h.tab }));
 }

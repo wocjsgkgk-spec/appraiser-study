@@ -11,9 +11,23 @@ export interface SubjectStat {
   failRisk: boolean;
 }
 
-export function subjectStats(attempts: Attempt[]): SubjectStat[] {
+/**
+ * 배치 67: 관련 자격 기출 풀이는 감정평가사 과목 통계·준비도·약점
+ * 판정에 섞지 않는다(배치 59 분리 원칙). 삭제된 문제의 기록은 출처를
+ * 알 수 없어 그대로 둔다.
+ */
+export function coreAttempts(attempts: Attempt[], questions: Question[]): Attempt[] {
+  const relatedIds = new Set(
+    questions.filter((q) => q.source === "related").map((q) => q.id),
+  );
+  if (relatedIds.size === 0) return attempts;
+  return attempts.filter((a) => !relatedIds.has(a.questionId));
+}
+
+export function subjectStats(attempts: Attempt[], questions?: Question[]): SubjectStat[] {
+  const core = questions ? coreAttempts(attempts, questions) : attempts;
   return SUBJECTS_1.map((subject) => {
-    const mine = attempts.filter((a) => a.subject === subject);
+    const mine = core.filter((a) => a.subject === subject);
     const correct = mine.filter((a) => a.correct).length;
     const accuracy =
       mine.length === 0 ? null : Math.round((correct / mine.length) * 100);
@@ -81,15 +95,17 @@ export interface UnitStat { subject: Subject1; unit: string; total: number; corr
 
 /** 단원별 정답률·등록 분포 (약한 단원 순 정렬은 호출 측) */
 export function unitStats(questions: Question[], attempts: Attempt[]): UnitStat[] {
-  const byId = new Map(questions.map((q) => [q.id, q]));
+  // 배치 67: 관련 자격 기출의 단원·풀이는 감정평가사 단원 통계에서 제외한다.
+  const coreQuestions = questions.filter((q) => q.source !== "related");
+  const byId = new Map(coreQuestions.map((q) => [q.id, q]));
   const map = new Map<string, UnitStat>();
   const key = (s: string, u: string) => `${s}|${u}`;
-  for (const q of questions) {
+  for (const q of coreQuestions) {
     const unit = q.unit?.trim() || "(단원 미지정)";
     const cur = map.get(key(q.subject, unit)) ?? { subject: q.subject, unit, total: 0, correct: 0, accuracy: null, questions: 0 };
     cur.questions++; map.set(key(q.subject, unit), cur);
   }
-  for (const a of attempts) {
+  for (const a of coreAttempts(attempts, questions)) {
     const q = byId.get(a.questionId);
     const unit = q?.unit?.trim() || "(단원 미지정)";
     const cur = map.get(key(a.subject, unit)) ?? { subject: a.subject, unit, total: 0, correct: 0, accuracy: null, questions: 0 };

@@ -27,7 +27,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
   const [copied, setCopied] = useState(false);
   // 배치 48: 모의 타이머 초 단위 렌더에서 전체 재계산·차트 재생성을 막는다.
   const today = todayKey();
-  const stats = useMemo(() => subjectStats(state.attempts), [state.attempts]);
+  const stats = useMemo(() => subjectStats(state.attempts, state.questions), [state.attempts, state.questions]);
   const activity = useMemo(() => last7DaysActivity(state, today), [state, today]);
   const reasons = useMemo(() => wrongReasonStats(state.wrongNotes), [state.wrongNotes]);
   const streak = useMemo(() => studyStreak(state, today), [state, today]);

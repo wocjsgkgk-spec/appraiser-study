@@ -63,7 +63,7 @@ export function cockpitSummary(state: AppState, today: string): CockpitSummary {
     balance: balanceGauge(state, today),
     wrongCount: activeWrongQuestions(state.questions, state.wrongNotes).length,
     dueCardCount: dueCards(state.cards, today).length,
-    riskSubjects: subjectStats(state.attempts)
+    riskSubjects: subjectStats(state.attempts, state.questions)
       .filter((s) => s.failRisk)
       .map((s) => s.subject),
     todayStudyMinutes: (state.studyLogs ?? [])
@@ -105,7 +105,7 @@ export function buildDailyMissions(state: AppState, today: string): DailyMission
   const answersToday = countToday(state.answers, today);
   const calcToday = countToday(state.calcAttempts ?? [], today);
   const clozeToday = countToday(state.clozeAttempts ?? [], today);
-  const weakest = subjectStats(state.attempts)
+  const weakest = subjectStats(state.attempts, state.questions)
     .filter((s) => s.total >= 5 && s.accuracy !== null)
     .sort((a, b) => (a.accuracy ?? 100) - (b.accuracy ?? 100))[0];
 
@@ -330,7 +330,7 @@ export const RADAR_MIN_SECOND_SAMPLE = 2;
 
 /** 1차 5과목 정답률 + 2차 3과목 득점률(조정 점수 반영)을 한 레이더 축으로 만든다. */
 export function weaknessRadar(state: AppState): WeaknessRadar {
-  const first: RadarAxis[] = subjectStats(state.attempts).map((s) => ({
+  const first: RadarAxis[] = subjectStats(state.attempts, state.questions).map((s) => ({
     label: s.subject,
     side: "1차",
     value: s.accuracy,

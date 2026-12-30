@@ -18,7 +18,8 @@ const TutorTab = dynamic(() => import("@/components/TutorTab"), { loading: TabLo
 import { dueCards, todayKey } from "@/lib/cards";
 import { buildTodayQueue, daysUntil, ddayLabel } from "@/lib/queue";
 import { activeWrongQuestions } from "@/lib/quiz";
-import { seedState } from "@/lib/seed";
+// 배치 67: 시드(공개 자료 본문 포함)는 첫 실행·손상 복구 때만 필요해
+// 동적 import로 첫 로드 번들에서 뺀다(감사 실측 약 592KB 청크).
 import { searchAll } from "@/lib/search";
 import { parseImportedState } from "@/lib/store";
 import { createSaveSerializer, initialRawCandidates, loadStateFromIdb, saveStateToIdb } from "@/lib/idbStore";
@@ -320,6 +321,8 @@ export default function Home() {
       const candidates = initialRawCandidates(idbRaw, localRaw);
       if (cancelled) return;
       if (candidates.length === 0) {
+        const { seedState } = await import("@/lib/seed");
+        if (cancelled) return;
         const seed = seedState(todayKey());
         stateRef.current = seed;
         setState(seed);
@@ -355,6 +358,8 @@ export default function Home() {
         }
       } catch { /* 보관 실패 시에도 화면은 연다 */ }
       setRecovered(true);
+      const { seedState } = await import("@/lib/seed");
+      if (cancelled) return;
       const seed = seedState(todayKey());
       stateRef.current = seed;
       setState(seed);

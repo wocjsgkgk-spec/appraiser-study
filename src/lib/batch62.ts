@@ -1,5 +1,5 @@
 import type { EssayQuestion, Question } from "./types.ts";
-import { hasExplanationMemo, isThinExplanationMemo } from "./batch61.ts";
+import { hasExplanationMemo, isThinExplanationMemo } from "./explanation.ts";
 
 export { isThinExplanationMemo };
 

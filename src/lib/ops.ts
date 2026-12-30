@@ -43,6 +43,22 @@ export function throttleCheck(entry: ThrottleEntry | undefined, now: number): { 
   return { blocked: true, retryAfterSec: Math.ceil((entry.blockedUntil - now) / 1000) };
 }
 
+/**
+ * 배치 67: 만료된 제한 항목을 지워 주소별 맵이 무한히 자라지 않게 한다.
+ * 차단 중이거나 창 안의 실패 기록은 남긴다.
+ */
+export function pruneThrottle(
+  map: Map<string, ThrottleEntry>,
+  now: number,
+): Map<string, ThrottleEntry> {
+  for (const [key, entry] of map) {
+    if (entry.blockedUntil <= now && now - entry.firstAt > THROTTLE_WINDOW_MS) {
+      map.delete(key);
+    }
+  }
+  return map;
+}
+
 export function throttleFail(entry: ThrottleEntry | undefined, now: number): ThrottleEntry {
   const fresh = !entry || now - entry.firstAt > THROTTLE_WINDOW_MS;
   const fails = fresh ? 1 : entry.fails + 1;
