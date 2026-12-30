@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { answerVolume, ESSAY_TIME_PRESETS, formatClock } from "@/lib/training";
 import {
   draftSavedLabel,
@@ -45,6 +45,7 @@ import {
   type Updater,
 } from "./shared";
 import type { SearchTarget } from "@/lib/batch48";
+import { clearFormDraft, loadFormDraft, saveFormDraft } from "@/lib/batch73";
 import {
   DEFAULT_ESSAY_FILTER,
   essayTopicSnippet,
@@ -90,17 +91,38 @@ export default function EssayTab({
   const [grading, setGrading] = useState(false);
   const [promptVariant, setPromptVariant] = useState<PromptVariantId>("balanced");
   const [note, setNote] = useState("");
-  const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({
-    subject: "감정평가 및 보상법규" as Subject2,
-    title: "",
-    prompt: "",
-    modelAnswer: "",
+  const [restoredForm] = useState(() => loadFormDraft("essay"));
+  const [showForm, setShowForm] = useState(Boolean(restoredForm));
+  const [form, setForm] = useState(() => {
+    const f = (restoredForm?.fields ?? {}) as Record<string, unknown>;
+    const s = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+    return {
+      subject: (SUBJECTS_2 as readonly string[]).includes(s("subject")) ? (s("subject") as Subject2) : ("감정평가 및 보상법규" as Subject2),
+      title: s("title"), prompt: s("prompt"), modelAnswer: s("modelAnswer"),
+    };
   });
   const [modelDraft, setModelDraft] = useState<string | null>(null);
-  const [rubricDrafts, setRubricDrafts] = useState<RubricDraft[]>([
-    { name: "", maxScore: 10, axis: "law", keywords: "", legalBasis: "" },
-  ]);
+  const [rubricDrafts, setRubricDrafts] = useState<RubricDraft[]>(() => {
+    const rows = (restoredForm?.fields as Record<string, unknown> | undefined)?.rubricDrafts;
+    if (Array.isArray(rows) && rows.length > 0) {
+      return rows.slice(0, 30).map((r) => {
+        const o = (r ?? {}) as Record<string, unknown>;
+        return {
+          name: typeof o.name === "string" ? o.name : "",
+          maxScore: typeof o.maxScore === "number" ? o.maxScore : 10,
+          axis: o.axis === "ai" ? "ai" as const : "law" as const,
+          keywords: typeof o.keywords === "string" ? o.keywords : "",
+          legalBasis: typeof o.legalBasis === "string" ? o.legalBasis : "",
+        };
+      });
+    }
+    return [{ name: "", maxScore: 10, axis: "law", keywords: "", legalBasis: "" }];
+  });
+  useEffect(() => {
+    const meaningful = Boolean(form.title.trim() || form.prompt.trim() || form.modelAnswer.trim()
+      || rubricDrafts.some((r) => r.name.trim() || r.keywords.trim() || r.legalBasis.trim()));
+    saveFormDraft("essay", { ...form, rubricDrafts }, meaningful);
+  }, [form, rubricDrafts]);
 
   // 기본 흐름은 자필 답안 업로드, 컴퓨터 작성도 유지한다.
   const [inputMode, setInputMode] = useState<AnswerInputMode>("handwritten");
@@ -327,6 +349,9 @@ export default function EssayTab({
     setAnswerText("");
     setDraftSavedAt("");
     setMemoEditing(null);
+    clearFormDraft("essay");
+    setForm({ ...form, title: "", prompt: "", modelAnswer: "" });
+    setRubricDrafts([{ name: "", maxScore: 10, axis: "law", keywords: "", legalBasis: "" }]);
     setShowForm(false);
   }
 

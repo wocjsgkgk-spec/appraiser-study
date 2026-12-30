@@ -1674,8 +1674,8 @@ img,canvas{max-width:100%}
 .pace-bar span{display:block;height:100%;background:var(--accent);border-radius:999px}
 .pace-bar.second span{background:var(--gold)}
 .pace-bar.study span{background:var(--good)}
-.plan-list{display:grid;gap:8px;margin:12px 0}
-.plan-day{display:grid;grid-template-columns:130px minmax(0,1fr) minmax(0,1fr) 130px;gap:12px;align-items:center;background:var(--surface-muted);border:1px solid var(--line);border-radius:12px;padding:12px}
+.plan-list{display:grid;gap:8px;margin:12px 0;container-type:inline-size}
+.plan-day{display:grid;grid-template-columns:minmax(92px,.8fr) minmax(0,1fr) minmax(0,1fr) minmax(80px,.7fr);gap:12px;align-items:center;background:var(--surface-muted);border:1px solid var(--line);border-radius:12px;padding:12px}
 .plan-day.today{border-color:var(--gold-line);background:var(--gold-soft)}
 .plan-date{display:grid;gap:2px}
 .plan-task{display:flex;gap:8px;align-items:flex-start;min-width:0}
@@ -1684,6 +1684,9 @@ img,canvas{max-width:100%}
 .due-bar{height:7px;border-radius:999px;background:var(--line);overflow:hidden}
 .due-bar span{display:block;height:100%;background:var(--accent)}
 @media (max-width:900px){.plan-day{grid-template-columns:1fr 1fr}.plan-date{grid-column:1/-1}}
+/* 배치 73: PC 2열 카드 안에서는 화면 폭이 넓어도 카드가 좁아 계획표가 눌렸다. 컨테이너 폭으로 접는다. */
+@container (max-width:560px){.plan-day{grid-template-columns:1fr 1fr}.plan-date{grid-column:1/-1}.plan-due{grid-column:1/-1}}
+@container (max-width:340px){.plan-day{grid-template-columns:1fr}}
 @media (max-width:720px){
   .pace-grid{grid-template-columns:1fr}
   .plan-day{grid-template-columns:1fr;gap:9px;padding:14px}

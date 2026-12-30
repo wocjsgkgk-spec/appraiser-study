@@ -26,7 +26,6 @@ import {
 import {
   draftSavedLabel,
   HANDWRITTEN_DRAFT_KEY,
-  handwrittenFileNameMismatch,
   parseHandwrittenDraftMap,
   removeHandwrittenDraft,
   upsertHandwrittenDraft,
@@ -43,9 +42,16 @@ import { ANNOTATION_LABEL, uid } from "./shared";
 import PdfCanvas from "./PdfCanvas";
 import {
   deleteHandwrittenFiles,
+  listHandwrittenEntries,
   loadHandwrittenFiles,
   saveHandwrittenFiles,
 } from "@/lib/idbStore";
+import {
+  decideHandwrittenAccept,
+  HANDWRITTEN_BUDGET_BYTES,
+  planHandwrittenPrune,
+  sha256Hex,
+} from "@/lib/batch73";
 import { extractPdfTextWithPdfJs } from "@/lib/pdfDoc";
 
 export interface HandwrittenGradePayload {
@@ -74,6 +80,7 @@ interface SessionFile {
   sizeBytes: number;
   uploadedAt: string;
   pageCount?: number; // PDF 쪽수 추정 / 이미지 장수
+  hash?: string;
 }
 
 type ExtractState = "idle" | "extracting" | "found" | "none" | "error";
@@ -114,6 +121,10 @@ export default function HandwrittenPanel({
   const [draftFileName, setDraftFileName] = useState<string | undefined>(
     initialDraft?.fileName,
   );
+  const [draftFileHash, setDraftFileHash] = useState<string | undefined>(
+    initialDraft?.fileHash,
+  );
+  const [originalError, setOriginalError] = useState("");
   const [page, setPage] = useState(1);
   const [memos, setMemos] = useState<PageMemo[]>(initialDraft?.memos ?? []);
   const [strokes, setStrokes] = useState<PageStroke[]>(initialDraft?.strokes ?? []);
@@ -160,6 +171,7 @@ export default function HandwrittenPanel({
     memos,
     strokes,
     fileName: draftFileName,
+    fileHash: draftFileHash,
     savedAt: draftSavedAt,
   });
 
@@ -242,6 +254,7 @@ export default function HandwrittenPanel({
       memos,
       strokes,
       fileName: file?.name ?? draftFileName,
+      fileHash: file?.hash ?? draftFileHash,
       savedAt: draftSavedAt,
     };
     saveDraftNowRef.current = saveDraftNow;
@@ -257,7 +270,7 @@ export default function HandwrittenPanel({
     draftDirtyRef.current = true;
     const timer = setTimeout(() => saveDraftNowRef.current(), 400);
     return () => clearTimeout(timer);
-  }, [transcript, memos, strokes, file, draftFileName, editing]);
+  }, [transcript, memos, strokes, file, draftFileName, draftFileHash, editing]);
 
   // 탭 이동으로 패널이 사라질 때 모아 둔 초안을 즉시 저장한다.
   useEffect(
@@ -341,29 +354,42 @@ export default function HandwrittenPanel({
     }
     const gen = ++fileGenRef.current;
     const first = files[0];
+    // 배치 73: 파일 내용 해시로 동일성을 판정한다(이름보다 우선).
+    // 여러 장이면 각 해시를 이어 붙여 다시 해싱한다.
+    let actualHash = "";
+    try {
+      const parts: string[] = [];
+      for (const f of files) parts.push(await sha256Hex(await f.arrayBuffer()));
+      actualHash = parts.length === 1 ? parts[0] : await sha256Hex(new TextEncoder().encode(parts.join(":")).buffer as ArrayBuffer);
+    } catch { actualHash = ""; }
+    if (gen !== fileGenRef.current) return;
     const displayName =
       files.length > 1 ? `${first.name} 외 ${files.length - 1}개` : first.name;
     // 배치 65: 파일명 대조. 다른 파일이면 옛 메모·획이 오귀속되지 않게 한다.
     const expectedName = file?.name ?? draftFileName ?? editing?.fileName;
-    const mismatch = handwrittenFileNameMismatch(expectedName, displayName);
+    const expectedHash = file?.hash ?? draftFileHash;
+    const decision = decideHandwrittenAccept({
+      expectedHash, actualHash: actualHash || undefined,
+      expectedName, actualName: displayName,
+      restored: opts?.restored, editing: Boolean(editing),
+    });
     const hasAnnotations = memos.length > 0 || strokes.length > 0;
     let notice = "";
-    if (mismatch && hasAnnotations) {
-      if (editing) {
-        notice = `경고: 올린 파일(${displayName})이 편집 중인 기록의 파일(${expectedName})과 다릅니다. 메모·펜 획 위치가 이 파일과 맞지 않을 수 있으니 확인하세요. `;
-      } else {
-        setMemos([]);
-        setStrokes([]);
-        notice = `파일이 달라(${expectedName} → ${displayName}) 이전 첨삭 메모·펜 획을 지웠습니다. 다른 답안에 옛 첨삭이 붙지 않게 하기 위해서입니다. `;
-      }
-    } else if (!expectedName && hasAnnotations && !editing) {
-      notice =
-        "기존 메모·펜 획이 붙어 있던 파일명을 확인할 수 없어 그대로 유지했습니다. 다른 답안 파일이면 \"새 답안으로 초기화\" 후 다시 올려 주세요. ";
+    if (decision === "reset" && hasAnnotations) {
+      setMemos([]);
+      setStrokes([]);
+      notice = `파일이 달라(${expectedName} → ${displayName}) 이전 첨삭 메모·펜 획을 지웠습니다. 다른 답안에 옛 첨삭이 붙지 않게 하기 위해서입니다. `;
+    } else if (decision === "warn-keep" && hasAnnotations) {
+      // 배치 73(P0): 자동 복원·편집 중에는 불일치여도 초안을 지우지 않는다.
+      notice = opts?.restored
+        ? `경고: 보관된 원본(${displayName})이 초안 기준 파일(${expectedName ?? "알 수 없음"})과 다를 수 있어 전사·메모·펜 획을 지우지 않고 유지했습니다. 같은 답안인지 확인하고, 다르면 새 파일을 직접 올려 주세요. `
+        : `경고: 올린 파일(${displayName})이 기존 파일(${expectedName ?? "알 수 없음"})과 다를 수 있습니다. 메모·펜 획 위치가 이 파일과 맞지 않을 수 있으니 확인하세요. `;
     }
-    const keepTranscript = !mismatch && Boolean(expectedName) && transcript.trim().length > 0;
+    const keepTranscript = decision !== "reset" && Boolean(expectedName || expectedHash) && transcript.trim().length > 0;
     if (!keepTranscript) setTranscript("");
     suppressDraftRef.current = false; // 새 파일부터는 새 작업 초안을 보관한다.
     setDraftFileName(displayName);
+    if (actualHash) setDraftFileHash(actualHash);
     urlsRef.current.forEach((u) => URL.revokeObjectURL(u));
     const urls = files.map((f) => URL.createObjectURL(f));
     urlsRef.current = urls;
@@ -375,6 +401,7 @@ export default function HandwrittenPanel({
       sizeBytes: check.totalBytes,
       uploadedAt: new Date().toISOString(),
       pageCount: check.kind === "image" ? files.length : undefined,
+      hash: actualHash || undefined,
     });
     setPage(1);
     setPending(null);
@@ -385,11 +412,24 @@ export default function HandwrittenPanel({
     // 배치 72: 자필 원본을 이 기기 IndexedDB에 보관해 새로고침·탭
     // 이동 뒤에도 다시 열 수 있게 한다. 백업·동기화에는 넣지 않는다.
     if (!opts?.restored) {
-      void saveHandwrittenFiles(essayId, {
-        displayName,
-        savedAt: new Date().toISOString(),
-        files: files.map((f) => ({ name: f.name, type: f.type, blob: f })),
-      }).then((ok) => setStoredOriginal(ok));
+      void (async () => {
+        const ok = await saveHandwrittenFiles(essayId, {
+          displayName,
+          savedAt: new Date().toISOString(),
+          hash: actualHash || undefined,
+          files: files.map((f) => ({ name: f.name, type: f.type, blob: f })),
+        });
+        setStoredOriginal(ok);
+        // 배치 73: 저장 실패를 숨기지 않는다. 새로고침하면 다시 올려야 한다.
+        setOriginalError(ok ? "" : "자필 원본을 이 기기에 보관하지 못했습니다(브라우저 공간 부족 등). 새로고침하면 파일을 다시 올려야 하니, 전사·메모를 복사해 따로 보관하세요.");
+        if (ok) {
+          // 총 용량 예산 초과 시 오래된 원본부터 정리한다(지금 문항 제외).
+          const entries = await listHandwrittenEntries();
+          for (const id of planHandwrittenPrune(entries, HANDWRITTEN_BUDGET_BYTES, essayId)) {
+            await deleteHandwrittenFiles(id);
+          }
+        }
+      })();
     } else {
       setStoredOriginal(true);
     }
@@ -676,6 +716,7 @@ export default function HandwrittenPanel({
         pageCount: file.pageCount,
         uploadedAt: file.uploadedAt,
         textSource: extractState === "found" ? "pdf-text" : "manual",
+        hash: file.hash,
       },
       pageMemos: sortedMemos,
       pageStrokes: strokes,
@@ -690,12 +731,11 @@ export default function HandwrittenPanel({
       <p className="muted">
         답안지에 자필로 쓴 뒤 스캔·촬영한 PDF 1개 또는 이미지 최대 {MAX_ANSWER_IMAGES}장
         (장당 1쪽)을 올려 확인하세요. 파일 합계 상한 {formatBytes(MAX_ANSWER_FILE_BYTES)}.
-        파일 본문은 이 기기 브라우저(IndexedDB)에 문항별 최신 1벌만 보관돼
-        새로고침·탭 이동 뒤에도 다시 열립니다. 전사 텍스트·첨삭
-        메모·펜 획도 이 문항 초안으로 보관돼 이어서 쓸 수 있습니다. 다른 이름의
-        파일을 올리면 옛 메모·획이 오귀속되지 않게 경고하고 지웁니다. JSON
-        백업·동기화에도 파일 본문은 포함되지 않고 메타데이터·메모·펜 획·채점
-        텍스트만 들어갑니다. 기기를 바꾸면 원본 파일은 따로 옮겨야 합니다.
+        파일 본문은 이 기기에 문항별 최신 1벌만 보관돼 새로고침 뒤에도
+        다시 열립니다. <strong>백업·동기화에는 파일 본문이 포함되지 않으니
+        기기를 바꾸면 원본은 따로 옮겨야 합니다.</strong> 전사·메모·펜 획은
+        초안으로 보관되고, 내용이 다른 파일을 올리면 옛 첨삭이 오귀속되지
+        않게 경고합니다.
       </p>
 
       <div
@@ -744,6 +784,11 @@ export default function HandwrittenPanel({
         {!editing && draftSavedAt && (
           <p className="muted" style={{ marginBottom: 0 }}>
             자필 초안 보관됨 {draftSavedLabel(draftSavedAt)} (전사·메모·펜 획{storedOriginal ? "·원본 파일 이 기기 보관" : ""})
+          </p>
+        )}
+        {originalError && (
+          <p className="muted" style={{ marginBottom: 0 }}>
+            <span className="badge danger" role="alert">{originalError}</span>
           </p>
         )}
         {draftError && (

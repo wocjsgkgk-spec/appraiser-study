@@ -10,7 +10,9 @@ import { mergeSyncDownload, toSyncState } from "@/lib/batch63";
 import { planReplace } from "@/lib/batch65";
 import { formatImportReport, parseImportedStateWithReport } from "@/lib/batch66";
 import {
+  clearAllHandwrittenFiles,
   clearSyncBaseSnapshot,
+  listHandwrittenEntries,
   loadSnapshotFromIdb,
   loadSnapshotSlotsRaw,
   loadSyncBaseSnapshot,
@@ -33,6 +35,7 @@ import { uid } from "./shared";
 import { QRCodeSVG } from "qrcode.react";
 import { appQrValue } from "@/lib/batch25";
 import { buildBackupEnvelope, DRAFT_BACKUP_KEYS, unwrapBackup } from "@/lib/batch71";
+import { dedupeSnapshotSlots, formatBytes as formatStorageBytes, HANDWRITTEN_BUDGET_BYTES } from "@/lib/batch73";
 import type { AppState } from "@/lib/types";
 import type { Updater } from "./shared";
 
@@ -74,6 +77,16 @@ export default function BackupTab({
   );
   // 배치 72: 교체 전 스냅샷 다중 슬롯(최대 5벌, 기기 로컬).
   const [snapshotSlots, setSnapshotSlots] = useState<SnapshotSlot[]>([]);
+  const [handwrittenEntries, setHandwrittenEntries] = useState<
+    { essayId: string; bytes: number; savedAt: string; displayName: string }[]
+  >([]);
+  useEffect(() => {
+    let cancelled = false;
+    void listHandwrittenEntries().then((entries) => {
+      if (!cancelled) setHandwrittenEntries(entries);
+    });
+    return () => { cancelled = true; };
+  }, []);
   // 배치 64: 스냅샷은 IndexedDB에 둔다. 옛 localStorage 스냅샷은 1회 이전.
   useEffect(() => {
     let cancelled = false;
@@ -321,13 +334,16 @@ export default function BackupTab({
     setMessage("자비스 요약(읽기 전용)을 내려받았습니다. 복원용 백업이 아닙니다.");
   }
 
-  // 배치 71: 백업 JSON에 작성 중 초안(논술·자필·모의·계산)을 함께 담는다.
-  function backupJson(): string {
+  // 배치 71·73: 백업·스냅샷에 작성 중 초안(논술·자필·모의·계산·작성 폼)을 함께 담는다.
+  function collectDrafts(): Record<string, string | null> {
     const drafts: Record<string, string | null> = {};
     for (const key of DRAFT_BACKUP_KEYS) {
       try { drafts[key] = localStorage.getItem(key); } catch { drafts[key] = null; }
     }
-    return buildBackupEnvelope(exportState(getState()), drafts, new Date().toISOString());
+    return drafts;
+  }
+  function backupJson(): string {
+    return buildBackupEnvelope(exportState(getState()), collectDrafts(), new Date().toISOString());
   }
 
   function download() {
@@ -350,14 +366,15 @@ export default function BackupTab({
    * 성공 여부를 돌려줘 안내 문구를 정직하게 만든다.
    */
   async function saveSnapshotOf(source: AppState, label = "교체 전 상태"): Promise<boolean> {
-    const json = exportState(source);
+    // 배치 73: 스냅샷에도 초안을 담아 가져오기로 덮인 초안을 되돌릴 수 있게 한다.
+    const json = buildBackupEnvelope(exportState(source), collectDrafts(), new Date().toISOString());
     const slot: SnapshotSlot = {
       id: uid(), createdAt: new Date().toISOString(), label, json,
     };
-    const slots = pushSnapshotSlot(
+    const slots = dedupeSnapshotSlots(pushSnapshotSlot(
       parseSnapshotSlots(await loadSnapshotSlotsRaw()),
       slot,
-    );
+    ));
     if (await saveSnapshotSlotsRaw(JSON.stringify(slots))) {
       setSnapshotSlots(slots);
       try { localStorage.removeItem(SNAPSHOT_KEY); } catch { /* 무시 */ }
@@ -475,14 +492,27 @@ export default function BackupTab({
     // 배치 65: 확인 기준 상태를 잡아 두고, 실제 보관·교체는 적용
     // 시점 최신 상태 기준으로 한다(기다리는 동안 생긴 기록 보존).
     const base = getState();
-    if (!window.confirm("가져오기 전 상태로 되돌릴까요? 지금 데이터는 교체되며, 적용 시점 최신 상태가 다시 보관돼 또 되돌릴 수 있습니다.")) return;
+    const when = slot?.createdAt ? ` (${new Date(slot.createdAt).toLocaleString("ko-KR")} 보관본)` : "";
+    if (!window.confirm(`가져오기 전 상태로 되돌릴까요?${when} 지금 데이터와 작성 중 초안은 교체되며, 적용 시점 최신 상태가 다시 보관돼 또 되돌릴 수 있습니다.`)) return;
     try {
       const snapshot = parseImportedState(raw);
+      const unwrapped = unwrapBackup(raw);
       const { snapshotOk, changedDuringWait } = await replaceWithSnapshot(
         base,
         () => snapshot,
       );
       rememberSyncBase(null);
+      // 배치 73: 봉투 스냅샷이면 초안도 캡처 시점으로 되돌린다.
+      // 봉투에 없는 키는 캡처 시점에 없던 초안이므로 지운다.
+      if (unwrapped.isEnvelope) {
+        for (const key of DRAFT_BACKUP_KEYS) {
+          try {
+            const value = unwrapped.drafts[key];
+            if (value) localStorage.setItem(key, value);
+            else localStorage.removeItem(key);
+          } catch { /* 공간 부족 시 무시 */ }
+        }
+      }
       setMessage(
         (snapshotOk
           ? "가져오기 전 상태로 되돌렸습니다. 다시 누르면 방금 상태로 돌아갑니다."
@@ -685,6 +715,27 @@ export default function BackupTab({
           계산·모의 초안은 백업 JSON·ZIP에 함께 담겨 가져오기로 복원됩니다.
           다만 동기화에는 초안이 포함되지 않고, 오늘 목표·테마 같은 기기
           설정도 이 브라우저에만 있습니다.
+          <br />
+          자필 원본 보관: {handwrittenEntries.length}문항 ·{" "}
+          {formatStorageBytes(handwrittenEntries.reduce((s, e) => s + e.bytes, 0))}
+          {" "}/ 예산 {formatStorageBytes(HANDWRITTEN_BUDGET_BYTES)} (초과 시 오래된 원본부터 정리)
+          {handwrittenEntries.length > 0 && (
+            <>
+              {" "}
+              <button
+                className="ghost"
+                onClick={() => {
+                  if (!window.confirm("이 기기에 보관된 자필 원본 파일을 모두 지울까요? 전사·메모·채점 기록은 남습니다.")) return;
+                  void clearAllHandwrittenFiles().then((n) => {
+                    setHandwrittenEntries([]);
+                    setMessage(`자필 원본 ${n}문항분을 이 기기에서 지웠습니다.`);
+                  });
+                }}
+              >
+                자필 원본 일괄 삭제
+              </button>
+            </>
+          )}
         </p>
         <div className="row">
           <button className="primary" onClick={downloadZip}>백업 ZIP 한 번에 내보내기</button>
@@ -693,14 +744,9 @@ export default function BackupTab({
           <button className="ghost" onClick={() => fileRef.current?.click()}>
             JSON 가져오기 (기존 데이터 교체)
           </button>
-          {hasSnapshot && (
-            <button className="ghost" onClick={() => void restoreSnapshot()}>
-              가져오기 전 상태로 되돌리기
-            </button>
-          )}
-          {snapshotSlots.length > 1 && (
+          {snapshotSlots.length > 0 ? (
             <span className="muted">
-              보관본 {snapshotSlots.length}벌:{" "}
+              교체 전 보관본 {snapshotSlots.length}벌 (초안 포함):{" "}
               {snapshotSlots.map((slot, i) => (
                 <button
                   key={slot.id}
@@ -711,7 +757,11 @@ export default function BackupTab({
                 </button>
               ))}
             </span>
-          )}
+          ) : hasSnapshot ? (
+            <button className="ghost" onClick={() => void restoreSnapshot()}>
+              가져오기 전 상태로 되돌리기
+            </button>
+          ) : null}
           <button className="ghost" onClick={downloadTsv} disabled={state.cards.length === 0}>
             암기 카드 TSV 내보내기 (Anki용)
           </button>

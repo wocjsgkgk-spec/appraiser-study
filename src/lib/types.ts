@@ -172,6 +172,8 @@ export interface HandwrittenFileMeta {
   uploadedAt: string;
   /** 채점 텍스트를 어디서 얻었는지: PDF 텍스트 레이어 추출 / 수동 입력 */
   textSource: "pdf-text" | "manual";
+  /** 파일 내용 SHA-256(hex). 같은 이름 다른 내용 구분용(배치 73) */
+  hash?: string;
 }
 
 /** 자필 답안 페이지 위에 얹는 첨삭 메모. 좌표는 페이지(뷰어) 영역 기준 % */

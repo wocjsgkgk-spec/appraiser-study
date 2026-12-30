@@ -113,7 +113,7 @@ test("화면 구조: 계산 단계 행·등록/성적 접이식·이모지 아�
   assert.match(calc, /약한 유형/);
   const cards = readFileSync(new URL("../src/components/CardsTab.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(cards, /🔊/);
-  assert.match(cards, /<details className="today-group">\s*<summary>\s*<span>카드 등록<\/span>/);
+  assert.match(cards, /<details className="today-group" open=\{Boolean\(restoredForm\)\}>\s*<summary>\s*<span>카드 등록<\/span>/); // 배치 73: 초안 복원 시 펼침
   const quiz = readFileSync(new URL("../src/components/QuizTab.tsx", import.meta.url), "utf8");
   assert.match(quiz, /과목·단원별 정답률/);
   const timer = readFileSync(new URL("../src/components/FocusTimer.tsx", import.meta.url), "utf8");

@@ -21,6 +21,7 @@ import { checkedAtCounts, latestCheckedAt } from "@/lib/batch46";
 import { subjectAnswerBias } from "@/lib/batch47";
 import { uid, type Updater } from "./shared";
 import { loadTabWorkState, saveTabWorkState } from "@/lib/batch72";
+import { clearFormDraft, loadFormDraft, saveFormDraft } from "@/lib/batch73";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
 import { isLawGroupOpen, lawGroupRenderCount, LAW_GROUP_PAGE } from "@/lib/batch59";
 import type { SearchTarget } from "@/lib/batch48";
@@ -171,15 +172,19 @@ export default function LawTab({
       setGichulIndex([]);
     }
   }
-  const [form, setForm] = useState({
-    lawName: "",
-    article: "",
-    body: "",
-    promulgatedAt: "",
-    effectiveAt: "",
-    revisedAt: "",
-    sourceUrl: "https://www.law.go.kr",
+  const [restoredForm] = useState(() => loadFormDraft("law"));
+  const [form, setForm] = useState(() => {
+    const f = (restoredForm?.fields ?? {}) as Record<string, unknown>;
+    const s = (k: string, d = "") => (typeof f[k] === "string" ? (f[k] as string) : d);
+    return {
+      lawName: s("lawName"), article: s("article"), body: s("body"),
+      promulgatedAt: s("promulgatedAt"), effectiveAt: s("effectiveAt"),
+      revisedAt: s("revisedAt"), sourceUrl: s("sourceUrl", "https://www.law.go.kr"),
+    };
   });
+  useEffect(() => {
+    saveFormDraft("law", { ...form }, Boolean(form.lawName.trim() || form.article.trim() || form.body.trim()));
+  }, [form]);
 
   async function search() {
     setMessage("조회 중...");
@@ -291,6 +296,7 @@ export default function LawTab({
         },
       ],
     }));
+    clearFormDraft("law");
     setForm({ ...form, article: "", body: "" });
   }
 
@@ -685,7 +691,7 @@ export default function LawTab({
           </div>
         </div>
         <label htmlFor="law-form-source">출처 URL</label>
-        <input id="law-form-source" value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} />
+        <input id="law-form-source" type="url" inputMode="url" value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} />
         <p><button className="primary" onClick={addStatute}>조문 등록</button></p>
       </div>
       </details>

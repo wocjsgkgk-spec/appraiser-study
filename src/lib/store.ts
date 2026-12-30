@@ -90,6 +90,7 @@ export function normalizeFileMeta(v: unknown): HandwrittenFileMeta | undefined {
     pageCount: pageCount > 0 ? Math.min(999, pageCount) : undefined,
     uploadedAt: str(v.uploadedAt),
     textSource: v.textSource === "pdf-text" ? "pdf-text" : "manual",
+    hash: typeof v.hash === "string" && /^[0-9a-f]{64}$/.test(v.hash) ? v.hash : undefined,
   };
 }
 

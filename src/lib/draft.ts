@@ -157,6 +157,8 @@ export interface HandwrittenDraft {
   strokes: PageStroke[];
   /** 초안이 붙어 있던 파일 표시명. 파일 없이 메모만 불러온 경우 없음 */
   fileName?: string;
+  /** 파일 내용 SHA-256(hex). 이름보다 우선하는 동일성 기준(배치 73) */
+  fileHash?: string;
   savedAt: string;
 }
 
@@ -181,6 +183,10 @@ function cleanHandwrittenDraft(v: unknown): HandwrittenDraft | null {
     fileName:
       typeof v.fileName === "string" && v.fileName.trim()
         ? v.fileName.slice(0, 200)
+        : undefined,
+    fileHash:
+      typeof v.fileHash === "string" && /^[0-9a-f]{64}$/.test(v.fileHash)
+        ? v.fileHash
         : undefined,
     savedAt: typeof v.savedAt === "string" ? v.savedAt : "",
   };

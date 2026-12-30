@@ -110,6 +110,7 @@ export const DRAFT_BACKUP_KEYS = [
   "appraiser-study-mock-draft-v1",
   "appraiser-first-mock-draft-v1",
   "appraiser-calc-draft-v1",
+  "appraiser-form-draft-v1",
 ] as const;
 
 const MAX_DRAFT_VALUE_CHARS = 8_000_000;
@@ -152,19 +153,21 @@ export function buildBackupEnvelope(
 export function unwrapBackup(json: string): {
   stateJson: string;
   drafts: Record<string, string>;
+  /** 봉투 백업인지. 스냅샷 복원은 봉투에 없는 초안 키를 지워야 정확하다(배치 73). */
+  isEnvelope: boolean;
 } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
   } catch {
-    return { stateJson: json, drafts: {} };
+    return { stateJson: json, drafts: {}, isEnvelope: false };
   }
   if (
     !parsed || typeof parsed !== "object" ||
     (parsed as Record<string, unknown>).format !== BACKUP_FORMAT ||
     !("state" in (parsed as Record<string, unknown>))
   ) {
-    return { stateJson: json, drafts: {} };
+    return { stateJson: json, drafts: {}, isEnvelope: false };
   }
   const envelope = parsed as Record<string, unknown>;
   const drafts: Record<string, string> = {};
@@ -182,5 +185,5 @@ export function unwrapBackup(json: string): {
       }
     }
   }
-  return { stateJson: JSON.stringify(envelope.state), drafts };
+  return { stateJson: JSON.stringify(envelope.state), drafts, isEnvelope: true };
 }

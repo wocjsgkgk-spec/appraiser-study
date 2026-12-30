@@ -306,3 +306,23 @@ package.json·최신 커밋을 확인했고 설치·빌드는 하지 않았다.
   충분해 두 번째 IndexedDB 래퍼는 보류·제외.
 - Automerge(MIT, WASM)·Yjs(MIT, main이 RC): CRDT 문서 모델로
   동기화 구조 재설계가 필요해 보류.
+
+## 배치 73 (2026-12-30) — 후보 검사 6곳, 새 벤더링 없음
+
+작성 폼 초안·스냅샷 초안·자필 해시/용량 후보 6곳을 GitHub 순차
+조회로 검사했다(429 없음). LICENSE 원문·package.json·최근 커밋을
+확인했고 소스 전수 감사·설치는 하지 않았다. 무결점이라고 단정하지
+않는다.
+
+- noble-hashes(MIT, 의존성 0): 청크 스트리밍·동기 해시가 필요해질
+  때만 조건부. 이번 배치는 브라우저 내장 Web Crypto SHA-256으로
+  충분해 보류.
+- zustand(MIT, 의존성 0, persist): 초안 보관에 쓸 수 있으나 기존
+  상태관리·idb 저장 구조와 역할이 겹쳐 중복 확인 결과 자체 구현이
+  작아 보류.
+- react-hook-form(MIT, 의존성 0, React 19 peer 명시): 초안 보관만
+  으로는 과해 보류. 폼 전면 개편 시 1순위 재검토.
+- hash-wasm(MIT): WASM 산출물 관리·CSP 확인이 필요해 간헐 해시에
+  과해 보류.
+- pretty-bytes(MIT): 표시 포맷만 제공해 자체 함수로 충분, 보류.
+- TanStack Form(MIT): 모노레포 패키지 3개 이상이라 표면이 커 보류.

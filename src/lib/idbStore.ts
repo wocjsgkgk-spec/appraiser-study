@@ -143,6 +143,8 @@ export async function clearSyncBaseSnapshot(): Promise<void> {
 export interface StoredHandwrittenFiles {
   displayName: string;
   savedAt: string;
+  /** 파일 내용 해시(배치 73). 구버전 보관본에는 없음 */
+  hash?: string;
   files: { name: string; type: string; blob: Blob }[];
 }
 export async function saveHandwrittenFiles(
@@ -214,4 +216,36 @@ export function initialRawCandidates(
   localRaw: string | null,
 ): { raw: string; source: "idb" | "local"; generation: number; savedAt: number }[] {
   return orderStoredCandidates(idbRaw, localRaw);
+}
+
+/** 자필 원본 보관 목록(배치 73): 총량 표시·예산 정리에 쓴다. */
+export async function listHandwrittenEntries(): Promise<
+  { essayId: string; bytes: number; savedAt: string; displayName: string }[]
+> {
+  if (typeof indexedDB === "undefined") return [];
+  try {
+    const database = await db();
+    const keys = await database.getAllKeys(STORE);
+    const out: { essayId: string; bytes: number; savedAt: string; displayName: string }[] = [];
+    for (const key of keys) {
+      if (typeof key !== "string" || !key.startsWith(HANDWRITTEN_FILE_PREFIX)) continue;
+      const v = (await database.get(STORE, key)) as StoredHandwrittenFiles | null;
+      if (!v || !Array.isArray(v.files)) continue;
+      out.push({
+        essayId: key.slice(HANDWRITTEN_FILE_PREFIX.length),
+        bytes: v.files.reduce((sum, f) => sum + (f?.blob?.size ?? 0), 0),
+        savedAt: typeof v.savedAt === "string" ? v.savedAt : "",
+        displayName: typeof v.displayName === "string" ? v.displayName : "",
+      });
+    }
+    return out.sort((a, b) => (a.savedAt < b.savedAt ? 1 : -1));
+  } catch {
+    return [];
+  }
+}
+
+export async function clearAllHandwrittenFiles(): Promise<number> {
+  const entries = await listHandwrittenEntries();
+  for (const e of entries) await deleteHandwrittenFiles(e.essayId);
+  return entries.length;
 }

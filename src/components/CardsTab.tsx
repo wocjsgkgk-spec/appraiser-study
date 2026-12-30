@@ -9,6 +9,7 @@ import type { AppState, CardRating } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 import type { SearchTarget } from "@/lib/batch48";
 import { loadTabWorkState, saveTabWorkState } from "@/lib/batch72";
+import { clearFormDraft, loadFormDraft, saveFormDraft } from "@/lib/batch73";
 
 export default function CardsTab({
   state,
@@ -25,7 +26,18 @@ export default function CardsTab({
   const [index, setIndex] = useState(restoredCards?.index ?? 0);
   const [flipped, setFlipped] = useState(false);
   const [reviewed, setReviewed] = useState(0);
-  const [form, setForm] = useState({ front: "", back: "", kind: "법규 조문" });
+  const [restoredForm] = useState(() => loadFormDraft("card"));
+  const [form, setForm] = useState(() => {
+    const f = (restoredForm?.fields ?? {}) as Record<string, unknown>;
+    return {
+      front: typeof f.front === "string" ? f.front : "",
+      back: typeof f.back === "string" ? f.back : "",
+      kind: typeof f.kind === "string" && f.kind ? f.kind : "법규 조문",
+    };
+  });
+  useEffect(() => {
+    saveFormDraft("card", { ...form }, Boolean(form.front.trim() || form.back.trim()));
+  }, [form]);
   const [listQuery, setListQuery] = useState(restoredCards?.listQuery ?? "");
   const [listKind, setListKind] = useState(restoredCards?.listKind ?? "전체");
   const [listLimit, setListLimit] = useState(30);
@@ -140,6 +152,7 @@ export default function CardsTab({
         },
       ],
     }));
+    clearFormDraft("card");
     setForm({ ...form, front: "", back: "" });
   }
 
@@ -213,7 +226,7 @@ export default function CardsTab({
         </div>
       )}
 
-      <details className="today-group">
+      <details className="today-group" open={Boolean(restoredForm)}>
         <summary>
           <span>카드 등록</span>
           <span className="muted">새 암기 카드 추가</span>
