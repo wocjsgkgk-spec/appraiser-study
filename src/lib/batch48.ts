@@ -4,7 +4,7 @@
  * - 팩 내용 지문: 사용자가 고친 팩 항목을 재적용 때 되돌리지 않는다.
  * - 검색 항목 이동 대상과 다크 모드 대비 계산.
  */
-import type { EssayQuestion, Question } from "./types.ts";
+import type { Card, EssayQuestion, Question, Statute } from "./types.ts";
 
 export interface StoredEnvelope {
   /** AppState JSON 원문 */
@@ -138,6 +138,78 @@ export function essayPackContent(e: EssayQuestion) {
   };
 }
 
+/** 카드 팩 내용(복습 진행 제외). 지문·병합 판정의 단일 정의(배치 79). */
+export function cardPackContent(c: Pick<Card, "front" | "back" | "kind">) {
+  return { front: c.front, back: c.back, kind: c.kind };
+}
+
+/**
+ * 조문 팩 내용(배치 79). checkedAt·needsCheck는 확인 메타데이터라
+ * 제외한다. 사용자가 본문을 고치면 지문이 달라져 보존 판정을 받고,
+ * 확인일만 새로 찍는 행위는 내용 수정으로 오판하지 않는다.
+ */
+export function statutePackContent(
+  s: Pick<Statute, "lawName" | "article" | "body" | "promulgatedAt" | "effectiveAt" | "revisedAt" | "sourceUrl">,
+) {
+  return {
+    lawName: s.lawName, article: s.article, body: s.body,
+    promulgatedAt: s.promulgatedAt, effectiveAt: s.effectiveAt,
+    revisedAt: s.revisedAt, sourceUrl: s.sourceUrl,
+  };
+}
+
+/** cyrb53 해시(16진수 16자리). 안정 ID용이라 암호학적 강도는 필요 없다. */
+export function stableContentHash(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h2 >>> 0).toString(16).padStart(8, "0")}${(h1 >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+/**
+ * 팩 카드 안정 ID(배치 79): 배열 인덱스(public-card-N) 대신 앞면
+ * 내용 해시를 쓴다. 팩 중간에 카드가 삽입·재정렬돼도 기존 카드의
+ * ID와 복습 진행이 어긋나지 않는다. 앞면 자체가 팩에서 교정되면
+ * ID가 바뀌므로, 병합 매칭(지문·앞면·레거시 인덱스)이 진행을
+ * 이어받는다(publicData.mergePublicPack).
+ */
+export function stablePackCardId(front: string): string {
+  return `public-card-h-${stableContentHash(front)}`;
+}
+
+/** 배치 79 이전의 인덱스 기반 팩 카드 ID인지. */
+export function isLegacyPackCardId(id: string): boolean {
+  return /^public-card-\d+$/.test(id);
+}
+
+/** 팩에서 온 항목 ID인지(툼스톤 대상). 사용자 항목은 해당 없다. */
+export function isPackItemId(id: string): boolean {
+  return id.startsWith("public-");
+}
+
+export const MAX_PACK_TOMBSTONES = 5000;
+
+/**
+ * 삭제한 팩 항목 툼스톤(배치 79): 팩 재적용·동기화 병합에서
+ * 되살아나지 않게 삭제한 팩 항목 id를 남긴다. 사용자 항목 삭제는
+ * 기록하지 않는다(팩이 다시 만들지 않으므로). 상한을 넘으면
+ * 오래된 것부터 버린다(그 항목은 재적용 때 되살아날 수 있다).
+ */
+export function addPackTombstone(
+  tombstones: string[] | undefined,
+  id: string,
+): string[] | undefined {
+  if (!isPackItemId(id)) return tombstones;
+  const next = [...(tombstones ?? []).filter((t) => t !== id), id];
+  return next.slice(-MAX_PACK_TOMBSTONES);
+}
+
 export type PackMergeDecision = "keep" | "update" | "preserve-edit";
 
 /**
@@ -156,6 +228,24 @@ export function packMergeDecision(
   if (currentFingerprint === packFingerprint) return "keep";
   if (storedFingerprint && currentFingerprint === storedFingerprint) return "update";
   return "preserve-edit";
+}
+
+/**
+ * 병합 뒤 저장할 지문(배치 79 정책 변경).
+ * - keep·update: 현재 내용이 팩과 같아지므로 팩 지문이 새 기준(base)이다.
+ * - preserve-edit: 기준을 전진시키지 않는다. 예전에는 팩 지문으로
+ *   덮어써서, 사용자가 편집을 되돌려 원래 팩 내용으로 돌아가도
+ *   현재 내용≠기준이라 영원히 preserve-edit에 갇혀 팩 갱신을
+ *   받지 못했다. 기준을 그대로 두면 되돌린 순간 update로 풀린다.
+ *   지문이 없던 레거시 preserve도 없는 채로 둔다(기준을 지어내지
+ *   않는다). 조문 레거시만 예외로 기준을 입양한다(publicData 참고).
+ */
+export function packFingerprintAfterMerge(
+  decision: PackMergeDecision,
+  storedFingerprint: string | undefined,
+  packFingerprint: string,
+): string | undefined {
+  return decision === "preserve-edit" ? storedFingerprint : packFingerprint;
 }
 
 /** 검색 결과 이동 대상: 탭 + 항목 id. */

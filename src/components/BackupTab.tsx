@@ -10,21 +10,17 @@ import { mergeSyncDownload, toSyncState } from "@/lib/batch63";
 import { planReplace } from "@/lib/batch65";
 import { formatImportReport, parseImportedStateWithReport } from "@/lib/batch66";
 import {
+  appendSnapshotSlotAtomic,
   clearAllHandwrittenFiles,
   clearSyncBaseSnapshot,
   listHandwrittenEntries,
-  loadSnapshotFromIdb,
-  loadSnapshotSlotsRaw,
   loadSyncBaseSnapshot,
-  saveSnapshotSlotsRaw,
+  migrateLegacySnapshotAtomic,
   saveSnapshotToIdb,
+  saveSnapshotToIdbIfAbsent,
   saveSyncBaseSnapshot,
 } from "@/lib/idbStore";
-import {
-  canUseSyncBaseSnapshot,
-  parseSnapshotSlots,
-  pushSnapshotSlot,
-} from "@/lib/batch72";
+import { canUseSyncBaseSnapshot } from "@/lib/batch72";
 import { buildJarvisSummary, summaryToJson, summaryToMarkdown } from "@/lib/summary";
 // fflate 0.8.4 · ical-generator 11.1.5 (MIT, 버전 고정) — ZIP 묶음·캘린더 내보내기
 import { buildExamCalendar, buildZipBundle } from "@/lib/bundle";
@@ -36,7 +32,7 @@ import { appQrValue } from "@/lib/batch25";
 import { buildBackupEnvelope, DRAFT_BACKUP_KEYS, unwrapBackup } from "@/lib/batch71";
 import { formatBytes as formatStorageBytes, HANDWRITTEN_BUDGET_BYTES } from "@/lib/batch73";
 import {
-  mergeSnapshotSlotsForSave, orderSnapshotCandidates, pickParseableSnapshot,
+  orderSnapshotCandidates, pickParseableSnapshot,
   type SnapshotCandidate, type SnapshotSaveResult,
 } from "@/lib/batch74";
 import type { AppState } from "@/lib/types";
@@ -79,6 +75,8 @@ export default function BackupTab({
   // 배치 72·74: 교체 전 스냅샷 복원 후보(슬롯+IDB 단일+local 폴백)를
   // 캡처 시각 최신순으로 전부 노출한다.
   const [snapshotCandidates, setSnapshotCandidates] = useState<SnapshotCandidate[]>([]);
+  // 배치 79: 스냅샷 슬롯 손상·읽기 오류 경고. 덮어쓰지 않고 알린다.
+  const [snapshotWarning, setSnapshotWarning] = useState("");
   const [handwrittenEntries, setHandwrittenEntries] = useState<
     { essayId: string; bytes: number; savedAt: string; displayName: string }[]
   >([]);
@@ -89,9 +87,11 @@ export default function BackupTab({
     });
     return () => { cancelled = true; };
   }, []);
-  // 배치 64·72·74: 스냅샷 후보 수집. 옛 단일 보관본은 슬롯으로
-  // 이전하되 캡처 시각은 봉투 exportedAt을 쓰고, 없으면 빈 시각
-  // (레거시)으로 둬 최신 후보로 오인하지 않는다.
+  // 배치 64·72·74·79: 스냅샷 후보 수집. 옛 단일 보관본은 단일
+  // 트랜잭션으로 슬롯에 이전하되 캡처 시각은 봉투 exportedAt을
+  // 쓰고, 없으면 빈 시각(레거시)으로 둬 최신 후보로 오인하지
+  // 않는다. 슬롯 원문이 손상이거나 읽기에 실패하면 덮어쓰지 않고
+  // 경고 배너로 알리며, 읽을 수 있는 후보만 보여준다.
   const refreshSnapshotCandidates = useCallback(async (): Promise<SnapshotCandidate[]> => {
     const capturedAtOf = (raw: string): string => {
       try {
@@ -99,14 +99,23 @@ export default function BackupTab({
         return typeof parsed.exportedAt === "string" ? parsed.exportedAt : "";
       } catch { return ""; }
     };
-    let slots = parseSnapshotSlots(await loadSnapshotSlotsRaw());
-    let idbRaw = await loadSnapshotFromIdb();
-    if (slots.length === 0 && idbRaw) {
-      slots = pushSnapshotSlot([], {
-        id: "legacy", createdAt: capturedAtOf(idbRaw),
-        label: "교체 전 상태(이전 보관본)", json: idbRaw,
-      });
-      await saveSnapshotSlotsRaw(JSON.stringify(slots));
+    const migration = await migrateLegacySnapshotAtomic(capturedAtOf);
+    let slots: { id: string; createdAt: string; label: string; json: string }[] = [];
+    let idbRaw: string | null = null;
+    if (migration.status === "error") {
+      setSnapshotWarning(
+        "교체 전 보관본(스냅샷)을 읽지 못했습니다. 기존 보관본은 덮어쓰지 않았습니다. 새로고침 후에도 계속되면 백업 JSON을 내보내 보관하세요.",
+      );
+    } else if (migration.status !== "unavailable") {
+      slots = migration.slots;
+      idbRaw = migration.singleRaw;
+      if (migration.status === "corrupt") {
+        setSnapshotWarning(
+          "교체 전 보관본 슬롯이 손상돼 있어 덮어쓰지 않았습니다. 읽을 수 있는 보관본만 아래에 보여줍니다. 백업 JSON을 내보내 보관하세요.",
+        );
+      } else {
+        setSnapshotWarning("");
+      }
     }
     let localRaw: string | null = null;
     let localAt = "";
@@ -114,14 +123,29 @@ export default function BackupTab({
       localRaw = localStorage.getItem(SNAPSHOT_KEY);
       localAt = localStorage.getItem(SNAPSHOT_KEY + "-at") ?? "";
     } catch { /* 무시 */ }
-    if (slots.length === 0 && !idbRaw && localRaw && (await saveSnapshotToIdb(localRaw))) {
-      // local 폴백본을 IDB 단일 슬롯으로 이전하고 낡은 -at를 정리한다.
-      try {
-        localStorage.removeItem(SNAPSHOT_KEY);
-        localStorage.removeItem(SNAPSHOT_KEY + "-at");
-      } catch { /* 무시 */ }
-      idbRaw = localRaw;
-      localRaw = null;
+    if (slots.length === 0 && !idbRaw && localRaw) {
+      // local 폴백본을 IDB 단일 보관본으로 원자적으로 이전한다.
+      // 다른 탭이 먼저 보관본을 만들었으면 그 본을 덮지 않고
+      // local 본은 후보로 남긴다.
+      const moved = await saveSnapshotToIdbIfAbsent(localRaw);
+      if (moved.status === "written") {
+        try {
+          localStorage.removeItem(SNAPSHOT_KEY);
+          localStorage.removeItem(SNAPSHOT_KEY + "-at");
+        } catch { /* 무시 */ }
+        idbRaw = localRaw;
+        localRaw = null;
+      } else if (moved.status === "present" && moved.singleRaw === localRaw) {
+        // 다른 탭이 같은 본을 이미 이전했다. local 사본만 정리한다.
+        try {
+          localStorage.removeItem(SNAPSHOT_KEY);
+          localStorage.removeItem(SNAPSHOT_KEY + "-at");
+        } catch { /* 무시 */ }
+        idbRaw = moved.singleRaw;
+        localRaw = null;
+      } else if (moved.status === "present" && moved.singleRaw) {
+        idbRaw = moved.singleRaw;
+      }
     }
     const candidates: SnapshotCandidate[] = [
       ...slots.map((slot) => ({
@@ -318,6 +342,8 @@ export default function BackupTab({
         });
       }
       const snapshotOk = baseSnapshot.ok || Boolean(latestSnapshot?.ok);
+      // 배치 79: 슬롯 손상·읽기 오류 경고는 결과 안내에 함께 전한다.
+      const snapshotWarningText = latestSnapshot?.warning ?? baseSnapshot.warning ?? "";
       setMessage(
         (snapshotOk
           ? "서버 데이터를 내려받아 적용했습니다. 교체 전 상태로 되돌릴 수도 있습니다."
@@ -327,7 +353,8 @@ export default function BackupTab({
             : changedDuringWait
               ? " 확인하는 사이 생긴 기록은 합집합으로 병합해 적용했지만, 적용 시점 보관본 저장이 실패해 그 기록은 보관본에 없을 수 있습니다."
               : "") +
-          " 팩 지문은 이 기기의 최신값을 유지했으니, 법령 탭에서 '공개 자료 팩 가져오기·업데이트'를 한 번 눌러 최신 팩인지 확인하세요.",
+          " 팩 지문은 이 기기의 최신값을 유지했으니, 법령 탭에서 '공개 자료 팩 가져오기·업데이트'를 한 번 눌러 최신 팩인지 확인하세요." +
+          (snapshotWarningText ? ` ${snapshotWarningText}` : ""),
       );
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "다운로드에 실패했습니다.");
@@ -391,9 +418,11 @@ export default function BackupTab({
    * 교체 전 상태 보관(배치 64: IndexedDB 우선, 실패 시 localStorage 폴백).
    * 배치 65: 보관 대상은 호출자가 넘긴 적용 시점 최신 상태이고,
    * JSON 직렬화는 첫 await 전에 동기적으로 끝내 캡처를 고정한다.
-   * 배치 74: 캡처 시각은 단일 값으로 슬롯·봉투·local -at이 공유하고,
-   * 결과는 {ok, tier, capturedAt}로 돌려준다. 슬롯 저장은 직전
-   * 재읽은 목록과 id 합집합으로 병합해 다른 탭 슬롯을 덮지 않는다.
+   * 배치 74: 캡처 시각은 단일 값으로 슬롯·봉투·local -at이 공유한다.
+   * 배치 79: 슬롯 읽기-병합-쓰기는 단일 readwrite 트랜잭션으로
+   * 원자화해 두 탭이 번갈아 저장해도 슬롯이 유실되지 않는다.
+   * 슬롯 원문이 손상이거나 읽기에 실패하면 빈 슬롯으로 오인해
+   * 덮지 않고, 폴백 층에 저장한 뒤 warning으로 알린다.
    */
   async function saveSnapshotOf(
     source: AppState,
@@ -409,38 +438,47 @@ export default function BackupTab({
         localStorage.removeItem(SNAPSHOT_KEY + "-at");
       } catch { /* 무시 */ }
     };
-    const merged = mergeSnapshotSlotsForSave(
-      parseSnapshotSlots(await loadSnapshotSlotsRaw()),
-      slot,
-    );
-    if (await saveSnapshotSlotsRaw(JSON.stringify(merged))) {
+    const appended = await appendSnapshotSlotAtomic(slot);
+    if (appended.status === "ok") {
       clearLocalFallback();
       void refreshSnapshotCandidates();
       return { ok: true, tier: "slots", capturedAt };
     }
+    const warning =
+      appended.status === "corrupt"
+        ? "교체 전 보관본 슬롯이 손상돼 있어 기존 슬롯은 덮어쓰지 않고 다른 층에 보관했습니다. 백업 JSON을 내보내 보관하세요."
+        : appended.status === "error"
+          ? "교체 전 보관본 슬롯을 읽지 못해 기존 슬롯은 덮어쓰지 않고 다른 층에 보관했습니다."
+          : undefined;
+    if (warning) setSnapshotWarning(warning);
     if (await saveSnapshotToIdb(json)) {
       clearLocalFallback();
       void refreshSnapshotCandidates();
-      return { ok: true, tier: "idb-single", capturedAt };
+      return { ok: true, tier: "idb-single", capturedAt, warning };
     }
     try {
       localStorage.setItem(SNAPSHOT_KEY, json);
       localStorage.setItem(SNAPSHOT_KEY + "-at", capturedAt);
       void refreshSnapshotCandidates();
-      return { ok: true, tier: "local", capturedAt };
+      return { ok: true, tier: "local", capturedAt, warning };
     } catch {
-      return { ok: false, tier: null, capturedAt };
+      return { ok: false, tier: null, capturedAt, warning };
     }
   }
 
   /**
-   * 교체 작업 공통 경로(배치 65).
-   * 함수형 업데이트 안에서 적용 시점 최신 상태(latest)로 다시
-   * 병합·구성하고, 스냅샷도 latest 기준으로 캡처한다. update의
-   * fn은 정확히 한 번 호출된다는 page.tsx 계약에 의존한다.
+   * 교체 작업 공통 경로(배치 65·79).
+   * 확인 시점(base) 본을 먼저 보관하고, 적용 시점 최신 상태(latest)
+   * 본도 교체 적용 전에 보관 완료를 기다린다. 예전에는 update
+   * 콜백 안에서 스냅샷 저장을 시작만 하고 교체본 저장이 먼저
+   * 끝나, 그 사이 종료되면 적용 시점 보관본 없이 교체만 남았다.
+   * 이제는 최신 상태를 잡아 스냅샷을 먼저 저장하고, 저장하는
+   * 동안 상태가 바뀌었으면(참조 비교) 새 최신 상태로 다시
+   * 보관한 뒤 적용한다. 재시도 상한을 넘기면 마지막으로 잡은
+   * 상태 기준으로 적용하되 확인 시점 보관본은 이미 보장돼 있다.
    * 교체 결과는 immediate로 디바운스를 건너뛰어 바로 저장한다.
-   * 배치 74: 확인 시점(base)과 적용 시점(latest) 보관 결과를
-   * 분리해 돌려준다. "대기 중 기록 포함" 안내는 latest 성공일 때만 한다.
+   * 배치 74: 확인 시점과 적용 시점 보관 결과를 분리해 돌려준다.
+   * "대기 중 기록 포함" 안내는 latest 성공일 때만 한다.
    */
   async function replaceWithSnapshot(
     base: AppState,
@@ -450,23 +488,33 @@ export default function BackupTab({
     latestSnapshot: SnapshotSaveResult | null;
     changedDuringWait: boolean;
   }> {
-    // 배치 70: 교체본 저장이 스냅샷보다 먼저 끝나고 종료되면
-    // 되돌릴 본 없이 교체만 남는다. 확인 시점 본을 먼저 보관해
-    // 최소 한 벌은 보장하고, 적용 시점 본으로 다시 덮는다.
     const baseSnapshot = await saveSnapshotOf(base);
-    let snapshotPromise: Promise<SnapshotSaveResult> | null = null;
+    let latestSnapshot: SnapshotSaveResult | null = null;
     let changedDuringWait = false;
-    await update((latest) => {
-      const plan = planReplace(base, latest, build);
-      changedDuringWait = plan.changedDuringWait;
-      snapshotPromise = saveSnapshotOf(plan.snapshotSource);
-      return plan.next;
-    }, { immediate: true });
-    return {
-      baseSnapshot,
-      latestSnapshot: snapshotPromise ? await snapshotPromise : null,
-      changedDuringWait,
-    };
+    const MAX_ATTEMPTS = 3;
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      const latestBefore = getState();
+      latestSnapshot = await saveSnapshotOf(latestBefore);
+      let applied = false;
+      let fallbackSnapshot: Promise<SnapshotSaveResult> | null = null;
+      await update((latest) => {
+        if (latest !== latestBefore && attempt + 1 < MAX_ATTEMPTS) {
+          // 스냅샷 저장 중 상태가 바뀌었다. 적용하지 않고 다시 보관한다.
+          return latest;
+        }
+        const plan = planReplace(base, latest, build);
+        changedDuringWait = plan.changedDuringWait;
+        applied = true;
+        if (latest !== latestBefore) {
+          // 재시도 상한 도달: 적용 시점 본을 마저 보관하고 기다린다.
+          fallbackSnapshot = saveSnapshotOf(plan.snapshotSource);
+        }
+        return plan.next;
+      }, { immediate: true });
+      if (fallbackSnapshot) latestSnapshot = await fallbackSnapshot;
+      if (applied) break;
+    }
+    return { baseSnapshot, latestSnapshot, changedDuringWait };
   }
 
   async function importFile(file: File) {
@@ -501,6 +549,8 @@ export default function BackupTab({
         () => imported,
       );
       const snapshotOk = baseSnapshot.ok || Boolean(latestSnapshot?.ok);
+      // 배치 79: 슬롯 손상·읽기 오류 경고는 결과 안내에 함께 전한다.
+      const snapshotWarningText = latestSnapshot?.warning ?? baseSnapshot.warning ?? "";
       // 배치 70: 교체 뒤에는 옛 syncBase가 남아 충돌 경고 없이
       // 서버 최신본을 덮을 수 있어 무효화한다.
       rememberSyncBase(null);
@@ -520,7 +570,8 @@ export default function BackupTab({
               ? " 확인하는 사이 생긴 기록은 적용 시점 보관본 저장이 실패해 보관본에 없을 수 있습니다."
               : "") +
           (failedDrafts.length > 0 ? ` 초안 ${failedDrafts.length}종은 브라우저 공간 부족으로 복원하지 못했습니다.` : "") +
-          (reportText ? ` 정규화 보고: ${reportText}.` : ""),
+          (reportText ? ` 정규화 보고: ${reportText}.` : "") +
+          (snapshotWarningText ? ` ${snapshotWarningText}` : ""),
       );
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "가져오기에 실패했습니다.");
@@ -555,6 +606,8 @@ export default function BackupTab({
         () => snapshot,
       );
       const snapshotOk = baseSnapshot.ok || Boolean(latestSnapshot?.ok);
+      // 배치 79: 슬롯 손상·읽기 오류 경고는 결과 안내에 함께 전한다.
+      const snapshotWarningText = latestSnapshot?.warning ?? baseSnapshot.warning ?? "";
       rememberSyncBase(null);
       // 배치 73: 봉투 스냅샷이면 초안도 캡처 시점으로 되돌린다.
       // 봉투에 없는 키는 캡처 시점에 없던 초안이므로 지운다.
@@ -575,7 +628,8 @@ export default function BackupTab({
             ? " 확인하는 사이 생긴 기록까지 포함해 방금 상태를 보관했습니다."
             : changedDuringWait
               ? " 확인하는 사이 생긴 기록은 적용 시점 보관본 저장이 실패해 보관본에 없을 수 있습니다."
-              : ""),
+              : "") +
+          (snapshotWarningText ? ` ${snapshotWarningText}` : ""),
       );
     } catch {
       setMessage("보관된 이전 상태를 읽지 못했습니다.");
@@ -889,6 +943,9 @@ export default function BackupTab({
               </p>
             </div>
           </details>
+        )}
+        {snapshotWarning && (
+          <div className="banner danger" role="alert">{snapshotWarning}</div>
         )}
         {message && <div className="banner" role="status">{message}</div>}
       </div>

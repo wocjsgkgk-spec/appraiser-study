@@ -85,8 +85,8 @@ test("배치 47 병합: 구버전 상태에서 확장분만 추가·기록 보�
       (s) => !/^public-statute-civil-(279|280|282|283|287|289-2|291|303|312|320|356|366)$/.test(s.id),
     ),
     cards: base.cards
-      .filter((c) => !c.id.startsWith("public-card-") || Number(c.id.replace("public-card-", "")) <= 164)
-      .map((c) => (c.id === "public-card-164" ? { ...c, reviews: 3, dueDate: "2027-02-01" } : c)),
+      .filter((c) => !c.id.startsWith("public-card-") || data.publicCards(TODAY).slice(0, 164).some((p) => p.id === c.id))
+      .map((c) => (c.id === data.publicCards(TODAY)[163].id ? { ...c, reviews: 3, dueDate: "2027-02-01" } : c)),
     questions: base.questions.slice(0, base.questions.length - 14),
     essays: base.essays.slice(0, base.essays.length - 3),
   };
@@ -96,7 +96,7 @@ test("배치 47 병합: 구버전 상태에서 확장분만 추가·기록 보�
   assert.equal(once.addedCards, 272);
   assert.equal(once.addedQuestions, 14);
   assert.equal(once.addedEssays, 3);
-  const kept = once.state.cards.find((c) => c.id === "public-card-164");
+  const kept = once.state.cards.find((c) => c.id === data.publicCards(TODAY)[163].id);
   assert.equal(kept.reviews, 3);
   assert.equal(kept.dueDate, "2027-02-01");
   assert.equal(data.publicPackStatus(once.state).complete, true);

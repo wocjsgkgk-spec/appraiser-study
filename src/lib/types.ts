@@ -303,6 +303,12 @@ export interface AppState {
   planChecks?: Record<string, string[]>;
   /** 공개 팩 적용 시점 내용 지문 (배치 48, 항목 id -> 지문). 사용자 수정 보존용 */
   packFingerprints?: Record<string, string>;
+  /**
+   * 삭제한 팩 항목 id 목록 (배치 79 툼스톤). 팩 재적용·동기화
+   * 병합에서 삭제한 팩 카드·조문·연습 항목이 되살아나지 않게 한다.
+   * 구버전 백업에는 없다.
+   */
+  packTombstones?: string[];
 }
 
 export interface QuickNote {

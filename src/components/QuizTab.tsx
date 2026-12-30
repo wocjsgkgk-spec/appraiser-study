@@ -23,7 +23,7 @@ import { SUBJECTS_1, WRONG_REASONS, type AppState, type Confidence, type Questio
 
 const CONFIDENCE_LABEL: Record<Confidence, string> = { sure: "확실", vague: "애매", guess: "찍음" };
 import { uid, type Updater } from "./shared";
-import type { SearchTarget } from "@/lib/batch48";
+import { addPackTombstone, type SearchTarget } from "@/lib/batch48";
 import Markdown from "./Markdown";
 import { acceptedAnswerLabel, isCorrectAnswer } from "@/lib/gichul";
 import {
@@ -519,6 +519,8 @@ export default function QuizTab({
                   ...s,
                   questions: s.questions.filter((q) => q.id !== current.id),
                   wrongNotes: s.wrongNotes.filter((n) => n.questionId !== current.id),
+                  // 배치 79: 팩 연습 문제는 툼스톤으로 재적용 부활을 막는다.
+                  packTombstones: addPackTombstone(s.packTombstones, current.id),
                 }));
                 setPicked(null);
                 setPickedQuestionId(null);

@@ -25,7 +25,7 @@ import { loadFormDraft } from "@/lib/batch73";
 import { useFormDraftSaver } from "./useFormDraft";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
 import { isLawGroupOpen, lawGroupRenderCount, LAW_GROUP_PAGE } from "@/lib/batch59";
-import type { SearchTarget } from "@/lib/batch48";
+import { addPackTombstone, type SearchTarget } from "@/lib/batch48";
 import {
   GICHUL_ANSWER_URL, GICHUL_ATTRIBUTION, GICHUL_COVERAGE, GICHUL_QNET_URL, RELATED_COVERAGE,
   gichulCounts, mergeGichulPack, type GichulIndexItem,
@@ -144,12 +144,16 @@ export default function LawTab({
         const preserved = preservedCount > 0
           ? ` 직접 고친 팩·기출 항목 ${preservedCount}개는 되돌리지 않고 보존했습니다.`
           : "";
+        // 배치 79: 삭제한 팩 항목은 되살리지 않았음을 알린다.
+        const tombstoned = r.skippedTombstoned > 0
+          ? ` 삭제한 팩 항목 ${r.skippedTombstoned}개는 다시 넣지 않았습니다.`
+          : "";
         const total = r.addedStatutes + r.updatedStatutes + r.addedCards +
           r.addedQuestions + r.addedEssays + r.updatedItems +
           g.addedQuestions + g.addedEssays + g.updatedItems;
         msg = total === 0
-          ? `공개 자료 팩과 공식 기출이 이미 모두 들어 있습니다. 중복으로 넣지 않았습니다.${preserved}`
-          : `반영했습니다: 조문 추가 ${r.addedStatutes}·원문 교체 ${r.updatedStatutes}, 카드 ${r.addedCards}장, 연습 문제 ${r.addedQuestions}개, 논술 연습 ${r.addedEssays}개, 공식·관련 기출 1차 ${g.addedQuestions}문항·2차 ${g.addedEssays}문항 추가, 기존 항목 갱신 ${r.updatedItems + g.updatedItems}개. 기존 기록은 그대로입니다.${preserved}`;
+          ? `공개 자료 팩과 공식 기출이 이미 모두 들어 있습니다. 중복으로 넣지 않았습니다.${preserved}${tombstoned}`
+          : `반영했습니다: 조문 추가 ${r.addedStatutes}·원문 교체 ${r.updatedStatutes}, 카드 ${r.addedCards}장, 연습 문제 ${r.addedQuestions}개, 논술 연습 ${r.addedEssays}개, 공식·관련 기출 1차 ${g.addedQuestions}문항·2차 ${g.addedEssays}문항 추가, 기존 항목 갱신 ${r.updatedItems + g.updatedItems}개. 기존 기록은 그대로입니다.${preserved}${tombstoned}`;
         return g.state;
       });
       setPackMessage(msg);
@@ -641,7 +645,12 @@ export default function LawTab({
               className="ghost"
               onClick={() => {
                 if (!window.confirm("이 조문을 삭제할까요? 만든 암기 카드는 남습니다.")) return;
-                update((s) => ({ ...s, statutes: s.statutes.filter((x) => x.id !== st.id) }));
+                // 배치 79: 팩 조문은 툼스톤을 남겨 재적용 때 되살아나지 않게 한다.
+                update((s) => ({
+                  ...s,
+                  statutes: s.statutes.filter((x) => x.id !== st.id),
+                  packTombstones: addPackTombstone(s.packTombstones, st.id),
+                }));
                 if (clozeId === st.id) setClozeId(null);
               }}
             >

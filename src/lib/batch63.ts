@@ -376,6 +376,15 @@ export function mergeSyncDownload(
       : remote[key];
   const laterIso = (a?: string, b?: string): string | undefined =>
     !a ? b : !b ? a : a > b ? a : b;
+  // 배치 79: 삭제한 팩 항목 툼스톤은 합집합으로 전파하고, 병합
+  // 결과에서 해당 팩 항목을 제거한다. 한 기기에서 지운 팩 카드가
+  // 다른 기기 복사본 때문에 되살아나지 않는다.
+  const packTombstones = [
+    ...new Set([...(remote.packTombstones ?? []), ...(local.packTombstones ?? [])]),
+  ];
+  const tombstoneSet = new Set(packTombstones);
+  const dropTombstoned = <T extends { id: string }>(items: T[]): T[] =>
+    tombstoneSet.size === 0 ? items : items.filter((i) => !tombstoneSet.has(i.id));
   return {
     ...remote,
     examDates: setting("examDates"),
@@ -384,20 +393,20 @@ export function mergeSyncDownload(
     englishScore: setting("englishScore"),
     queueOrder: setting("queueOrder"),
     lastBackupAt: laterIso(local.lastBackupAt, remote.lastBackupAt),
-    questions,
-    essays,
+    questions: dropTombstoned(questions),
+    essays: dropTombstoned(essays),
     attempts: unionById(remote.attempts, local.attempts, undefined, base?.attempts, propagate),
     wrongNotes: [...wrongByQuestion.values()],
     answers: unionById(remote.answers, local.answers, undefined, base?.answers, propagate),
-    cards: unionById(
+    cards: dropTombstoned(unionById(
       remote.cards, local.cards, (l, r) => l.reviews > r.reviews,
       base?.cards, propagate, mergeCardDownload,
-    ),
+    )),
     // 조문은 확인일이 더 새것인 쪽을 받고, 같으면 로컬 편집을 보존한다.
-    statutes: unionById(
+    statutes: dropTombstoned(unionById(
       remote.statutes, local.statutes, undefined, base?.statutes, propagate,
       (l: Statute, r: Statute) => (r.checkedAt > l.checkedAt ? r : l),
-    ),
+    )),
     usage: unionById(remote.usage, local.usage, undefined, base?.usage, propagate),
     completions: unionDateLists(remote.completions, local.completions, base?.completions, propagate),
     missionCompletions: unionDateLists(
@@ -419,6 +428,7 @@ export function mergeSyncDownload(
       local.packFingerprints,
       remote.packFingerprints,
     ),
+    packTombstones: packTombstones.length > 0 ? packTombstones : undefined,
   };
 }
 

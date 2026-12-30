@@ -288,7 +288,9 @@ test("첫 화면: 큐가 접이식 그룹보다 먼저, 탭은 지연 로딩", (
 
 test("테마: 강제 라이트·다크 변수 전체 정의", () => {
   const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
-  const light = css.slice(css.lastIndexOf(':root[data-theme="light"]'));
+  // 배치 79: 강제 라이트 본체는 첫 :root[data-theme="light"] 블록이다.
+  // 뒤쪽 동명 블록은 골드/경계선·PC 중립 팔레트 보정이라 본체로 오인하면 안 된다.
+  const light = css.slice(css.indexOf(':root[data-theme="light"]{'));
   assert.match(light.slice(0, 900), /--bg:#f6f1e7/);
   assert.match(light.slice(0, 900), /--text:#1a211c/);
   const dark = css.slice(css.indexOf(':root[data-theme="dark"]{', css.indexOf("배치 27")));

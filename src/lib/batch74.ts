@@ -11,7 +11,11 @@
 
 import type { FormDraft } from "./batch73.ts";
 import { unwrapBackup } from "./batch71.ts";
-import type { SnapshotSlot } from "./batch72.ts";
+import {
+  parseSnapshotSlotsStrict,
+  pushSnapshotSlot,
+  type SnapshotSlot,
+} from "./batch72.ts";
 
 /* 다중 탭 초안 쓰기 가드 ---------------------------------------------- */
 
@@ -70,6 +74,12 @@ export interface SnapshotSaveResult {
   tier: SnapshotTier | null;
   /** 캡처 시각(단일 값). 슬롯 createdAt·봉투 exportedAt·local -at이 공유한다. */
   capturedAt: string;
+  /**
+   * 배치 79: 슬롯 읽기 오류·손상으로 슬롯 층을 건너뛰고 폴백에
+   * 저장했거나 저장에 실패했을 때 사용자에게 알릴 문구. 기존 슬롯은
+   * 덮어쓰지 않았다는 뜻을 포함한다.
+   */
+  warning?: string;
 }
 
 export interface SnapshotCandidate {
@@ -178,4 +188,59 @@ export function mergeSnapshotSlotsForSave(
     if (out.length >= cap) break;
   }
   return out;
+}
+
+/* 스냅샷 원자 갱신 계획(배치 79) ------------------------------------ */
+
+/**
+ * 슬롯 읽기-병합-쓰기를 단일 IndexedDB readwrite 트랜잭션 안에서
+ * 수행할 때의 순수 판정. 트랜잭션 콜백은 동기여야 하므로(대기하면
+ * 트랜잭션이 자동 종료된다) 판정을 순수 함수로 분리한다.
+ * 손상 원문이면 쓰지 않는다(corrupt): 빈 슬롯으로 오인해 기존
+ * 슬롯 전체를 덮던 결함을 막는다.
+ */
+export type SnapshotSlotsUpdatePlan =
+  | { status: "ok"; json: string; slots: SnapshotSlot[] }
+  | { status: "corrupt"; slots: SnapshotSlot[] };
+
+export function planSnapshotSlotsUpdate(
+  raw: unknown,
+  slot: SnapshotSlot,
+): SnapshotSlotsUpdatePlan {
+  const parsed = parseSnapshotSlotsStrict(raw);
+  if (parsed.status === "corrupt") return { status: "corrupt", slots: parsed.slots };
+  const slots = mergeSnapshotSlotsForSave(parsed.slots, slot);
+  return { status: "ok", json: JSON.stringify(slots), slots };
+}
+
+/**
+ * 레거시 단일 보관본 → 슬롯 이전 계획(배치 79). 슬롯이 비어 있고
+ * 단일 보관본이 있을 때만 이전한다. 슬롯 원문이 손상이면 이전
+ * 쓰기로 덮지 않고, 단일 보관본을 후보로만 쓴다. capturedAt은
+ * 봉투 exportedAt에서 호출자가 뽑아 넘긴다(없으면 빈 시각).
+ */
+export type SnapshotMigrationPlan =
+  | { status: "migrate"; json: string; slots: SnapshotSlot[] }
+  | { status: "already"; slots: SnapshotSlot[] }
+  | { status: "corrupt"; slots: SnapshotSlot[] }
+  | { status: "none"; slots: SnapshotSlot[] };
+
+export function planSnapshotMigration(
+  slotsRaw: unknown,
+  singleRaw: unknown,
+  capturedAt: string,
+): SnapshotMigrationPlan {
+  const parsed = parseSnapshotSlotsStrict(slotsRaw);
+  if (parsed.status === "corrupt") return { status: "corrupt", slots: parsed.slots };
+  if (parsed.slots.length > 0) return { status: "already", slots: parsed.slots };
+  if (typeof singleRaw !== "string" || !singleRaw) {
+    return { status: "none", slots: [] };
+  }
+  const slots = pushSnapshotSlot([], {
+    id: "legacy",
+    createdAt: capturedAt,
+    label: "교체 전 상태(이전 보관본)",
+    json: singleRaw,
+  });
+  return { status: "migrate", json: JSON.stringify(slots), slots };
 }

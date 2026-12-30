@@ -80,8 +80,8 @@ test("배치 32 병합: 구버전(배치 30) 상태에서 확장분만 추가·�
     ...base,
     statutes: base.statutes.filter((s) => !newIds.has(s.id)),
     cards: base.cards
-      .filter((c) => Number(c.id.replace("public-card-", "")) <= 16 || !c.id.startsWith("public-card-"))
-      .map((c) => (c.id === "public-card-1" ? { ...c, reviews: 7, dueDate: "2027-02-01" } : c)),
+      .filter((c) => publicCards(TODAY).slice(0, 16).some((p) => p.id === c.id) || !c.id.startsWith("public-card-"))
+      .map((c) => (c.id === publicCards(TODAY)[0].id ? { ...c, reviews: 7, dueDate: "2027-02-01" } : c)),
     questions: base.questions.filter((q) => q.id !== "public-q-comp-67"),
     essays: base.essays.filter((e) => e.id !== "public-essay-comp-principles"),
   };
@@ -96,7 +96,7 @@ test("배치 32 병합: 구버전(배치 30) 상태에서 확장분만 추가·�
   assert.equal(once.addedCards, 420);
   assert.equal(once.addedQuestions, 1);
   assert.equal(once.addedEssays, 1);
-  const card = once.state.cards.find((c) => c.id === "public-card-1");
+  const card = once.state.cards.find((c) => c.id === publicCards(TODAY)[0].id);
   assert.equal(card.reviews, 7);
   assert.equal(card.dueDate, "2027-02-01");
   assert.equal(publicPackStatus(once.state).complete, true);

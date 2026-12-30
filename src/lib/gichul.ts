@@ -5,6 +5,7 @@
 import {
   contentFingerprint,
   essayPackContent,
+  packFingerprintAfterMerge,
   packMergeDecision,
   questionPackContent,
 } from "./batch48.ts";
@@ -73,41 +74,64 @@ export function mergeGichulPack(
   packEssays: EssayQuestion[],
 ): GichulMergeResult {
   const fingerprints: Record<string, string> = { ...(state.packFingerprints ?? {}) };
+  // 배치 79: 삭제한 팩 항목(툼스톤)은 재적용 때 되살리지 않는다.
+  const tombstones = new Set(state.packTombstones ?? []);
   let updatedItems = 0;
   let preservedEdits = 0;
+  const recordFingerprint = (
+    id: string,
+    decision: "keep" | "update" | "preserve-edit",
+    stored: string | undefined,
+    packFp: string,
+  ) => {
+    const next = packFingerprintAfterMerge(decision, stored, packFp);
+    if (next === undefined) delete fingerprints[id];
+    else fingerprints[id] = next;
+  };
 
   const byId = new Map(packQuestions.map((q) => [q.id, q]));
-  const questions = state.questions.map((q) => {
+  const questions: Question[] = [];
+  for (const q of state.questions) {
     const pub = byId.get(q.id);
-    if (!pub) return q;
+    if (!pub) { questions.push(q); continue; }
+    if (tombstones.has(q.id)) continue;
     const packFp = contentFingerprint(questionPackContent(pub));
+    const stored = fingerprints[q.id];
     const decision = packMergeDecision(
-      contentFingerprint(questionPackContent(q)), packFp, fingerprints[q.id],
+      contentFingerprint(questionPackContent(q)), packFp, stored,
     );
-    fingerprints[q.id] = packFp;
-    if (decision === "preserve-edit") { preservedEdits += 1; return q; }
+    // 배치 79: preserve-edit 때 기준 지문을 전진시키지 않는다.
+    recordFingerprint(q.id, decision, stored, packFp);
+    if (decision === "preserve-edit") { preservedEdits += 1; questions.push(q); continue; }
     if (decision === "update") updatedItems += 1;
-    return { ...pub, createdAt: q.createdAt, bookmarked: q.bookmarked };
-  });
+    questions.push({ ...pub, createdAt: q.createdAt, bookmarked: q.bookmarked });
+  }
   const qIds = new Set(questions.map((q) => q.id));
-  const newQuestions = packQuestions.filter((q) => !qIds.has(q.id));
+  const newQuestions = packQuestions.filter(
+    (q) => !qIds.has(q.id) && !tombstones.has(q.id),
+  );
   for (const q of newQuestions) fingerprints[q.id] = contentFingerprint(questionPackContent(q));
 
   const eById = new Map(packEssays.map((e) => [e.id, e]));
-  const essays = state.essays.map((e) => {
+  const essays: EssayQuestion[] = [];
+  for (const e of state.essays) {
     const pub = eById.get(e.id);
-    if (!pub) return e;
+    if (!pub) { essays.push(e); continue; }
+    if (tombstones.has(e.id)) continue;
     const packFp = contentFingerprint(essayPackContent(pub));
+    const stored = fingerprints[e.id];
     const decision = packMergeDecision(
-      contentFingerprint(essayPackContent(e)), packFp, fingerprints[e.id],
+      contentFingerprint(essayPackContent(e)), packFp, stored,
     );
-    fingerprints[e.id] = packFp;
-    if (decision === "preserve-edit") { preservedEdits += 1; return e; }
+    recordFingerprint(e.id, decision, stored, packFp);
+    if (decision === "preserve-edit") { preservedEdits += 1; essays.push(e); continue; }
     if (decision === "update") updatedItems += 1;
-    return { ...pub, createdAt: e.createdAt };
-  });
+    essays.push({ ...pub, createdAt: e.createdAt });
+  }
   const eIds = new Set(essays.map((e) => e.id));
-  const newEssays = packEssays.filter((e) => !eIds.has(e.id));
+  const newEssays = packEssays.filter(
+    (e) => !eIds.has(e.id) && !tombstones.has(e.id),
+  );
   for (const e of newEssays) fingerprints[e.id] = contentFingerprint(essayPackContent(e));
 
   return {

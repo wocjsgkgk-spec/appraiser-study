@@ -1,6 +1,12 @@
 // jakearchibald/idb 8.0.4 (ISC) — 출처 docs/NOTICE.md
 import { openDB, type IDBPDatabase } from "idb";
 import { orderStoredCandidates } from "./batch48.ts";
+import { parseSnapshotSlotsStrict, type SnapshotSlot } from "./batch72.ts";
+import {
+  planSnapshotMigration,
+  planSnapshotSlotsUpdate,
+  type SnapshotSlotsUpdatePlan,
+} from "./batch74.ts";
 
 const DB_NAME = "appraiser-study-db";
 const STORE = "state";
@@ -127,6 +133,202 @@ export async function loadSnapshotSlotsRaw(): Promise<string | null> {
 }
 export async function saveSnapshotSlotsRaw(json: string): Promise<boolean> {
   return idbPut(SNAPSHOT_SLOTS_KEY, json);
+}
+
+/* 배치 79: 스냅샷 슬롯 원자 갱신 ------------------------------------ */
+
+/**
+ * 여러 키의 읽기-판정-쓰기를 단일 readwrite 트랜잭션으로 수행한다.
+ * 예전에는 get과 put이 별도 트랜잭션이라 두 탭이 번갈아 저장하면
+ * 나중 쓰기가 앞 탭 슬롯을 덮어 유실됐다. 판정 콜백 fn은 반드시
+ * 동기여야 한다(트랜잭션 안에서 await하면 자동 종료될 수 있다).
+ * fn이 abort를 돌리면 아무것도 쓰지 않는다. 읽기·쓰기 오류는
+ * error로 구분해 빈 저장소로 오인하지 않는다.
+ */
+async function idbUpdateMany<T>(
+  keys: string[],
+  fn: (values: unknown[]) => {
+    writes?: Record<string, unknown>;
+    deletes?: string[];
+    value: T;
+    abort?: boolean;
+  },
+): Promise<
+  | { status: "ok"; value: T }
+  | { status: "error" }
+  | { status: "unavailable" }
+> {
+  if (typeof indexedDB === "undefined") return { status: "unavailable" };
+  try {
+    const database = await db();
+    const tx = database.transaction(STORE, "readwrite");
+    try {
+      const store = tx.objectStore(STORE);
+      const values: unknown[] = [];
+      for (const key of keys) values.push(await store.get(key));
+      const plan = fn(values);
+      if (!plan.abort) {
+        const requests: Promise<unknown>[] = [];
+        for (const [key, value] of Object.entries(plan.writes ?? {})) {
+          requests.push(store.put(value, key));
+        }
+        for (const key of plan.deletes ?? []) requests.push(store.delete(key));
+        await Promise.all(requests);
+      }
+      await tx.done;
+      return { status: "ok", value: plan.value };
+    } catch (e) {
+      try { tx.abort(); } catch { /* 이미 종료된 트랜잭션 */ }
+      throw e;
+    }
+  } catch {
+    return { status: "error" };
+  }
+}
+
+export type AppendSnapshotSlotResult =
+  | { status: "ok"; slots: SnapshotSlot[] }
+  | { status: "corrupt"; slots: SnapshotSlot[] }
+  | { status: "error" }
+  | { status: "unavailable" };
+
+/**
+ * 새 스냅샷 슬롯을 기존 목록과 병합해 원자적으로 저장한다.
+ * 기존 원문이 손상이면 덮어쓰지 않고 corrupt를 돌려준다.
+ */
+export async function appendSnapshotSlotAtomic(
+  slot: SnapshotSlot,
+): Promise<AppendSnapshotSlotResult> {
+  const result = await idbUpdateMany<SnapshotSlotsUpdatePlan>([SNAPSHOT_SLOTS_KEY], ([raw]) => {
+    const plan = planSnapshotSlotsUpdate(raw, slot);
+    return plan.status === "corrupt"
+      ? { abort: true, value: plan }
+      : { writes: { [SNAPSHOT_SLOTS_KEY]: plan.json }, value: plan };
+  });
+  if (result.status !== "ok") return result;
+  return result.value.status === "corrupt"
+    ? { status: "corrupt", slots: result.value.slots }
+    : { status: "ok", slots: result.value.slots };
+}
+
+export type SnapshotSlotsLoadResult =
+  | { status: "empty" | "ok" | "corrupt"; slots: SnapshotSlot[] }
+  | { status: "error" }
+  | { status: "unavailable" };
+
+/** 슬롯을 읽되 오류·손상·빈 저장소를 구분한다(배치 79). */
+export async function loadSnapshotSlotsResult(): Promise<SnapshotSlotsLoadResult> {
+  if (typeof indexedDB === "undefined") return { status: "unavailable" };
+  try {
+    const value: unknown = await (await db()).get(STORE, SNAPSHOT_SLOTS_KEY);
+    const parsed = parseSnapshotSlotsStrict(value);
+    return { status: parsed.status, slots: parsed.slots };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+/** 단일 보관본을 읽되 오류와 빈 저장소를 구분한다(배치 79). */
+export async function loadSnapshotFromIdbResult(): Promise<IdbReadResult> {
+  if (typeof indexedDB === "undefined") return { status: "empty" };
+  try {
+    const value: unknown = await (await db()).get(STORE, SNAPSHOT_IDB_KEY);
+    return typeof value === "string" && value
+      ? { status: "value", raw: value }
+      : { status: "empty" };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+export type SnapshotMigrationResult =
+  | {
+      status: "migrate" | "already" | "corrupt" | "none";
+      slots: SnapshotSlot[];
+      /** 단일 보관본 원문(후보 표시용). 없으면 null */
+      singleRaw: string | null;
+    }
+  | { status: "error" }
+  | { status: "unavailable" };
+
+/**
+ * 레거시 단일 보관본을 슬롯으로 원자적으로 이전한다(배치 79).
+ * 슬롯·단일 두 키를 한 트랜잭션에서 읽고 판정하므로, 다른 탭이
+ * 그 사이 슬롯을 추가해도 이전 쓰기가 덮지 않는다. 슬롯 손상이면
+ * 쓰지 않는다. capturedAtOf는 단일 보관본 봉투에서 캡처 시각을
+ * 뽑는 동기 함수다.
+ */
+export async function migrateLegacySnapshotAtomic(
+  capturedAtOf: (raw: string) => string,
+): Promise<SnapshotMigrationResult> {
+  const result = await idbUpdateMany<{
+    status: "migrate" | "already" | "corrupt" | "none";
+    slots: SnapshotSlot[];
+    singleRaw: string | null;
+  }>(
+    [SNAPSHOT_SLOTS_KEY, SNAPSHOT_IDB_KEY],
+    ([slotsRaw, singleRaw]) => {
+      const plan = planSnapshotMigration(
+        slotsRaw,
+        singleRaw,
+        typeof singleRaw === "string" ? capturedAtOf(singleRaw) : "",
+      );
+      const value = {
+        status: plan.status,
+        slots: plan.slots,
+        singleRaw: typeof singleRaw === "string" && singleRaw ? singleRaw : null,
+      };
+      return plan.status === "migrate"
+        ? { writes: { [SNAPSHOT_SLOTS_KEY]: plan.json }, value }
+        : { abort: true, value };
+    },
+  );
+  if (result.status !== "ok") return result;
+  return result.value;
+}
+
+export type SaveSnapshotIfAbsentResult =
+  | { status: "written" }
+  | { status: "present"; singleRaw: string | null; slotsPresent: boolean }
+  | { status: "corrupt" }
+  | { status: "error" }
+  | { status: "unavailable" };
+
+/**
+ * local 폴백본을 단일 보관본으로 원자적으로 이전한다(배치 79).
+ * 슬롯·단일 어느 쪽이든 이미 보관본이 있으면 쓰지 않는다(다른
+ * 탭이 먼저 이전·저장한 본을 덮지 않음). 슬롯 손상이면 쓰지
+ * 않고 local 본을 후보로 남긴다.
+ */
+export async function saveSnapshotToIdbIfAbsent(
+  json: string,
+): Promise<SaveSnapshotIfAbsentResult> {
+  const result = await idbUpdateMany<SaveSnapshotIfAbsentResult>(
+    [SNAPSHOT_SLOTS_KEY, SNAPSHOT_IDB_KEY],
+    ([slotsRaw, singleRaw]) => {
+      const parsed = parseSnapshotSlotsStrict(slotsRaw);
+      if (parsed.status === "corrupt") {
+        return { abort: true, value: { status: "corrupt" as const } };
+      }
+      const single = typeof singleRaw === "string" && singleRaw ? singleRaw : null;
+      if (parsed.slots.length > 0 || single) {
+        return {
+          abort: true,
+          value: {
+            status: "present" as const,
+            singleRaw: single,
+            slotsPresent: parsed.slots.length > 0,
+          },
+        };
+      }
+      return {
+        writes: { [SNAPSHOT_IDB_KEY]: json },
+        value: { status: "written" as const },
+      };
+    },
+  );
+  if (result.status !== "ok") return result;
+  return result.value;
 }
 
 /** 동기화 기준 스냅샷: 마지막으로 서버와 맞춘 상태와 그 서버 시각. */

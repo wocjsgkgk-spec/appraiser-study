@@ -7,7 +7,7 @@ import { leechCards } from "@/lib/ops";
 import { ratingPreviews, reviewProgress } from "@/lib/batch29";
 import type { AppState, CardRating } from "@/lib/types";
 import { uid, type Updater } from "./shared";
-import type { SearchTarget } from "@/lib/batch48";
+import { addPackTombstone, type SearchTarget } from "@/lib/batch48";
 import { loadTabWorkState, saveTabWorkState } from "@/lib/batch72";
 import { loadFormDraft } from "@/lib/batch73";
 import { useFormDraftSaver } from "./useFormDraft";
@@ -332,7 +332,12 @@ export default function CardsTab({
                       aria-label={`카드 삭제: ${c.front.slice(0, 30)}`}
                       onClick={() => {
                         if (!window.confirm("이 카드를 삭제할까요?")) return;
-                        update((s) => ({ ...s, cards: s.cards.filter((x) => x.id !== c.id) }));
+                        // 배치 79: 팩 카드는 툼스톤을 남겨 재적용 때 되살아나지 않게 한다.
+                        update((s) => ({
+                          ...s,
+                          cards: s.cards.filter((x) => x.id !== c.id),
+                          packTombstones: addPackTombstone(s.packTombstones, c.id),
+                        }));
                         setFlipped(false);
                         setIndex(0);
                       }}

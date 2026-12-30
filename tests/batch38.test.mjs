@@ -85,11 +85,11 @@ test("배치 38 병합: 멱등하고 복습·사용자 기록을 보존한다", 
   const progressed = {
     ...first.state,
     cards: first.state.cards.map((c) =>
-      c.id === "public-card-94" ? { ...c, reviews: 3, dueDate: "2027-01-10" } : c),
+      c.id === publicCards(TODAY)[93].id ? { ...c, reviews: 3, dueDate: "2027-01-10" } : c),
   };
   const second = mergePublicPack(progressed, TODAY);
   assert.equal(second.addedCards + second.addedQuestions + second.addedEssays, 0);
-  const kept = second.state.cards.find((c) => c.id === "public-card-94");
+  const kept = second.state.cards.find((c) => c.id === publicCards(TODAY)[93].id);
   assert.equal(kept.reviews, 3);
   assert.equal(kept.dueDate, "2027-01-10");
   assert.equal(publicPackStatus(second.state).complete, true);

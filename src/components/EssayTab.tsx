@@ -44,7 +44,7 @@ import {
   uid,
   type Updater,
 } from "./shared";
-import type { SearchTarget } from "@/lib/batch48";
+import { addPackTombstone, type SearchTarget } from "@/lib/batch48";
 import { clearFormDraft, loadFormDraft, saveFormDraftGuarded, type FormDraft } from "@/lib/batch73";
 import { useFormDraftSaver } from "./useFormDraft";
 import {
@@ -738,7 +738,12 @@ export default function EssayTab({
               <button className="danger" onClick={() => {
                 if (!window.confirm("이 논술 문항을 삭제할까요? 답안 기록은 남습니다.")) return;
                 const nextId = state.essays.find((e) => e.id !== essay.id)?.id ?? "";
-                update((s) => ({ ...s, essays: s.essays.filter((e) => e.id !== essay.id) }));
+                // 배치 79: 팩 논술은 툼스톤을 남겨 재적용 때 되살아나지 않게 한다.
+                update((s) => ({
+                  ...s,
+                  essays: s.essays.filter((e) => e.id !== essay.id),
+                  packTombstones: addPackTombstone(s.packTombstones, essay.id),
+                }));
                 // 배치 74: 삭제한 문항의 모범답안 초안은 지운다.
                 const storedModel = parseModelDraft(loadFormDraft("model"));
                 if (storedModel && storedModel.editingId === essay.id) clearFormDraft("model");

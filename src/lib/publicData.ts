@@ -49,10 +49,16 @@
  */
 import type { AppState, Card, EssayQuestion, Question, Statute } from "./types.ts";
 import {
+  cardPackContent,
   contentFingerprint,
   essayPackContent,
+  isLegacyPackCardId,
+  isPackItemId,
+  packFingerprintAfterMerge,
   packMergeDecision,
   questionPackContent,
+  stablePackCardId,
+  statutePackContent,
 } from "./batch48.ts";
 import { batch53CardRows, batch53Essays, batch53Questions, batch53Statutes } from "./batch53.ts";
 import { batch54CardRows, batch54Essays, batch54Questions, batch54Statutes } from "./batch54.ts";
@@ -1279,8 +1285,18 @@ export function publicCards(today: string): Card[] {
     // 배치 76: 과목별 카드 각 10장 + 판례 카드 12장(src/lib/batch76.ts)
     ...batch76CardRows,
   ];
+  // 배치 79: 카드 ID는 배열 인덱스가 아니라 앞면 해시 안정 ID다.
+  // 팩 중간 삽입·재정렬에도 기존 카드 ID·복습 진행이 어긋나지
+  // 않는다. 앞면이 중복되면 해시가 겹치므로 발생 순서 접미사를
+  // 붙인다(현재 팩 앞면은 전부 유일하다 — 테스트로 고정).
+  const seenFronts = new Map<string, number>();
   return rows.map(([front, back, kind], i) => ({
-    id: `public-card-${i + 1}`,
+    id: (() => {
+      const base = stablePackCardId(front);
+      const n = (seenFronts.get(base) ?? 0) + 1;
+      seenFronts.set(base, n);
+      return n === 1 ? base : `${base}-${n}`;
+    })(),
     front,
     back,
     kind: kind ?? "시험 제도",
@@ -3232,6 +3248,8 @@ export interface PublicPackResult {
   updatedItems: number;
   /** 사용자 수정으로 보고 보존한 팩 항목 수(배치 48) */
   preservedEdits: number;
+  /** 툼스톤 때문에 추가하지 않거나 제거한 팩 항목 수(배치 79) */
+  skippedTombstoned: number;
 }
 
 /** 팩 자료의 과목별 분포(법령 탭 표시·균형 점검용). */
@@ -3254,15 +3272,40 @@ export function publicPackDistribution(): {
 
 /**
  * 공개 자료 팩을 기존 데이터에 병합한다. 사용자 데이터는 지우지 않는다.
- * - 조문: 팩에서 온 조문(id가 public-)은 새 팩 원문으로 갱신한다(배치 30).
- *   사용자가 직접 등록한 같은 조문은 요약본(needsCheck)일 때만 교체하고,
- *   확인한 조문은 그대로 둔다. 없으면 추가한다.
- * - 카드·문제·논술: 적용 시점 지문(배치 48)과 현재 내용이 같을 때만 새
- *   팩으로 갱신하고, 사용자가 고친 항목은 보존한다. 복습 기록·북마크·
- *   등록일은 어느 경우에도 보존한다.
+ * - 조문(배치 79 지문 도입): 카드와 같은 지문 규칙으로 사용자 편집을
+ *   보존한다. 지문이 없는 레거시 조문은 기존 checkedAt 규칙으로
+ *   한 번 판정하고, 그 결과로 기준 지문을 입양해 이후에는 지문으로
+ *   보호한다. 요약본(needsCheck·[요약)은 레거시에서만 교체한다.
+ * - 카드: 안정 ID(앞면 해시)로 매칭하고, 레거시 인덱스 ID 카드는
+ *   앞면·저장 지문·내용·인덱스 순으로 매칭해 ID를 안정 ID로 옮기며
+ *   복습 진행을 이어받는다(배치 79).
+ * - 카드·문제·논술·조문: 적용 시점 지문과 현재 내용이 같을 때만 새
+ *   팩으로 갱신하고, 사용자가 고친 항목은 보존한다. preserve-edit
+ *   때는 기준 지문을 전진시키지 않아, 편집을 되돌리면 다시 팩
+ *   갱신을 받는다(배치 79). 복습 기록·북마크·등록일은 보존한다.
+ * - 툼스톤(배치 79): 삭제한 팩 항목은 다시 추가하지 않고, 동기화
+ *   등으로 되살아난 항목은 병합 때 제거한다.
  * 두 번 실행해도 중복이 생기지 않는다(멱등).
  */
 export function mergePublicPack(state: AppState, today: string): PublicPackResult {
+  // 배치 48·79: 적용 시점 지문과 비교해 사용자가 고친 팩 항목은 보존한다.
+  const fingerprints: Record<string, string> = { ...(state.packFingerprints ?? {}) };
+  const tombstones = new Set(state.packTombstones ?? []);
+  let updatedItems = 0;
+  let preservedEdits = 0;
+  let skippedTombstoned = 0;
+  const recordFingerprint = (
+    id: string,
+    decision: "keep" | "update" | "preserve-edit",
+    stored: string | undefined,
+    packFp: string,
+  ) => {
+    const next = packFingerprintAfterMerge(decision, stored, packFp);
+    if (next === undefined) delete fingerprints[id];
+    else fingerprints[id] = next;
+  };
+
+  /* 조문 ------------------------------------------------------------ */
   const statutes = [...state.statutes];
   let addedStatutes = 0;
   let updatedStatutes = 0;
@@ -3270,86 +3313,236 @@ export function mergePublicPack(state: AppState, today: string): PublicPackResul
     const idx = statutes.findIndex(
       (s) => s.id === pub.id || (s.lawName === pub.lawName && s.article === pub.article),
     );
+    const packFp = contentFingerprint(statutePackContent(pub));
     if (idx === -1) {
+      if (tombstones.has(pub.id)) { skippedTombstoned += 1; continue; }
       statutes.push(pub);
+      fingerprints[pub.id] = packFp;
       addedStatutes += 1;
-    } else if (
-      // 팩 조문은 팩 확인일이 더 새것일 때만 갱신한다. 같은 확인일이면
-      // 사용자가 대조·수정한 본문을 덮지 않는다.
-      (statutes[idx].id === pub.id && statutes[idx].checkedAt < pub.checkedAt) ||
-      statutes[idx].needsCheck ||
-      statutes[idx].body.includes("[요약")
-    ) {
-      const prev = statutes[idx];
+      continue;
+    }
+    const prev = statutes[idx];
+    if (tombstones.has(prev.id)) {
+      // 삭제한 조문이 동기화 등으로 되살아난 경우: 삭제 의사를 존중한다.
+      // 법령·조문이 같은 사용자 조문(prev.id가 다름)은 지우지 않는다.
+      statutes.splice(idx, 1);
+      skippedTombstoned += 1;
+      continue;
+    }
+    const stored = fingerprints[prev.id] ?? fingerprints[pub.id];
+    const currentFp = contentFingerprint(statutePackContent(prev));
+    const replaceWithPack = () => {
       const next = { ...pub, id: prev.id };
       if (JSON.stringify(prev) !== JSON.stringify(next)) {
         statutes[idx] = next;
         updatedStatutes += 1;
       }
+      fingerprints[prev.id] = packFp;
+      if (prev.id !== pub.id) delete fingerprints[pub.id];
+    };
+    if (currentFp === packFp) {
+      // 내용은 팩과 같다. 확인일·needsCheck 메타데이터만 최신화한다.
+      if (prev.checkedAt < pub.checkedAt || prev.needsCheck) replaceWithPack();
+      else {
+        fingerprints[prev.id] = packFp;
+        if (prev.id !== pub.id) delete fingerprints[pub.id];
+      }
+    } else if (stored && currentFp === stored) {
+      // 사용자가 고치지 않은 팩 조문: 확인일과 무관하게 새 원문으로 갱신.
+      replaceWithPack();
+    } else if (stored) {
+      // 사용자 편집 보존. 기준 지문은 전진시키지 않는다(배치 79).
+      preservedEdits += 1;
+      fingerprints[prev.id] = stored;
+      if (prev.id !== pub.id) delete fingerprints[pub.id];
+    } else if (
+      // 레거시(지문 없음): 기존 checkedAt 규칙으로 한 번만 판정한다.
+      // 팩 확인일이 더 새것이거나 요약본이면 교체하고 기준을 입양한다.
+      prev.needsCheck ||
+      prev.body.includes("[요약") ||
+      (prev.id === pub.id && prev.checkedAt < pub.checkedAt)
+    ) {
+      replaceWithPack();
+    } else {
+      // 레거시 보존: 팩 지문을 기준으로 입양해, 이후 팩 확인일이
+      // 더 새것이 돼도 이 편집이 덮이지 않게 한다. 사용자가 본문을
+      // 팩 원문으로 되돌리면 keep 판정으로 기준이 정상화된다.
+      preservedEdits += 1;
+      fingerprints[prev.id] = packFp;
+      if (prev.id !== pub.id) delete fingerprints[pub.id];
     }
   }
 
-  // 배치 48: 적용 시점 지문과 비교해 사용자가 고친 팩 항목은 보존한다.
-  const fingerprints: Record<string, string> = { ...(state.packFingerprints ?? {}) };
-  let updatedItems = 0;
-  let preservedEdits = 0;
-  const cardContent = (c: Card) => ({ front: c.front, back: c.back, kind: c.kind });
-  // 배치 70: 지문 정의는 batch48.questionPackContent/essayPackContent
-  // 단일 정의를 쓴다(acceptedAnswers·examRound·examNumber·
-  // needsOriginal·difficulty 전 필드 포함, bookmarked 제외).
-
+  /* 카드 ------------------------------------------------------------ */
   const pubCards = publicCards(today);
-  const cards = state.cards.map((card) => {
-    const pub = pubCards.find((c) => c.id === card.id);
-    if (!pub) return card;
-    const packFp = contentFingerprint(cardContent(pub));
+  const pubById = new Map(pubCards.map((c) => [c.id, c]));
+  const pubPackFp = new Map(
+    pubCards.map((c) => [c.id, contentFingerprint(cardPackContent(c))]),
+  );
+  // 기존 카드와 팩 카드의 1:1 매칭. 순서가 중요하다: 강한 증거부터.
+  const matchedPubByCardIndex = new Map<number, Card>();
+  const claimedPubIds = new Set<string>();
+  const claim = (cardIndex: number, pub: Card) => {
+    matchedPubByCardIndex.set(cardIndex, pub);
+    claimedPubIds.add(pub.id);
+  };
+  const isPackCard = (c: Card) => c.id.startsWith("public-card-");
+  // 1) 안정 ID 일치
+  state.cards.forEach((card, i) => {
+    const pub = pubById.get(card.id);
+    if (pub && !claimedPubIds.has(pub.id)) claim(i, pub);
+  });
+  // 2) 앞면 일치(레거시 인덱스 ID·앞면 교정 전 카드). 사용자 카드가
+  //    같은 앞면을 가진 경우는 팩 카드로 흡수하지 않는다.
+  const pubByFront = new Map(pubCards.map((c) => [c.front, c]));
+  state.cards.forEach((card, i) => {
+    if (matchedPubByCardIndex.has(i) || !isPackCard(card)) return;
+    const pub = pubByFront.get(card.front);
+    if (pub && !claimedPubIds.has(pub.id)) claim(i, pub);
+  });
+  // 3) 저장 지문 일치: 적용 시점 팩 내용과 새 팩 내용이 같은 카드.
+  //    사용자가 앞면·뒷면을 고쳤어도 정체를 알 수 있다.
+  const pubByPackFp = new Map<string, Card>();
+  for (const pub of pubCards) {
+    const fp = pubPackFp.get(pub.id)!;
+    if (!pubByPackFp.has(fp)) pubByPackFp.set(fp, pub);
+  }
+  state.cards.forEach((card, i) => {
+    if (matchedPubByCardIndex.has(i) || !isPackCard(card)) return;
+    const stored = fingerprints[card.id];
+    const pub = stored ? pubByPackFp.get(stored) : undefined;
+    if (pub && !claimedPubIds.has(pub.id)) claim(i, pub);
+  });
+  // 4) 현재 내용 일치(지문 없는 레거시에서 앞면만 교정된 경우 등)
+  state.cards.forEach((card, i) => {
+    if (matchedPubByCardIndex.has(i) || !isPackCard(card)) return;
+    const pub = pubByPackFp.get(contentFingerprint(cardPackContent(card)));
+    if (pub && !claimedPubIds.has(pub.id)) claim(i, pub);
+  });
+  // 5) 레거시 인덱스 위치(마지막 수단): 앞면을 고친 레거시 카드가
+  //    팩 내용 변경까지 겹친 경우. 종류가 같을 때만 잇는다. 팩
+  //    중간 삽입과 앞면 편집이 동시에 일어난 극단에서는 진행이
+  //    옆 카드에 붙을 수 있으나, 1~4단계가 대부분의 카드를 먼저
+  //    확정하므로 남는 후보는 그 카드뿐인 경우가 대부분이다.
+  state.cards.forEach((card, i) => {
+    if (matchedPubByCardIndex.has(i) || !isLegacyPackCardId(card.id)) return;
+    const n = Number(card.id.replace("public-card-", ""));
+    const pub = pubCards[n - 1];
+    if (pub && !claimedPubIds.has(pub.id) && pub.kind === card.kind) claim(i, pub);
+  });
+
+  const cards: Card[] = [];
+  state.cards.forEach((card, i) => {
+    const pub = matchedPubByCardIndex.get(i);
+    if (!pub) {
+      // 팩에 없는 카드(사용자 카드·팩에서 빠진 카드)는 그대로 둔다.
+      // 단, 툼스톤이 있는 팩 카드는 삭제 의사를 존중해 제거한다.
+      if (isPackItemId(card.id) && tombstones.has(card.id)) {
+        skippedTombstoned += 1;
+        return;
+      }
+      cards.push(card);
+      return;
+    }
+    if (tombstones.has(pub.id) || tombstones.has(card.id)) {
+      skippedTombstoned += 1;
+      return;
+    }
+    const packFp = pubPackFp.get(pub.id)!;
+    const stored = fingerprints[card.id] ?? fingerprints[pub.id];
     const decision = packMergeDecision(
-      contentFingerprint(cardContent(card)), packFp, fingerprints[card.id],
+      contentFingerprint(cardPackContent(card)), packFp, stored,
     );
-    fingerprints[card.id] = packFp;
-    if (decision === "preserve-edit") { preservedEdits += 1; return card; }
+    // 레거시 ID 지문은 안정 ID로 옮기고 옛 키는 지운다.
+    if (card.id !== pub.id) delete fingerprints[card.id];
+    recordFingerprint(pub.id, decision, stored, packFp);
+    if (decision === "preserve-edit") {
+      preservedEdits += 1;
+      // 내용·진행은 그대로, ID만 안정 ID로 옮긴다.
+      cards.push(card.id === pub.id ? card : { ...card, id: pub.id });
+      return;
+    }
     if (decision === "update") updatedItems += 1;
     // 복습 진행(dueDate·reviews·fsrs·intervalDays)은 그대로, 내용만 갱신.
-    return { ...card, front: pub.front, back: pub.back, kind: pub.kind };
+    cards.push({ ...card, id: pub.id, front: pub.front, back: pub.back, kind: pub.kind });
   });
   const cardFronts = new Set(cards.map((c) => c.front));
   const cardIds = new Set(cards.map((c) => c.id));
-  const newCards = pubCards.filter((c) => !cardFronts.has(c.front) && !cardIds.has(c.id));
-  for (const c of newCards) fingerprints[c.id] = contentFingerprint(cardContent(c));
-
-  const pubQuestions = publicQuestions();
-  const questions = state.questions.map((q) => {
-    const pub = pubQuestions.find((x) => x.id === q.id);
-    if (!pub) return q;
-    const packFp = contentFingerprint(questionPackContent(pub));
-    const decision = packMergeDecision(
-      contentFingerprint(questionPackContent(q)), packFp, fingerprints[q.id],
-    );
-    fingerprints[q.id] = packFp;
-    if (decision === "preserve-edit") { preservedEdits += 1; return q; }
-    if (decision === "update") updatedItems += 1;
-    return { ...pub, createdAt: q.createdAt, bookmarked: q.bookmarked };
+  const newCards = pubCards.filter((c) => {
+    if (claimedPubIds.has(c.id) || cardIds.has(c.id) || cardFronts.has(c.front)) {
+      return false;
+    }
+    if (tombstones.has(c.id)) { skippedTombstoned += 1; return false; }
+    return true;
   });
+  for (const c of newCards) fingerprints[c.id] = pubPackFp.get(c.id)!;
+
+  /* 연습 문제·논술 --------------------------------------------------- */
+  const pubQuestions = publicQuestions();
+  const questions: Question[] = [];
+  for (const q of state.questions) {
+    const pub = pubQuestions.find((x) => x.id === q.id);
+    if (!pub) {
+      if (isPackItemId(q.id) && tombstones.has(q.id)) {
+        skippedTombstoned += 1;
+        continue;
+      }
+      questions.push(q);
+      continue;
+    }
+    if (tombstones.has(q.id)) { skippedTombstoned += 1; continue; }
+    const packFp = contentFingerprint(questionPackContent(pub));
+    const stored = fingerprints[q.id];
+    const decision = packMergeDecision(
+      contentFingerprint(questionPackContent(q)), packFp, stored,
+    );
+    recordFingerprint(q.id, decision, stored, packFp);
+    if (decision === "preserve-edit") { preservedEdits += 1; questions.push(q); continue; }
+    if (decision === "update") updatedItems += 1;
+    questions.push({ ...pub, createdAt: q.createdAt, bookmarked: q.bookmarked });
+  }
   const questionIds = new Set(questions.map((q) => q.id));
-  const newQuestions = pubQuestions.filter((q) => !questionIds.has(q.id));
-  for (const q of newQuestions) fingerprints[q.id] = contentFingerprint(questionPackContent(q));
+  const newQuestions = pubQuestions.filter((q) => {
+    if (questionIds.has(q.id)) return false;
+    if (tombstones.has(q.id)) { skippedTombstoned += 1; return false; }
+    return true;
+  });
+  for (const q of newQuestions) {
+    fingerprints[q.id] = contentFingerprint(questionPackContent(q));
+  }
 
   const pubEssays = publicEssays();
-  const essays = state.essays.map((e) => {
+  const essays: EssayQuestion[] = [];
+  for (const e of state.essays) {
     const pub = pubEssays.find((x) => x.id === e.id);
-    if (!pub) return e;
+    if (!pub) {
+      if (isPackItemId(e.id) && tombstones.has(e.id)) {
+        skippedTombstoned += 1;
+        continue;
+      }
+      essays.push(e);
+      continue;
+    }
+    if (tombstones.has(e.id)) { skippedTombstoned += 1; continue; }
     const packFp = contentFingerprint(essayPackContent(pub));
+    const stored = fingerprints[e.id];
     const decision = packMergeDecision(
-      contentFingerprint(essayPackContent(e)), packFp, fingerprints[e.id],
+      contentFingerprint(essayPackContent(e)), packFp, stored,
     );
-    fingerprints[e.id] = packFp;
-    if (decision === "preserve-edit") { preservedEdits += 1; return e; }
+    recordFingerprint(e.id, decision, stored, packFp);
+    if (decision === "preserve-edit") { preservedEdits += 1; essays.push(e); continue; }
     if (decision === "update") updatedItems += 1;
-    return { ...pub, createdAt: e.createdAt };
-  });
+    essays.push({ ...pub, createdAt: e.createdAt });
+  }
   const essayIds = new Set(essays.map((e) => e.id));
-  const newEssays = pubEssays.filter((e) => !essayIds.has(e.id));
-  for (const e of newEssays) fingerprints[e.id] = contentFingerprint(essayPackContent(e));
+  const newEssays = pubEssays.filter((e) => {
+    if (essayIds.has(e.id)) return false;
+    if (tombstones.has(e.id)) { skippedTombstoned += 1; return false; }
+    return true;
+  });
+  for (const e of newEssays) {
+    fingerprints[e.id] = contentFingerprint(essayPackContent(e));
+  }
 
   return {
     state: {
@@ -3367,6 +3560,7 @@ export function mergePublicPack(state: AppState, today: string): PublicPackResul
     addedEssays: newEssays.length,
     updatedItems,
     preservedEdits,
+    skippedTombstoned,
   };
 }
 
@@ -3386,7 +3580,10 @@ export function publicPackStatus(state: AppState): {
   // 배치 33: 병합과 같은 기준으로 센다. 팩 조문 id가 있으면 조문명을
   // 사용자가 다듬었어도 들어 있는 것으로 보고, 카드도 id가 있으면
   // 앞면을 고쳤어도 누락으로 세지 않는다(상태만 미완성으로 남던 결함).
+  // 배치 79: 삭제한 팩 항목(툼스톤)은 누락이 아니라 의도적 제외로 센다.
+  const tombstones = new Set(state.packTombstones ?? []);
   const haveStatutes = pubStatutes.filter((p) =>
+    tombstones.has(p.id) ||
     state.statutes.some(
       (s) =>
         !s.needsCheck &&
@@ -3397,15 +3594,15 @@ export function publicPackStatus(state: AppState): {
   const cardIds = new Set(state.cards.map((c) => c.id));
   const pubCards = publicCards("2000-01-01");
   const haveCards = pubCards.filter(
-    (c) => cardIds.has(c.id) || fronts.has(c.front),
+    (c) => tombstones.has(c.id) || cardIds.has(c.id) || fronts.has(c.front),
   ).length;
   // 배치 32: 연습 문제·논술 연습도 세어야 "모두 들어 있음"이 거짓이 되지 않는다.
   const questionIds = new Set(state.questions.map((q) => q.id));
   const pubQuestions = publicQuestions();
-  const haveQuestions = pubQuestions.filter((q) => questionIds.has(q.id)).length;
+  const haveQuestions = pubQuestions.filter((q) => tombstones.has(q.id) || questionIds.has(q.id)).length;
   const essayIds = new Set(state.essays.map((e) => e.id));
   const pubEssays = publicEssays();
-  const haveEssays = pubEssays.filter((e) => essayIds.has(e.id)).length;
+  const haveEssays = pubEssays.filter((e) => tombstones.has(e.id) || essayIds.has(e.id)).length;
   return {
     statutes: haveStatutes,
     statutesTotal: pubStatutes.length,

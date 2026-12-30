@@ -138,6 +138,36 @@ export function parseSnapshotSlots(raw: string | null): SnapshotSlot[] {
   }
 }
 
+export type SnapshotSlotsParse =
+  | { status: "empty"; slots: SnapshotSlot[] }
+  | { status: "ok"; slots: SnapshotSlot[] }
+  | { status: "corrupt"; slots: SnapshotSlot[] };
+
+/**
+ * 슬롯 원문의 엄격 판정(배치 79): 빈 저장소와 손상을 구분한다.
+ * 예전 parseSnapshotSlots는 손상 JSON도 []로 돌려줘, 저장 경로가
+ * 빈 슬롯으로 오인하고 전체를 덮어써 기존 슬롯을 잃었다. 손상이면
+ * 읽을 수 있는 슬롯만 후보로 보여주되 덮어쓰기는 중단해야 한다.
+ * 항목 하나라도 모양이 깨졌으면(미래 형식 포함) 손상으로 본다.
+ * 문자열이 아닌 원문(객체 등)도 손상이다.
+ */
+export function parseSnapshotSlotsStrict(raw: unknown): SnapshotSlotsParse {
+  if (raw === null || raw === undefined || raw === "") {
+    return { status: "empty", slots: [] };
+  }
+  if (typeof raw !== "string") return { status: "corrupt", slots: [] };
+  let v: unknown;
+  try {
+    v = JSON.parse(raw) as unknown;
+  } catch {
+    return { status: "corrupt", slots: [] };
+  }
+  if (!Array.isArray(v)) return { status: "corrupt", slots: [] };
+  const slots = parseSnapshotSlots(raw);
+  if (slots.length !== v.length) return { status: "corrupt", slots };
+  return { status: slots.length === 0 ? "empty" : "ok", slots };
+}
+
 /**
  * 동기화 기준 스냅샷 사용 판정: 저장된 기준 시각이 마지막으로
  * 확인한 서버 시각과 같을 때만 공통 조상으로 믿는다.

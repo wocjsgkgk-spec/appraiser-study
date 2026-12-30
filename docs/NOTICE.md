@@ -405,3 +405,19 @@ npm 의존성/peer/엔진/크기 확인까지이며 설치·소스 전수 감사
 - csp-header 6.4.0: 루트 LICENSE 없고 npm 메타데이터 WTFPL이라
   허용 라이선스 목록 밖으로 제외. CSP는 네이티브 Report-Only로
   자체 구현했다.
+
+## 배치 79 (2026-12-30) — 새 벤더링 없음
+후보 7곳을 GitHub에서 순차 조회해 LICENSE 원문·의존성·
+peer·최근 커밋을 확인했다(429 없음). 설치·소스 전수 감사는
+하지 않았으므로 무결점이라고 단정하지 않는다.
+- @playwright/test(Apache-2.0, dev 전용): 화면 회귀 자동화
+  1순위이나 main이 pre-release라 안정판 정확 고정, 브라우저
+  바이너리 용량, 무비밀번호 픽스처 설계가 선행돼 보류.
+- @radix-ui/react-alert-dialog 1.2.8(MIT): confirm 11곳
+  교체 후보이나 비동기 개편과 vaul·sonner 충돌 검증 선행.
+- react-number-format 5.4.5(MIT, 의존성 0): 자체 포맷으로
+  상당 부분 대체 가능하고 최근 커밋이 2026-03이라 보류.
+- file-type 22.4.0(MIT): 매직바이트 자체 검사가 더 가벼워
+  자체구현 권고로 보류. docx 9.22.0(MIT): 수요 확인 전 보류.
+- @markmap 계열(MIT): 전이 의존성 과다로 보류.
+  knip 6.59.0(ISC, dev 전용): Playwright 다음 순서로 보류.

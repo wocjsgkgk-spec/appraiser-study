@@ -70,13 +70,13 @@ test("배치 53: 병합 멱등성·사용자 수정과 기록 보존", () => {
   const edited = {
     ...once.state,
     cards: once.state.cards.map((c) =>
-      c.id === "public-card-205" ? { ...c, back: "내 메모 (확인)", reviews: 2 } : c),
+      c.id === pd.publicCards("2026-12-25")[204].id ? { ...c, back: "내 메모 (확인)", reviews: 2 } : c),
     questions: once.state.questions.map((q) =>
       q.id.endsWith("-53") && q.subject === "민법"
         ? { ...q, explanation: "내 해설 메모" } : q),
   };
   const reapplied = pd.mergePublicPack(edited, "2026-12-25");
-  const keptCard = reapplied.state.cards.find((c) => c.id === "public-card-205");
+  const keptCard = reapplied.state.cards.find((c) => c.id === pd.publicCards("2026-12-25")[204].id);
   assert.equal(keptCard.back, "내 메모 (확인)");
   assert.equal(keptCard.reviews, 2);
   const keptQ = reapplied.state.questions.find(

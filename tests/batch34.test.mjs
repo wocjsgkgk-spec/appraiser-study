@@ -64,8 +64,8 @@ test("배치 34 병합: 배치 33 상태에서 확장분만 추가·기록 보�
     ...base,
     cards: base.cards
       .filter((c) => !c.id.startsWith("public-card-") ||
-        Number(c.id.replace("public-card-", "")) <= 44)
-      .map((c) => (c.id === "public-card-2" ? { ...c, reviews: 5, dueDate: "2027-01-15" } : c)),
+        publicCards(TODAY).slice(0, 44).some((p) => p.id === c.id))
+      .map((c) => (c.id === publicCards(TODAY)[1].id ? { ...c, reviews: 5, dueDate: "2027-01-15" } : c)),
     questions: base.questions.filter((q) => !q.id.startsWith("public-q-econ-") &&
       !q.id.startsWith("public-q-re-") && !q.id.startsWith("public-q-acc-")),
     essays: base.essays.filter((e) => !e.id.startsWith("public-essay-practice-") &&
@@ -76,7 +76,7 @@ test("배치 34 병합: 배치 33 상태에서 확장분만 추가·기록 보�
   assert.equal(once.addedCards, 392);
   assert.equal(once.addedQuestions, 136);
   assert.equal(once.addedEssays, 13);
-  const card = once.state.cards.find((c) => c.id === "public-card-2");
+  const card = once.state.cards.find((c) => c.id === publicCards(TODAY)[1].id);
   assert.equal(card.reviews, 5);
   assert.equal(card.dueDate, "2027-01-15");
   assert.equal(publicPackStatus(once.state).complete, true);

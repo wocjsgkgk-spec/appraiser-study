@@ -18,8 +18,8 @@ test("배치 33 공개 팩: 조문 163·카드 44·연습 32·논술 8, 중복 �
   assert.equal(cards.length, 436);
   assert.equal(new Set(cards.map((c) => c.id)).size, 436);
   assert.equal(new Set(cards.map((c) => c.front)).size, 436);
-  // 카드 id는 순서 기반이라 기존 30장 앞면이 그대로여야 복습 기록이 어긋나지 않는다.
-  assert.equal(cards[0].id, "public-card-1");
+  // 배치 79: 카드 id는 앞면 해시 안정 ID라 순서가 바뀌어도 복습 기록이 어긋나지 않는다.
+  assert.match(cards[0].id, /^public-card-h-[0-9a-f]{16}$/);
   assert.match(cards[29].front, /물권법정주의/);
   assert.match(cards[30].front, /관련부처/);
   const questions = publicQuestions();
@@ -88,8 +88,8 @@ test("배치 33 병합: 구버전(배치 32) 상태에서 확장분만 추가·�
     ].includes(s.id)),
     cards: base.cards
       .filter((c) => !c.id.startsWith("public-card-") ||
-        Number(c.id.replace("public-card-", "")) <= 30)
-      .map((c) => (c.id === "public-card-1" ? { ...c, reviews: 9, dueDate: "2027-03-01" } : c)),
+        publicCards(TODAY).slice(0, 30).some((p) => p.id === c.id))
+      .map((c) => (c.id === publicCards(TODAY)[0].id ? { ...c, reviews: 9, dueDate: "2027-03-01" } : c)),
     questions: base.questions.filter((q) => q.id !== "public-q-comp-91"),
     essays: base.essays.filter((e) => e.id !== "public-essay-comp-procedure"),
   };
@@ -103,7 +103,7 @@ test("배치 33 병합: 구버전(배치 32) 상태에서 확장분만 추가·�
   assert.equal(once.addedCards, 406);
   assert.equal(once.addedQuestions, 1);
   assert.equal(once.addedEssays, 1);
-  const card = once.state.cards.find((c) => c.id === "public-card-1");
+  const card = once.state.cards.find((c) => c.id === publicCards(TODAY)[0].id);
   assert.equal(card.reviews, 9);
   assert.equal(card.dueDate, "2027-03-01");
   assert.equal(publicPackStatus(once.state).complete, true);
@@ -125,7 +125,7 @@ test("배치 33 결함 수정: 앞면·조문명을 다듬어도 팩 상태가 �
     statutes: base.statutes.map((s) =>
       s.id === "public-statute-rule-24" ? { ...s, article: "제24조(내 메모)" } : s),
     cards: base.cards.map((c) =>
-      c.id === "public-card-44" ? { ...c, front: "내가 고친 앞면" } : c),
+      c.id === publicCards(TODAY)[43].id ? { ...c, front: "내가 고친 앞면" } : c),
   };
   assert.equal(publicPackStatus(edited).complete, true);
   // 병합해도 중복 카드·조문이 생기지 않는다.

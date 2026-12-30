@@ -173,7 +173,7 @@ test("공개 팩 병합: 구버전 팩 갱신·사용자 데이터 보존·재�
       .map((s) => s.id === "public-statute-rule-12"
         ? { ...s, article: "제12조(감정평가방법의 적용 및 시산가액 조정) 제1·2항", body: "구본문", checkedAt: "2026-12-21" }
         : s),
-    cards: base.cards.map((c) => c.id === "public-card-1" ? { ...c, reviews: 5, dueDate: "2027-01-01" } : c),
+    cards: base.cards.map((c) => c.id === publicCards(TODAY)[0].id ? { ...c, reviews: 5, dueDate: "2027-01-01" } : c),
     questions: base.questions.filter((q) => q.id !== "public-q-civil-186"),
   };
   const once = mergePublicPack(legacy, TODAY);
@@ -181,7 +181,7 @@ test("공개 팩 병합: 구버전 팩 갱신·사용자 데이터 보존·재�
   assert.match(rule12.body, /합리성이 없다고 판단되는 경우/);
   assert.equal(once.state.statutes.filter((s) => s.id === "public-statute-rule-12").length, 1);
   assert.ok(once.state.statutes.some((s) => s.id === "public-statute-rule-5"));
-  const card = once.state.cards.find((c) => c.id === "public-card-1");
+  const card = once.state.cards.find((c) => c.id === publicCards(TODAY)[0].id);
   assert.equal(card.reviews, 5);
   assert.equal(card.dueDate, "2027-01-01");
   assert.equal(publicPackStatus(once.state).complete, true);

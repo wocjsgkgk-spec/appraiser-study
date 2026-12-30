@@ -92,7 +92,7 @@ test("배선: 탭 복원·의도 소비·자필 원본 보관·기준 스냅샷"
   assert.match(backup, /canUseSyncBaseSnapshot\(syncBase, baseSnap\.updatedAt\)/);
   assert.match(backup, /json: uploadedJson/);
   assert.match(backup, /json: exportState\(toSyncState\(remote\)\)/);
-  assert.match(backup, /pushSnapshotSlot/);
+  assert.match(backup, /migrateLegacySnapshotAtomic/); // 배치 79: 단일 트랜잭션 이전
   // 자필 원본은 백업·동기화 페이로드에 넣지 않는다.
   assert.doesNotMatch(backup, /loadHandwrittenFiles/);
 });

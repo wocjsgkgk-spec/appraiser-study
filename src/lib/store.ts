@@ -8,6 +8,11 @@ import { isValidDateKey } from "./batch30.ts";
 import { clampNumber } from "./batch31.ts";
 import { unwrapBackup } from "./batch71.ts";
 import {
+  isLegacyPackCardId,
+  MAX_PACK_TOMBSTONES,
+  stablePackCardId,
+} from "./batch48.ts";
+import {
   SUBJECTS_1,
   SUBJECTS_2,
   WRONG_REASONS,
@@ -209,7 +214,7 @@ export function parseImportedState(json: string): AppState {
 
   // 카드도 허용 필드만 남긴다(배치 30). 스프레드로 임의 필드(dataUrl 등)가
   // 저장·백업에 잔존하던 구멍을 막는다.
-  const cards = dedupeById(
+  const normalizedCards = dedupeById(
     (raw.cards ?? []).filter(isRecord).map((c) => {
       const f = c.fsrs;
       return {
@@ -252,6 +257,23 @@ export function parseImportedState(json: string): AppState {
       };
     }),
   ).filter((c) => c.front);
+
+  // 배치 79: 레거시 인덱스 팩 카드 ID(public-card-N)를 앞면 해시
+  // 안정 ID로 옮긴다. 로드·가져오기·동기화 다운로드가 모두 이
+  // 정규화를 거치므로 기기 간 ID가 수렴하고, 팩 중간 삽입에도
+  // 복습 진행이 어긋나지 않는다. 앞면을 고친 카드는 고친 앞면
+  // 해시가 되며, 팩 병합의 지문 매칭이 정체를 이어받는다.
+  // 이미 같은 안정 ID 카드가 있으면(중복 앞면) 옮기지 않는다.
+  const cardIdRemap = new Map<string, string>();
+  const takenCardIds = new Set(normalizedCards.map((c) => c.id));
+  const cards = normalizedCards.map((c) => {
+    if (!isLegacyPackCardId(c.id)) return c;
+    const stableId = stablePackCardId(c.front);
+    if (takenCardIds.has(stableId)) return c;
+    takenCardIds.add(stableId);
+    cardIdRemap.set(c.id, stableId);
+    return { ...c, id: stableId };
+  });
 
   const essays = dedupeById(
     (raw.essays ?? []).filter(isRecord).map((e) => ({
@@ -479,8 +501,19 @@ export function parseImportedState(json: string): AppState {
             .filter((entry): entry is [string, string] =>
               entry[0].length <= 100 && typeof entry[1] === "string" && entry[1].length <= 60)
             // 배치 63: 지문 실측 4,085개. 2,000 상한이 팩 갱신을 조용히 막았다.
-            .slice(0, 20000),
+            .slice(0, 20000)
+            // 배치 79: 레거시 카드 ID 지문 키를 안정 ID로 함께 옮긴다.
+            .map(([id, fp]) => [cardIdRemap.get(id) ?? id, fp] as [string, string]),
         )
+      : undefined,
+    // 배치 79: 삭제한 팩 항목 툼스톤. 팩 항목 id 모양만 남긴다.
+    packTombstones: Array.isArray(data.packTombstones)
+      ? [...new Set(
+          data.packTombstones.filter(
+            (v): v is string =>
+              typeof v === "string" && v.startsWith("public-") && v.length <= 100,
+          ),
+        )].slice(-MAX_PACK_TOMBSTONES)
       : undefined,
     planChecks: normalizePlanChecks(data.planChecks),
     englishScore: isRecord(data.englishScore)
