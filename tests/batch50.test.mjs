@@ -35,7 +35,7 @@ test("배치 50 기출 확장: 2014~2020년 반영, 2021·2022 스캔본 제외"
 });
 
 test("배치 50 색인 확장: 2008~2026, 2014년 이전은 색인만", () => {
-  assert.equal(idx.items.length, 62);
+  assert.equal(idx.items.length, 63); // 배치 68: 2023년 1차 누락 복원
   assert.equal(Math.min(...idx.items.map((i) => i.year)), 2008);
   assert.equal(Math.max(...idx.items.map((i) => i.year)), 2026);
   assert.ok(idx.items.some((i) => i.year === 2008 && i.board === "gichul"));

@@ -149,7 +149,7 @@ test("배치 65: page·BackupTab 배선(디바운스 flush·취소·재병합·�
   assert.match(page, /createDebouncedSaver/);
   assert.match(page, /visibilitychange", flushOnHidden/);
   assert.match(page, /pagehide", flushOnPageHide/);
-  assert.match(page, /getSaveDebounced\(\)\.cancel\(\)/); // ping·reloadLatest pending 취소
+  assert.match(page, /mergeSyncDownload\(local, parsed, baseStateRef/); // 배치 68: 취소 대신 3방향 병합
   assert.match(page, /reloadGuardDecision/);
   assert.match(page, /getState=\{getState\}/);
   // 세대 확정은 flush 콜백 안에서 한다(applyUpdate에서 세지 않는다)

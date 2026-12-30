@@ -2,7 +2,7 @@
 // HTML 문자열을 만들지 않고 블록 구조로 바꿔 React가 텍스트로 렌더링하므로 XSS가 없다.
 import { marked } from "marked";
 
-export interface MdBlock { kind: "heading"|"paragraph"|"list"|"quote"|"code"; level?: number; text: string; items?: string[]; }
+export interface MdBlock { kind: "heading"|"paragraph"|"list"|"quote"|"code"|"table"; level?: number; text: string; items?: string[]; header?: string[]; rows?: string[][]; }
 
 function inlineText(tokens: unknown): string {
   if (!Array.isArray(tokens)) return "";
@@ -27,7 +27,14 @@ export function markdownBlocks(src: string): MdBlock[] {
     }
     else if (t.type === "blockquote") blocks.push({kind:"quote", text: inlineText(t.tokens) || String(t.text??"")});
     else if (t.type === "code") blocks.push({kind:"code", text: String(t.text??"")});
+    else if (t.type === "table") {
+      // 배치 68: marked 표 토큰을 버리면 해설·메모의 표가 화면에서 사라진다.
+      const cell = (c: unknown) => inlineText((c as Record<string,unknown>)?.tokens);
+      const header = (t.header as unknown[] ?? []).map(cell);
+      const rows = (t.rows as unknown[][] ?? []).map((r) => r.map(cell));
+      blocks.push({kind:"table", text:"", header, rows});
+    }
     else if (t.type === "html") blocks.push({kind:"paragraph", text: String(t.text??"")});
   }
-  return blocks.filter(b=>b.text.trim() || (b.items?.length));
+  return blocks.filter(b=>b.text.trim() || (b.items?.length) || (b.header?.length));
 }

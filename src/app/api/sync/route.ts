@@ -113,15 +113,45 @@ export async function PUT(req: Request) {
       }
     }
     const now = new Date().toISOString();
-    const res = await fetch(`${cfg.url}/rest/v1/appraiser_state?on_conflict=id`, {
-      method: "POST",
-      headers: {
-        ...headers(cfg.key),
-        Prefer: "resolution=merge-duplicates,return=representation",
-      },
-      body: JSON.stringify({ id: "main", state, updated_at: now }),
-      cache: "no-store",
-    });
+    // 배치 68: base가 있으면 조건부 PATCH로 원자적으로 검사한다.
+    // 조회 후 무조건 upsert하면 동시 업로드 둘 다 검사를 통과한다.
+    const conditional = !force && Boolean(baseUpdatedAt);
+    const res = conditional
+      ? await fetch(
+          `${cfg.url}/rest/v1/appraiser_state?id=eq.main&updated_at=eq.${encodeURIComponent(baseUpdatedAt as string)}`,
+          {
+            method: "PATCH",
+            headers: { ...headers(cfg.key), Prefer: "return=representation" },
+            body: JSON.stringify({ state, updated_at: now }),
+            cache: "no-store",
+          },
+        )
+      : await fetch(`${cfg.url}/rest/v1/appraiser_state?on_conflict=id`, {
+          method: "POST",
+          headers: {
+            ...headers(cfg.key),
+            Prefer: "resolution=merge-duplicates,return=representation",
+          },
+          body: JSON.stringify({ id: "main", state, updated_at: now }),
+          cache: "no-store",
+        });
+    if (conditional && res.ok) {
+      const rows = await res.json().catch(() => null);
+      if (!Array.isArray(rows) || rows.length === 0) {
+        const current = await fetchRow(cfg).catch(() => null);
+        return json(
+          {
+            error:
+              "다른 기기가 먼저 업로드했습니다. 서버 데이터를 먼저 다운로드하거나, 확인 후 덮어쓰세요.",
+            conflict: true,
+            serverUpdatedAt: current?.updatedAt ?? null,
+          },
+          409,
+        );
+      }
+      const saved = parseSyncRow(rows);
+      return json({ ok: true, updatedAt: saved?.updatedAt || now });
+    }
     if (!res.ok) {
       return json(
         {

@@ -11,7 +11,7 @@ import { axisRates, essaySubjectRates, weakRubrics } from "@/lib/analysis";
 import { focusPlan } from "@/lib/focus";
 import { celebrate } from "@/lib/celebrate";
 import { englishStatus, studySummary, weeklyBalance } from "@/lib/planner";
-import { ENGLISH_PRESETS, PUBLIC_DATA_CHECKED_AT } from "@/lib/publicData";
+import { ENGLISH_PRESETS, ENGLISH_PRESETS_CHECKED_AT } from "@/lib/englishPresets";
 import { readiness } from "@/lib/readiness";
 import { dataQuality, weeklyReview } from "@/lib/review";
 import { applyAttemptToWrongNotes, choiceOrder, subjectStats } from "@/lib/quiz";
@@ -249,7 +249,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
             <h3>영어 성적</h3>
             <p className="muted">{derived.english}</p>
             <p className="muted">
-              기준점수 프리셋(시행령 별표 2, {PUBLIC_DATA_CHECKED_AT} 확인·응시 연도 공고 재확인).
+              기준점수 프리셋(시행령 별표 2, {ENGLISH_PRESETS_CHECKED_AT} 확인·응시 연도 공고 재확인).
               성적은 접수마감일 역산 5년이 되는 해 1월 1일 이후 실시·1차 시험일 전까지
               발표분이며, 시행기관 유효기간이 끝나기 전에 Q-Net 사전등록이 필요합니다.
             </p>

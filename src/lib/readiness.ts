@@ -1,4 +1,4 @@
-import { subjectStats } from "./quiz.ts";
+import { coreAttempts, subjectStats } from "./quiz.ts";
 import { axisRates } from "./analysis.ts";
 import type { AppState } from "./types.ts";
 import { finalGradeTotal } from "./score.ts";
@@ -75,7 +75,7 @@ export function readiness(state: AppState): Readiness {
               ? `2차가 뒤처져 있습니다.${weakestAxis === "law" ? " 법령 근거 항목을 먼저 보완하세요." : weakestAxis === "ai" ? " 쟁점·구성 항목을 먼저 보완하세요." : ""}`
               : "1차와 2차가 균형을 이루고 있습니다. 약한 과목 위주로 유지하세요.";
 
-  const sampleNote = `1차 ${state.attempts.length}문항 · 2차 채점 ${graded.length}회 기준의 참고 지표입니다. 합격 예측이 아닙니다.`;
+  const sampleNote = `1차 ${coreAttempts(state.attempts, state.questions).length}문항 · 2차 채점 ${graded.length}회 기준의 참고 지표입니다. 합격 예측이 아닙니다.`;
 
   return {
     score,

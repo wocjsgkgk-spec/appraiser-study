@@ -1,5 +1,6 @@
 import type { AppState, StudyLog } from "./types.ts";
 import { localDateKey } from "./exam.ts";
+import { coreAttempts } from "./quiz.ts";
 
 export interface WeeklyBalance {
   first: number;
@@ -30,7 +31,7 @@ export function englishDaysLeft(state: AppState, today: string): number | null {
 
 /** 최근 7일 1차 풀이와 2차 답안 수를 같은 비중 목표로 비교한다. */
 export function weeklyBalance(state: AppState, today: string): WeeklyBalance {
-  const first = state.attempts.filter((a) => inLast7Days(a.at, today)).length;
+  const first = coreAttempts(state.attempts, state.questions).filter((a) => inLast7Days(a.at, today)).length;
   const second = state.answers.filter((a) => inLast7Days(a.createdAt, today)).length;
   const firstGoal = Math.max(1, state.studyGoals?.weeklyFirst ?? 70);
   const secondGoal = Math.max(1, state.studyGoals?.weeklySecond ?? 7);

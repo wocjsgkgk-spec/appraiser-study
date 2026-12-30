@@ -7,7 +7,7 @@ import { essaySubjectRates } from "./analysis.ts";
 import { dueCards } from "./cards.ts";
 import { localDateKey, studyStreak } from "./exam.ts";
 import { weeklyBalance } from "./planner.ts";
-import { activeWrongQuestions, subjectStats } from "./quiz.ts";
+import { activeWrongQuestions, coreAttempts, subjectStats } from "./quiz.ts";
 import { nextMilestone, type Milestone } from "./schedule.ts";
 import type { AppState, StudyLog } from "./types.ts";
 
@@ -101,7 +101,7 @@ export function buildDailyMissions(state: AppState, today: string): DailyMission
   const checked = new Set(state.missionCompletions?.[today] ?? []);
   const wrongCount = activeWrongQuestions(state.questions, state.wrongNotes).length;
   const dueCount = dueCards(state.cards, today).length;
-  const attemptsToday = countToday(state.attempts, today);
+  const attemptsToday = countToday(coreAttempts(state.attempts, state.questions), today);
   const answersToday = countToday(state.answers, today);
   const calcToday = countToday(state.calcAttempts ?? [], today);
   const clozeToday = countToday(state.clozeAttempts ?? [], today);

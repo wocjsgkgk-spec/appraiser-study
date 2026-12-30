@@ -1,6 +1,7 @@
 // 배치 26: 학습 배지, 주간 리포트, 화면 밀도, 토스트 문구
 import type { AppState } from "./types";
 import { localDateKey } from "./exam.ts";
+import { coreAttempts } from "./quiz.ts";
 
 export type Density = "comfortable" | "compact";
 export function normalizeDensity(v: string | null | undefined): Density {
@@ -27,7 +28,7 @@ function inLastDays(dateStr: string, today: string, days: number): boolean {
 }
 
 export function studyBadges(state: AppState, today: string): Badge[] {
-  const attempts = state.attempts ?? [];
+  const attempts = coreAttempts(state.attempts ?? [], state.questions ?? []);
   const answers = state.answers ?? [];
   const logs = state.studyLogs ?? [];
   const weekAttempts = attempts.filter((a) => inLastDays(a.at ?? "", today, 7)).length;
@@ -47,7 +48,7 @@ export function studyBadges(state: AppState, today: string): Badge[] {
 export function weeklyReportMarkdown(state: AppState, today: string): string {
   const badges = studyBadges(state, today);
   const earned = badges.filter((b) => b.earned);
-  const weekAttempts = (state.attempts ?? []).filter((a) => inLastDays(a.at ?? "", today, 7));
+  const weekAttempts = coreAttempts(state.attempts ?? [], state.questions ?? []).filter((a) => inLastDays(a.at ?? "", today, 7));
   const correct = weekAttempts.filter((a) => a.correct).length;
   const rate = weekAttempts.length ? Math.round((correct / weekAttempts.length) * 100) : 0;
   const weekAnswers = (state.answers ?? []).filter((a) => inLastDays(a.createdAt ?? "", today, 7)).length;

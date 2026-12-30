@@ -2,6 +2,7 @@ import { SUBJECTS_1, SUBJECTS_2, type AppState } from "./types.ts";
 import { localDateKey } from "./exam.ts";
 import { finalGradeTotal } from "./score.ts";
 import { isValidDateKey } from "./batch30.ts";
+import { coreAttempts } from "./quiz.ts";
 
 /** 배치 24: 7일 학습 계획표·복습 예보·주간 페이스. 합격 예측이 아닌 계획 보조다. */
 
@@ -31,7 +32,7 @@ export function reviewForecast(state: AppState, today: string, days = 7): { date
 
 function weakFirst(state: AppState): string[] {
   return SUBJECTS_1.map((subject) => {
-    const attempts = state.attempts.filter((a) => a.subject === subject);
+    const attempts = coreAttempts(state.attempts, state.questions).filter((a) => a.subject === subject);
     const rate = attempts.length ? attempts.filter((a) => a.correct).length / attempts.length : null;
     return { subject, rate, n: attempts.length };
   }).sort((a, b) => (a.rate ?? 0.5) - (b.rate ?? 0.5) || a.n - b.n).map((x) => x.subject);
@@ -95,7 +96,7 @@ export function weeklyPace(state: AppState, today: string): WeeklyPace {
   const from = addDaysKey(today, -6);
   // UTC slice는 한국시간 새벽 기록을 전날로 밀어낸다(배치 29). 현지 날짜로 비교한다.
   const inRange = (iso: string) => { const k = localDateKey(iso); return k >= from && k <= today; };
-  const firstDone = state.attempts.filter((a) => inRange(a.at)).length;
+  const firstDone = coreAttempts(state.attempts, state.questions).filter((a) => inRange(a.at)).length;
   const secondDone = state.answers.filter((a) => inRange(a.createdAt)).length;
   const studyMinutes = (state.studyLogs ?? []).filter((l) => l.date >= from && l.date <= today)
     .reduce((s, l) => s + l.minutes, 0);

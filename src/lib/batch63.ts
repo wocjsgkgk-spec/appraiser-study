@@ -32,7 +32,10 @@ function isEditedPackItem(
   fingerprints: Record<string, string> | undefined,
 ): boolean {
   const stored = fingerprints?.[id];
-  return Boolean(stored) && stored !== currentFingerprint;
+  // 배치 68: 지문이 없으면(구버전 백업 등) 수정 여부를 알 수 없으므로
+  // 안전하게 본문째 포함한다. 팩 병합 판정과 방향을 맞춘다.
+  if (!stored) return true;
+  return stored !== currentFingerprint;
 }
 
 /**
@@ -83,6 +86,21 @@ function unionById<T extends { id: string }>(
   base?: T[] | undefined,
 ): T[] {
   const baseById = new Map((base ?? []).map((i) => [i.id, i]));
+  // 배치 68: 삭제 전파. base에 있던 항목이 한쪽에서 사라졌고 다른 쪽이
+  // base와 같으면 삭제된 것으로 보고 되살리지 않는다. 양쪽 다 고쳤거나
+  // 한쪽만 고친 채 다른 쪽에서 지웠으면 편집을 살린다.
+  const deleted = new Set<string>();
+  if (base !== undefined) {
+    const remoteById = new Map((remote ?? []).map((i) => [i.id, i]));
+    const localById = new Map((local ?? []).map((i) => [i.id, i]));
+    for (const b of base) {
+      const r = remoteById.get(b.id);
+      const l = localById.get(b.id);
+      if (!r && l && sameJson(l, b)) deleted.add(b.id);
+      if (!l && r && sameJson(r, b)) deleted.add(b.id);
+      if (!r && !l) deleted.add(b.id);
+    }
+  }
   const byId = new Map<string, T>();
   for (const item of remote ?? []) byId.set(item.id, item);
   for (const item of local ?? []) {
@@ -99,7 +117,7 @@ function unionById<T extends { id: string }>(
   const seen = new Set<string>();
   const out: T[] = [];
   for (const item of [...(remote ?? []), ...(local ?? [])]) {
-    if (seen.has(item.id)) continue;
+    if (seen.has(item.id) || deleted.has(item.id)) continue;
     seen.add(item.id);
     out.push(byId.get(item.id)!);
   }
@@ -109,11 +127,24 @@ function unionById<T extends { id: string }>(
 function unionDateLists(
   remote: Record<string, string[]> | undefined,
   local: Record<string, string[]> | undefined,
+  base?: Record<string, string[]> | undefined,
 ): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const [date, ids] of Object.entries(remote ?? {})) out[date] = [...ids];
   for (const [date, ids] of Object.entries(local ?? {})) {
     out[date] = [...new Set([...(out[date] ?? []), ...ids])];
+  }
+  // 배치 68: base에 있던 체크를 한쪽에서 해제했으면 되살리지 않는다.
+  if (base !== undefined) {
+    for (const [date, ids] of Object.entries(base)) {
+      const inRemote = new Set(remote?.[date] ?? []);
+      const inLocal = new Set(local?.[date] ?? []);
+      const removed = ids.filter((id) => !inRemote.has(id) || !inLocal.has(id));
+      if (removed.length && out[date]) {
+        out[date] = out[date].filter((id) => !removed.includes(id));
+        if (!out[date].length) delete out[date];
+      }
+    }
   }
   return out;
 }
@@ -136,6 +167,8 @@ export function mergeSyncDownload(
       base !== undefined && !sameJson(note, baseWrong.get(note.questionId));
     const remoteHasEdit =
       base !== undefined && !sameJson(existing, baseWrong.get(note.questionId));
+    // 배치 68: base에 있던 오답을 대기 중 졸업(삭제)했고 서버본이
+    // 그대로면 되살리지 않는다. 아래 루프 뒤에서 제거한다.
     if (
       !existing ||
       (editedDuringWait && !remoteHasEdit) ||
@@ -144,6 +177,20 @@ export function mergeSyncDownload(
         note.lastWrongAt > existing.lastWrongAt)
     ) {
       wrongByQuestion.set(note.questionId, note);
+    }
+  }
+  if (base !== undefined) {
+    const localWrongIds = new Set(local.wrongNotes.map((n) => n.questionId));
+    const remoteWrongById = new Map(remote.wrongNotes.map((n) => [n.questionId, n]));
+    for (const b of base.wrongNotes) {
+      const r = remoteWrongById.get(b.questionId);
+      if (!localWrongIds.has(b.questionId) && r && sameJson(r, b)) {
+        wrongByQuestion.delete(b.questionId);
+      }
+      if (!r && localWrongIds.has(b.questionId)) {
+        const l = local.wrongNotes.find((n) => n.questionId === b.questionId);
+        if (l && sameJson(l, b)) wrongByQuestion.delete(b.questionId);
+      }
     }
   }
   // 배치 67: 시험 일정·목표·계획·영어 성적·큐 순서 같은 단일 설정도
@@ -171,10 +218,11 @@ export function mergeSyncDownload(
     cards: unionById(remote.cards, local.cards, (l, r) => l.reviews > r.reviews, base?.cards),
     statutes: unionById(remote.statutes, local.statutes, undefined, base?.statutes),
     usage: unionById(remote.usage, local.usage, undefined, base?.usage),
-    completions: unionDateLists(remote.completions, local.completions),
+    completions: unionDateLists(remote.completions, local.completions, base?.completions),
     missionCompletions: unionDateLists(
       remote.missionCompletions,
       local.missionCompletions,
+      base?.missionCompletions,
     ),
     mockExams: unionById(remote.mockExams, local.mockExams, undefined, base?.mockExams),
     essayMocks: unionById(remote.essayMocks, local.essayMocks, undefined, base?.essayMocks),
@@ -182,7 +230,7 @@ export function mergeSyncDownload(
     clozeAttempts: unionById(remote.clozeAttempts, local.clozeAttempts, undefined, base?.clozeAttempts),
     studyLogs: unionById(remote.studyLogs, local.studyLogs, undefined, base?.studyLogs),
     quickNotes: unionById(remote.quickNotes, local.quickNotes, undefined, base?.quickNotes),
-    planChecks: unionDateLists(remote.planChecks, local.planChecks),
+    planChecks: unionDateLists(remote.planChecks, local.planChecks, base?.planChecks),
     // 배치 65: 지문은 이 기기(로컬) 우선. 옛 원격 지문이 로컬 최신
     // 지문을 덮으면 팩 갱신 판정이 어긋난다(batch65.mergePackFingerprints).
     packFingerprints: mergePackFingerprints(

@@ -22,6 +22,7 @@ import { activeWrongQuestions } from "@/lib/quiz";
 // 동적 import로 첫 로드 번들에서 뺀다(감사 실측 약 592KB 청크).
 import { searchAll } from "@/lib/search";
 import { parseImportedState } from "@/lib/store";
+import { mergeSyncDownload } from "@/lib/batch63";
 import { createSaveSerializer, initialRawCandidates, loadStateFromIdb, saveStateToIdb } from "@/lib/idbStore";
 import { celebrate } from "@/lib/celebrate";
 import { focusGoalKey, focusHeadline, normalizeFocusGoal } from "@/lib/focusGoal";
@@ -236,6 +237,8 @@ export default function Home() {
   // 배치 65: 로컬 변경 세대. reloadLatest가 읽기를 기다리는 동안
   // 로컬 변경이 생겼는지 판정하는 가드 기준이다(저장 세대와 별개).
   const revisionRef = useRef(0);
+  // 배치 68: 이 탭이 마지막으로 읽거나 쓴 상태(3방향 병합 base).
+  const baseStateRef = useRef<AppState | null>(null);
   const reloadInFlightRef = useRef<Promise<void> | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
   // 다중 탭 안전(배치 31): 탭마다 고유 id를 갖고 저장 성공 시 신호를 남긴다.
@@ -325,6 +328,7 @@ export default function Home() {
         if (cancelled) return;
         const seed = seedState(todayKey());
         stateRef.current = seed;
+        baseStateRef.current = seed;
         setState(seed);
         generationRef.current = 1;
         void saveStateToIdb(wrapStoredState(JSON.stringify(seed), 1, Date.now()));
@@ -335,6 +339,7 @@ export default function Home() {
         try {
           const parsed = parseImportedState(candidate.raw);
           stateRef.current = parsed;
+          baseStateRef.current = parsed;
           setState(parsed);
           generationRef.current = candidate.generation;
           if (candidate.source === "local") {
@@ -362,6 +367,7 @@ export default function Home() {
       if (cancelled) return;
       const seed = seedState(todayKey());
       stateRef.current = seed;
+      baseStateRef.current = seed;
       setState(seed);
     })();
     return () => { cancelled = true; };
@@ -399,6 +405,8 @@ export default function Home() {
   // JSON.stringify하고 그때 저장 세대를 확정한다. 크래시 유실 구간은
   // batch65.ts 머리말에 명시했다(마지막 400ms 안팎 + 쓰기 완료 전 종료).
   const flushSave = useCallback((next: AppState) => {
+    // base는 초기 로드·병합 시점만 갱신한다. 자기 저장을 base로 삼으면
+    // 다른 탭이 그 사이 쓴 기록이 삭제로 오판될 수 있다(배치 68).
     generationRef.current += 1;
     saveSerialized(
       wrapStoredState(JSON.stringify(next), generationRef.current, Date.now()),
@@ -452,7 +460,8 @@ export default function Home() {
     const run = (async () => {
       try {
         for (let attempt = 0; attempt < RELOAD_MAX_ATTEMPTS; attempt += 1) {
-          getSaveDebounced().cancel();
+          // 배치 68: 예약 저장을 취소하면 디바운스 대기 중 편집이 사라진다.
+          // 취소 대신 읽어 온 본과 3방향 병합해 양쪽 기록을 모두 살린다.
           const capturedRevision = revisionRef.current;
           const capturedState = stateRef.current;
           let candidates: ReturnType<typeof initialRawCandidates> = [];
@@ -478,12 +487,18 @@ export default function Home() {
           for (const candidate of candidates) {
             try {
               const parsed = parseImportedState(candidate.raw);
-              if (JSON.stringify(parsed) !== JSON.stringify(stateRef.current)) {
-                stateRef.current = parsed;
-                setState(parsed);
+              const local = stateRef.current;
+              const merged = local
+                ? mergeSyncDownload(local, parsed, baseStateRef.current ?? undefined)
+                : parsed;
+              if (JSON.stringify(merged) !== JSON.stringify(local)) {
+                stateRef.current = merged;
+                setState(merged);
                 revisionRef.current += 1;
+                getSaveDebounced().schedule(merged);
                 toast.success("다른 탭의 최신 학습 기록을 불러왔습니다.");
               }
+              baseStateRef.current = merged;
               generationRef.current = Math.max(generationRef.current, candidate.generation);
               foreignSaveRef.current = false;
               setForeignSave(false);
@@ -530,10 +545,8 @@ export default function Home() {
     const check = (raw: string | null) => {
       if (!isForeignSavePing(raw, TAB_ID, lastSeenPingRaw, SAVE_BASELINE)) return;
       lastSeenPingRaw = raw;
-      // 배치 65: 예약된 로컬 저장이 다른 탭 최신본을 덮지 않게 취소한다.
-      // 배너 경로에서도 다음 update가 최신본 위에 적용되므로, 취소된
-      // 예약분은 최신본 기준으로 다시 저장된다.
-      getSaveDebounced().cancel();
+      // 배치 68: 예약 저장을 취소하면 대기 중 편집이 유실된다.
+      // reloadLatest가 병합으로 양쪽을 살리므로 취소하지 않는다.
       const el = document.activeElement;
       const typing = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el as HTMLElement).isContentEditable);
       if (foreignSaveAction(typing) === "banner") { foreignSaveRef.current = true; setForeignSave(true); }

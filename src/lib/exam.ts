@@ -4,6 +4,7 @@ import type { GradeResult } from "./types.ts";
 import { finalGradeTotal } from "./score.ts";
 import { isValidDateKey } from "./batch30.ts";
 import { isCorrectAnswer } from "./gichul.ts";
+import { coreAttempts } from "./quiz.ts";
 
 /** 결정적 셔플(seed 고정 가능) 후 모의고사 문항을 고른다. 과목 균형을 맞춘다. */
 export function pickMockQuestions(questions: Question[], count: number, seed = 1): Question[] {
@@ -38,7 +39,7 @@ export function last7DaysActivity(state: AppState, today: string): { date: strin
   for (let i = 6; i >= 0; i--) {
     const d = new Date(`${today}T00:00:00`); d.setDate(d.getDate() - i);
     const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-    const mine = state.attempts.filter((a: Attempt) => localDateKey(a.at) === key);
+    const mine = coreAttempts(state.attempts, state.questions).filter((a: Attempt) => localDateKey(a.at) === key);
     days.push({ date: key, attempts: mine.length, correct: mine.filter((a)=>a.correct).length });
   }
   return days;
@@ -127,7 +128,7 @@ export function trendSeries(state: AppState, today: string, days = 28): { date: 
     const d = new Date(`${today}T00:00:00`);
     d.setDate(d.getDate() - i);
     const key = dateKey(d);
-    const mine = state.attempts.filter((a) => localDateKey(a.at) === key);
+    const mine = coreAttempts(state.attempts, state.questions).filter((a) => localDateKey(a.at) === key);
     out.push({
       date: key,
       attempts: mine.length,

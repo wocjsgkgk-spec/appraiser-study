@@ -1027,17 +1027,7 @@ export function publicStatutes(): Statute[] {
   ];
 }
 
-/** 영어 대체 기준점수(시행령 별표 2). 응시 연도 공고로 재확인 필요. */
-export const ENGLISH_PRESETS: { test: string; target: number }[] = [
-  { test: "TOEIC", target: 700 },
-  { test: "TEPS", target: 340 },
-  { test: "G-TELP Level 2", target: 65 },
-  { test: "TOEFL iBT", target: 71 },
-  { test: "TOEFL PBT", target: 530 },
-  { test: "FLEX", target: 625 },
-  { test: "TOSEL Advanced", target: 640 },
-  { test: "IELTS", target: 4.5 },
-];
+export { ENGLISH_PRESETS } from "./englishPresets.ts";
 
 /** 공식 안내 사실 정보 암기 카드. 뒷면에 출처·확인일을 남긴다. */
 export function publicCards(today: string): Card[] {

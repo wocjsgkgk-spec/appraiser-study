@@ -18,7 +18,7 @@ import { seedState } from "../src/lib/seed.ts";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const d1 = JSON.parse(read("../public/data/gichul1.json"));
 
-test("배치 66 데이터: 해설 메모 2,245·보강 필요 170·실질 2,075(배치67 반영)·해설 없음 275(전부 원본확인)", () => {
+test("배치 66 데이터: 해설 메모 2,245·보강 필요 68·실질 2,177(배치67·68 반영)·해설 없음 275(전부 원본확인)", () => {
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
   const thin = memo.filter(
     (q) =>
@@ -27,8 +27,8 @@ test("배치 66 데이터: 해설 메모 2,245·보강 필요 170·실질 2,075(
   );
   assert.equal(d1.questions.length, 2520);
   assert.equal(memo.length, 2245);
-  assert.equal(thin.length, 170);
-  assert.equal(memo.length - thin.length, 2075);
+  assert.equal(thin.length, 68);
+  assert.equal(memo.length - thin.length, 2177);
   const none = d1.questions.filter((q) => !q.explanation.includes("직접 작성 해설 메모"));
   assert.equal(none.length, 275);
   assert.ok(none.every((q) => q.needsOriginal), "해설 없는 문항은 전부 원본확인");

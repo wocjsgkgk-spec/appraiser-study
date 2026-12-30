@@ -117,6 +117,12 @@ export default function QuizTab({
     // 배치 63: 해설 메모는 공식 기출 기준이라 관련 자격 모드에서는 적용하지 않는다.
     explanationFilterApplies(mode) ? explanationFilter : "all",
   );
+  // 배치 68: 오답 졸업·북마크 해제 등으로 현재 문제가 풀에서 빠져도
+  // 정답·해설을 볼 때까지는 풀에 남긴다(다음 문제로 넘어가면 자연히 빠진다).
+  if (pickedQuestionId && !pool.some((q) => q.id === pickedQuestionId)) {
+    const pickedQ = state.questions.find((q) => q.id === pickedQuestionId);
+    if (pickedQ) pool.splice(Math.min(index, pool.length), 0, pickedQ);
+  }
   const coverage = explanationCoverage(state.questions);
   const quality = explanationQuality(state.questions);
   const current = pool[Math.min(index, Math.max(0, pool.length - 1))];
