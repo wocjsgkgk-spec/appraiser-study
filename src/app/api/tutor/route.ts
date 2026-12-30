@@ -4,9 +4,13 @@ import { AUTH_COOKIE, isAuthed } from "@/lib/auth";
 import { callAi, hasAiProvider } from "@/lib/aiCall";
 import {
   buildTutorPrompt,
+  citationWarning,
   extractiveAnswer,
   rankSnippets,
+  TUTOR_SNIPPET_LIMIT,
+  verifyCitations,
   type KnowledgeSnippet,
+  type RankedSnippet,
 } from "@/lib/tutor";
 
 /**
@@ -15,6 +19,7 @@ import {
  */
 
 const KINDS = new Set(["조문", "암기 카드", "1차 문제", "2차 문제"]);
+const TABS = new Set(["law", "cards", "quiz", "essay"]);
 
 function sanitizeSnippets(raw: unknown): KnowledgeSnippet[] {
   if (!Array.isArray(raw)) return [];
@@ -33,7 +38,12 @@ function sanitizeSnippets(raw: unknown): KnowledgeSnippet[] {
       kind: s.kind,
       title: s.title.slice(0, 200),
       body: s.body.slice(0, 4000),
-      meta: typeof s.meta === "string" ? s.meta.slice(0, 120) : undefined,
+      meta: typeof s.meta === "string" ? s.meta.slice(0, 200) : undefined,
+      tab: TABS.has(s.tab as string) ? s.tab : undefined,
+      sourceUrl:
+        typeof s.sourceUrl === "string" && /^https?:\/\//.test(s.sourceUrl)
+          ? s.sourceUrl.slice(0, 500)
+          : undefined,
     }));
 }
 
@@ -53,12 +63,20 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
-  const ranked = rankSnippets(question, sanitizeSnippets(body?.snippets));
-  const citations = ranked.map((s) => ({
+  // 배치 66: 클라이언트 8건/서버 5건 재순위화 불일치를 8건으로 통일.
+  const ranked = rankSnippets(
+    question,
+    sanitizeSnippets(body?.snippets),
+    TUTOR_SNIPPET_LIMIT,
+  );
+  const citations = ranked.map((s: RankedSnippet) => ({
     citation: s.citation,
     kind: s.kind,
     title: s.title,
     meta: s.meta ?? "",
+    excerpt: s.excerpt,
+    tab: s.tab ?? "",
+    sourceUrl: s.sourceUrl ?? "",
   }));
 
   if (!hasAiProvider()) {
@@ -72,8 +90,11 @@ export async function POST(req: Request) {
 
   try {
     const outcome = await callAi(buildTutorPrompt(question, ranked), false);
+    // 배치 66: 답변 인용 사후 검증. 없는 번호·인용 누락을 표시한다.
+    const warning = citationWarning(verifyCitations(outcome.text, ranked));
     return NextResponse.json({
       answer: outcome.text,
+      ...(warning ? { note: warning } : {}),
       citations,
       usage: {
         provider: outcome.provider,

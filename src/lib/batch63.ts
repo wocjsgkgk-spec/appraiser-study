@@ -60,20 +60,84 @@ export function toSyncState(state: AppState): AppState {
  * 업로드 때 빠진 기출 본문은 이 기기의 팩 항목으로 채운다.
  * 서버에 있는 항목(고친 기출 포함)이 우선하고, 이 기기에만 있는
  * 팩 항목은 뒤에 붙는다. 서버가 구버전 전체 상태여도 그대로 동작한다.
+ *
+ * 배치 66: 확인 창 대기 중 이 기기에서 생긴 비팩 기록(풀이·답안·
+ * 카드 진행 등)이 적용 결과에서 빠지고 스냅샷에만 남던 사각지대를
+ * 고쳤다. 비팩 기록은 id 합집합으로 살린다. 같은 id가 양쪽에 있으면
+ * 서버를 기준으로 하되, 카드 복습 횟수·오답 횟수처럼 진행이 더 나간
+ * 쪽이 이 기기 기록이면 그쪽을 남긴다. 날짜별 완료 기록은 합집합이다.
  */
+function unionById<T extends { id: string }>(
+  remote: T[] | undefined,
+  local: T[] | undefined,
+  preferLocal?: (localItem: T, remoteItem: T) => boolean,
+): T[] {
+  const byId = new Map<string, T>();
+  for (const item of remote ?? []) byId.set(item.id, item);
+  for (const item of local ?? []) {
+    const existing = byId.get(item.id);
+    if (!existing) byId.set(item.id, item);
+    else if (preferLocal?.(item, existing)) byId.set(item.id, item);
+  }
+  // 서버 순서를 유지하고 이 기기에만 있는 기록은 뒤에 붙인다.
+  const remoteIds = new Set((remote ?? []).map((i) => i.id));
+  return [
+    ...(remote ?? []).map((i) => byId.get(i.id)!),
+    ...(local ?? []).filter((i) => !remoteIds.has(i.id)),
+  ];
+}
+
+function unionDateLists(
+  remote: Record<string, string[]> | undefined,
+  local: Record<string, string[]> | undefined,
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [date, ids] of Object.entries(remote ?? {})) out[date] = [...ids];
+  for (const [date, ids] of Object.entries(local ?? {})) {
+    out[date] = [...new Set([...(out[date] ?? []), ...ids])];
+  }
+  return out;
+}
+
 export function mergeSyncDownload(local: AppState, remote: AppState): AppState {
-  const remoteQ = new Set(remote.questions.map((q) => q.id));
-  const localPackQ = local.questions.filter(
-    (q) => (q.source === "official" || q.source === "related") && !remoteQ.has(q.id),
+  const questions = unionById(remote.questions, local.questions);
+  const essays = unionById(remote.essays, local.essays);
+  const wrongByQuestion = new Map(
+    remote.wrongNotes.map((n) => [n.questionId, n]),
   );
-  const remoteE = new Set(remote.essays.map((e) => e.id));
-  const localPackE = local.essays.filter(
-    (e) => e.source === "official" && !remoteE.has(e.id),
-  );
+  for (const note of local.wrongNotes) {
+    const existing = wrongByQuestion.get(note.questionId);
+    if (
+      !existing ||
+      note.wrongCount > existing.wrongCount ||
+      (note.wrongCount === existing.wrongCount &&
+        note.lastWrongAt > existing.lastWrongAt)
+    ) {
+      wrongByQuestion.set(note.questionId, note);
+    }
+  }
   return {
     ...remote,
-    questions: [...remote.questions, ...localPackQ],
-    essays: [...remote.essays, ...localPackE],
+    questions,
+    essays,
+    attempts: unionById(remote.attempts, local.attempts),
+    wrongNotes: [...wrongByQuestion.values()],
+    answers: unionById(remote.answers, local.answers),
+    cards: unionById(remote.cards, local.cards, (l, r) => l.reviews > r.reviews),
+    statutes: unionById(remote.statutes, local.statutes),
+    usage: unionById(remote.usage, local.usage),
+    completions: unionDateLists(remote.completions, local.completions),
+    missionCompletions: unionDateLists(
+      remote.missionCompletions,
+      local.missionCompletions,
+    ),
+    mockExams: unionById(remote.mockExams, local.mockExams),
+    essayMocks: unionById(remote.essayMocks, local.essayMocks),
+    calcAttempts: unionById(remote.calcAttempts, local.calcAttempts),
+    clozeAttempts: unionById(remote.clozeAttempts, local.clozeAttempts),
+    studyLogs: unionById(remote.studyLogs, local.studyLogs),
+    quickNotes: unionById(remote.quickNotes, local.quickNotes),
+    planChecks: unionDateLists(remote.planChecks, local.planChecks),
     // 배치 65: 지문은 이 기기(로컬) 우선. 옛 원격 지문이 로컬 최신
     // 지문을 덮으면 팩 갱신 판정이 어긋난다(batch65.mergePackFingerprints).
     packFingerprints: mergePackFingerprints(

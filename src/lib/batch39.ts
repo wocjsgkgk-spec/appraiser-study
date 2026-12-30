@@ -1,4 +1,5 @@
-import { rankSnippets, type KnowledgeSnippet, type RankedSnippet } from "./tutor.ts";
+import { rankSnippets, TUTOR_SNIPPET_LIMIT, type KnowledgeSnippet, type RankedSnippet } from "./tutor.ts";
+import { isThinExplanationMemo } from "./batch61.ts";
 import { shuffled } from "./quiz.ts";
 import type { AppState, Question, Subject1 } from "./types.ts";
 
@@ -19,18 +20,56 @@ export function buildKnowledgeSnippets(state: AppState): KnowledgeSnippet[] {
       kind: "조문",
       title: `${s.lawName} ${s.article}`,
       body: s.body,
-      meta: s.revisedAt ? `개정일 ${s.revisedAt}` : undefined,
+      // 배치 66: 개정일만이 아니라 확인일·출처 주소를 함께 실어
+      // 인용에서 원문으로 추적할 수 있게 한다.
+      meta: [
+        s.revisedAt ? `개정일 ${s.revisedAt}` : "",
+        s.checkedAt ? `확인일 ${s.checkedAt}` : "",
+        s.needsCheck ? "원문 확인 필요" : "",
+      ].filter(Boolean).join(" · ") || undefined,
+      tab: "law",
+      sourceUrl: s.sourceUrl || undefined,
     });
   }
   for (const c of state.cards) {
-    list.push({ id: c.id, kind: "암기 카드", title: c.front, body: c.back });
+    list.push({ id: c.id, kind: "암기 카드", title: c.front, body: c.back, tab: "cards" });
   }
   for (const q of state.questions) {
+    // 배치 66 출처 오인 방지: 관련 자격 기출은 감정평가사 근거에서
+    // 제외하고(관련 자격 모드에서 따로 푼다), 표·수식 원본확인 문항도
+    // 전사 오류가 근거가 되지 않게 제외한다.
+    if (q.source === "related" || q.needsOriginal) continue;
+    const thin = isThinExplanationMemo(q);
+    const sourceLabel =
+      q.source === "official"
+        ? `감정평가사 기출${q.year ? ` ${q.year}년` : ""}`
+        : q.source === "sample"
+          ? "직접 작성 연습 문제"
+          : "직접 등록 문제";
+    const answerLabel = (q.acceptedAnswers?.length
+      ? q.acceptedAnswers
+      : [q.answerIndex]
+    ).map((a) => `${a + 1}번`).join("·");
     list.push({
       id: q.id,
       kind: "1차 문제",
-      title: `${q.subject} 문제`,
-      body: `${q.stem}\n해설: ${q.explanation}`,
+      // 제목은 지문 첫머리라 인용 목록에서 어떤 문항인지 보인다.
+      title: q.stem.replace(/\s+/g, " ").trim().slice(0, 60),
+      body: [
+        `${q.subject} · ${sourceLabel}${q.unit ? ` · ${q.unit}` : ""}`,
+        q.stem,
+        ...q.choices.map((c, i) => `${i + 1}) ${c}`),
+        `정답: ${answerLabel}`,
+        // 보강 필요 메모(일반 안내 문구)는 근거에서 빼고 표시만 남긴다.
+        thin ? "" : q.explanation ? `해설: ${q.explanation}` : "",
+      ].filter(Boolean).join("\n"),
+      meta: [
+        sourceLabel,
+        q.subject,
+        thin ? "해설 보강 필요(해설은 근거에서 제외)" : "",
+        !q.explanation ? "해설 메모 없음" : "",
+      ].filter(Boolean).join(" · "),
+      tab: "quiz",
     });
   }
   for (const e of state.essays) {
@@ -38,7 +77,17 @@ export function buildKnowledgeSnippets(state: AppState): KnowledgeSnippet[] {
       id: e.id,
       kind: "2차 문제",
       title: e.title,
-      body: `${e.prompt}${e.modelAnswer ? `\n모범답안: ${e.modelAnswer}` : ""}`,
+      body: `${e.prompt}${e.modelAnswer ? `\n예시 목차·해설(공식 아님): ${e.modelAnswer}` : ""}`,
+      meta: [
+        e.source === "official"
+          ? `감정평가사 기출${e.year ? ` ${e.year}년` : ""}`
+          : e.source === "sample"
+            ? "직접 작성 연습 문항"
+            : "직접 등록 문항",
+        e.subject,
+        e.modelAnswer ? "예시 목차·해설은 공식 모범답안이 아님" : "",
+      ].filter(Boolean).join(" · "),
+      tab: "essay",
     });
   }
   return list;
@@ -59,7 +108,7 @@ export function selectTutorSnippets(
   question: string,
   snippets: KnowledgeSnippet[],
 ): RankedSnippet[] {
-  return rankSnippets(question, snippets, 8);
+  return rankSnippets(question, snippets, TUTOR_SNIPPET_LIMIT);
 }
 
 export type QuizMode = "all" | "wrong" | "bookmark" | "random" | "uncertain" | "related" | Subject1;

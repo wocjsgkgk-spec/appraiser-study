@@ -13,16 +13,16 @@ const { searchAll, resetSearchCache } = await import("../src/lib/search.ts");
 const { MAX_SYNC_BYTES } = await import("../src/lib/sync.ts");
 const TODAY = "2026-12-28";
 
-test("배치 63: 해설 메모 120문항 추가, 총 2,196문항·잔여 324문항", () => {
+test("배치 63: 해설 메모 120문항 추가, 총 2,245문항·잔여 275문항", () => {
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 2196); // 배치 62의 1,836 + 배치 63의 120
+  assert.equal(memo.length, 2245); // 배치 62의 1,836 + 배치 63의 120
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
-    "민법": 461, "경제학원론": 404, "부동산학원론": 412,
+    "민법": 510, "경제학원론": 404, "부동산학원론": 412,
     "감정평가관계법규": 514, "회계학": 405,
   });
-  assert.equal(d1.questions.length - memo.length, 324);
+  assert.equal(d1.questions.length - memo.length, 275);
   for (const q of memo) {
     if (q.acceptedAnswers.length !== 1) continue;
     const body = q.explanation.split("직접 작성 해설 메모(공식 해설 아님): ")[1] ?? "";

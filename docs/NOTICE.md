@@ -179,3 +179,20 @@ GitHub 저장소를 순차 조회로 검색·점검했다. 모두 npm 버전 고
 - rough-notation 0.5.1(MIT, https://github.com/pshihn/rough-notation):
   손글씨풍 밑줄·동그라미 장식 후보. 2022-05 이후 레지스트리 수정이
   없고, 이번 펜 첨삭(perfect-freehand)과 역할이 겹쳐 보류.
+
+## 배치 66 (2026-12-30) — 지정 저장소 검사, 코드 복사 없음
+
+- infiniflow/ragflow(Apache-2.0): Docker Compose 별도 서버 플랫폼이다.
+  Go 백엔드, Elasticsearch/Infinity, MySQL, MinIO를 띄워야 하고 권장
+  사양이 4코어/16GB/50GB이며 LLM·임베딩 API 키 등록이 필요하다.
+  Vercel 앱에 넣을 작은 TypeScript 모듈이 없어 코드를 복사하지 않았다.
+  원칙만 경량 자체 구현했다: 조문 항 단위 청킹, 추적 가능한 인용
+  (발췌·출처 주소·확인일·탭 이동), multiple recall(종류별 예약 슬롯)
+  + fused re-ranking(IDF·길이 정규화·정확 일치 부스트·MMR 근접 중복
+  제거), 청크 가시화(인용 목록 발췌). 임베딩·유료 AI는 켜지 않았다.
+- github.com/impeccable: 개인 사용자 계정으로 공개 저장소 3개가 모두
+  비어 있거나 오래된 포크이며 LICENSE가 없다. 이름이 같은
+  pbakaus/impeccable은 Apache-2.0 디자인 스킬·CLI·검출 도구로 앱
+  런타임 코드가 아니다. 사용자가 뜻한 저장소라고 단정하지 않으며,
+  코드를 복사하지 않고 디자인 감사 원칙(첫 화면 위계·터치 높이)만
+  참고했다.

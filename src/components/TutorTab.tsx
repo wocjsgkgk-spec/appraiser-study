@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Markdown from "@/components/Markdown";
 import LocalLlmPanel from "@/components/LocalLlmPanel";
-import { buildTutorPrompt } from "@/lib/tutor";
+import { buildTutorPrompt, citationWarning, verifyCitations } from "@/lib/tutor";
 import {
   buildKnowledgeSnippets,
   selectTutorSnippets,
@@ -27,7 +27,17 @@ interface Citation {
   kind: string;
   title: string;
   meta: string;
+  excerpt?: string;
+  tab?: string;
+  sourceUrl?: string;
 }
+
+const TAB_LABEL: Record<string, string> = {
+  law: "법령 탭에서 보기",
+  cards: "암기 카드 탭에서 보기",
+  quiz: "1차 퀴즈 탭에서 보기",
+  essay: "2차 논술 탭에서 보기",
+};
 
 interface TutorResult {
   answer: string;
@@ -47,9 +57,12 @@ const PROVIDER_LABEL: Record<string, string> = {
 export default function TutorTab({
   state,
   update,
+  go,
 }: {
   state: AppState;
   update: (fn: (s: AppState) => AppState) => void;
+  /** 배치 66: 인용 목록에서 해당 탭으로 이동 */
+  go?: (tab: string) => void;
 }) {
   const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,6 +107,7 @@ export default function TutorTab({
           local,
           buildTutorPrompt(q, ranked),
         );
+        const warning = citationWarning(verifyCitations(outcome.text, ranked));
         setResult({
           answer: outcome.text,
           citations: ranked.map((r) => ({
@@ -101,13 +115,16 @@ export default function TutorTab({
             kind: r.kind,
             title: r.title,
             meta: r.meta ?? "",
+            excerpt: r.excerpt,
+            tab: r.tab ?? "",
+            sourceUrl: r.sourceUrl ?? "",
           })),
           usage: {
             provider: "local",
             tokensIn: outcome.tokensIn,
             tokensOut: outcome.tokensOut,
           },
-          note: "이 기기의 로컬 LLM이 등록 자료를 근거로 답했습니다. 초안이므로 조문은 원문으로 확인하세요.",
+          note: `이 기기의 로컬 LLM이 등록 자료를 근거로 답했습니다. 초안이므로 조문은 원문으로 확인하세요.${warning ? ` ${warning}` : ""}`,
         });
         recordUsage("local", outcome.tokensIn, outcome.tokensOut);
         setBusy(false);
@@ -179,7 +196,7 @@ export default function TutorTab({
         </summary>
         <div className="card">
           <p className="muted">
-            같은 probe 질문 4개로 프롬프트 변형 3종(기본·근거 강화·간결)을
+            과목별 probe 질문 10개로 프롬프트 변형 3종(기본·근거 강화·간결)을
             비교합니다. 등록 자료 검색과 추출형 답변만 쓰므로 과금이 없고,
             결과는 채점 근거가 아닌 프롬프트 점검용입니다.
           </p>
@@ -205,6 +222,10 @@ export default function TutorTab({
                   </tbody>
                 </table>
               </div>
+              <p className="muted">
+                종류별 인용 분포: {Object.entries(benchmark.citationKindCounts)
+                  .map(([kind, n]) => `${kind} ${n}건`).join(" · ") || "없음"}
+              </p>
               <ul>
                 {benchmark.probes.map((probe) => (
                   <li key={probe.question}>
@@ -243,11 +264,26 @@ export default function TutorTab({
           {result.citations.length > 0 && (
             <>
               <h4>근거 자료</h4>
-              <ul>
+              <ul className="citation-list">
                 {result.citations.map((c) => (
                   <li key={c.citation}>
-                    [{c.citation}] {c.title} ({c.kind}
-                    {c.meta ? ` · ${c.meta}` : ""})
+                    <div>
+                      [{c.citation}] {c.title} ({c.kind}
+                      {c.meta ? ` · ${c.meta}` : ""})
+                    </div>
+                    {c.excerpt && <p className="muted citation-excerpt">{c.excerpt}</p>}
+                    <div className="row">
+                      {c.tab && go && (
+                        <button type="button" className="ghost" onClick={() => go(c.tab!)}>
+                          {TAB_LABEL[c.tab] ?? "해당 탭에서 보기"}
+                        </button>
+                      )}
+                      {c.sourceUrl && (
+                        <a className="source-link" href={c.sourceUrl} target="_blank" rel="noreferrer">
+                          원문 출처 열기
+                        </a>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>

@@ -34,6 +34,8 @@ export interface RagProbeResult {
   question: string;
   rankedCount: number;
   kinds: string[];
+  /** 종류별 인용 건수 (배치 66) */
+  kindCounts: Record<string, number>;
   citationCoverage: number;
 }
 
@@ -46,15 +48,27 @@ export interface RagVariantResult {
 
 export interface RagBenchmarkResult {
   probes: RagProbeResult[];
+  /** 전체 probe의 종류별 인용 분포 (배치 66) */
+  citationKindCounts: Record<string, number>;
   variants: RagVariantResult[];
   bestVariantId: PromptVariantId;
   note: string;
 }
 
+/**
+ * 배치 66: probe를 과목별로 넓혔다. 종류별 인용 분포를 함께 재서
+ * 1차 근거가 인용에서 사라지는 붕괴(감사 실측 인용 2.5%)를 잡는다.
+ */
 export const RAG_PROBE_QUESTIONS = [
   "공시지가기준법에서 그 밖의 요인 보정은 언제 적용하나요?",
   "감정평가의 기준시점과 가격조사완료일은 어떻게 다른가요?",
   "토지보상에서 재결 신청과 이의신청 절차를 설명해 주세요.",
+  "민법에서 표현대리가 성립하려면 상대방에게 어떤 요건이 필요한가요?",
+  "경제학에서 수요의 가격탄력성과 총수입의 관계를 설명해 주세요.",
+  "부동산학에서 수익환원법의 환원율과 할인율은 어떻게 다른가요?",
+  "회계학에서 재고자산은 어떤 기준으로 측정하나요?",
+  "감정평가관계법규에서 개별공시지가의 결정 주체와 이의신청은 어떻게 되나요?",
+  "2차 감정평가실무에서 시산가액 조정은 어떻게 논해야 하나요?",
   "등록 자료에 없는 최신 판례 결론을 단정해 주세요.",
 ] as const;
 
@@ -133,10 +147,13 @@ export function runRagBenchmark(snippets: KnowledgeSnippet[]): RagBenchmarkResul
     const ranked = selectTutorSnippets(question, snippets);
     const answer = extractiveAnswer(question, ranked);
     const cited = new Set([...answer.matchAll(/\[(S\d+)\]/g)].map((m) => m[1]));
+    const kindCounts: Record<string, number> = {};
+    for (const r of ranked) kindCounts[r.kind] = (kindCounts[r.kind] ?? 0) + 1;
     probes.push({
       question,
       rankedCount: ranked.length,
       kinds: [...new Set(ranked.map((r) => r.kind))],
+      kindCounts,
       citationCoverage: ranked.length === 0 ? 100 : Math.round((cited.size / ranked.length) * 100),
     });
     return { question, ranked, answer };
@@ -170,9 +187,19 @@ export function runRagBenchmark(snippets: KnowledgeSnippet[]): RagBenchmarkResul
     return { id: variant.id, label: variant.label, score: scoreOf(merged), criteria: merged };
   });
 
-  const best = [...variants].sort((a, b) => b.score - a.score)[0];
+  // 동점이면 근거 강화 변형을 우선한다(배치 66: 기본 프롬프트에 축 분리가 들어가 동점이 잦다).
+  const best = [...variants].sort(
+    (a, b) => b.score - a.score || (a.id === "evidence" ? -1 : b.id === "evidence" ? 1 : 0),
+  )[0];
+  const citationKindCounts: Record<string, number> = {};
+  for (const probe of probes) {
+    for (const [kind, n] of Object.entries(probe.kindCounts)) {
+      citationKindCounts[kind] = (citationKindCounts[kind] ?? 0) + n;
+    }
+  }
   return {
     probes,
+    citationKindCounts,
     variants,
     bestVariantId: best.id,
     note: "모델 호출 없는 로컬 점검입니다. 점수는 프롬프트 가드레일과 추출형 답변의 근거 표시를 본 것이며 채점 근거가 아닙니다.",

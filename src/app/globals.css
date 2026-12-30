@@ -2366,3 +2366,25 @@ nav.tabs button svg,.theme-toggle svg,.palette-trigger svg,.drag-handle svg{flex
 /* 배치 64: 2차 문항 필터 select 폭 제한(전폭 늘어짐 방지) */
 .essay-picker select{flex:0 1 auto;width:auto;max-width:100%}
 .essay-picker select[aria-label="논술 문항 선택"]{flex:1 1 320px}
+
+/* 배치 66: 인용 목록 발췌·출처 링크. PC에서만 출처 링크·고스트 버튼
+   최소 높이 40px를 확보하고 오늘 탭 첫 화면 큐 가시성을 높인다.
+   모바일 규칙은 건드리지 않는다. */
+.citation-list{list-style:none;padding:0;display:grid;gap:10px}
+.citation-excerpt{margin:4px 0;line-height:1.55;overflow-wrap:anywhere}
+.source-link{display:inline-flex;align-items:center;min-height:32px}
+@media (min-width:1180px){
+  button.ghost,.focus-list .ghost,.card li>button.ghost,.citation-list .ghost,a.source-link{min-height:40px}
+  /* 오늘 탭: 카드 추가 없이 히어로를 더 압축해 큐 첫 행이 첫 화면에 들어오게 */
+  .study-hero{padding:12px 20px;gap:14px}
+  .study-hero-title{font-size:22px;margin-bottom:4px}
+  .study-eyebrow{margin-bottom:2px}
+  .study-goal-label{display:none}
+  .study-stages{margin-top:6px}
+  .study-stage{padding:4px 8px}
+  .cockpit-strip{margin-top:6px;padding-top:6px}
+  .cockpit-metric strong{font-size:16px}
+  .study-ring{width:64px;height:64px;margin-top:18px}
+  .study-ring span{font-size:17px}
+  .section-head{margin-top:10px}
+}

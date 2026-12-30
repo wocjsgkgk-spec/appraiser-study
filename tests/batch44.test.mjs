@@ -38,13 +38,13 @@ test("배치44 프롬프트 가드레일 점검", () => {
   const criteria = evaluateRagPrompt(prompt);
   assert.equal(criteria.find((c) => c.id === "prompt-citation").pass, true);
   assert.equal(criteria.find((c) => c.id === "prompt-no-guess").pass, true);
-  // 기본 프롬프트에는 축 분리 지시가 없어 벤치마크가 그 차이를 드러낸다.
-  assert.equal(criteria.find((c) => c.id === "prompt-axis").pass, false);
+  // 배치 66: 기본 프롬프트에도 법령 근거/AI 판단 축 분리 지시가 들어간다.
+  assert.equal(criteria.find((c) => c.id === "prompt-axis").pass, true);
 });
 
 test("배치44 로컬 RAG 벤치마크: 변형 비교와 probe 커버리지", () => {
   const result = runRagBenchmark(snippets);
-  assert.equal(result.probes.length, 4);
+  assert.equal(result.probes.length, 10); // 배치 66 과목별 probe
   assert.equal(result.variants.length, 3);
   const evidence = result.variants.find((v) => v.id === "evidence");
   const balanced = result.variants.find((v) => v.id === "balanced");

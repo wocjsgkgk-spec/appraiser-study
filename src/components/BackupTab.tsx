@@ -8,6 +8,7 @@ import { summarizeUsage } from "@/lib/usage";
 import { syncStateSummary } from "@/lib/sync";
 import { mergeSyncDownload, toSyncState } from "@/lib/batch63";
 import { planReplace } from "@/lib/batch65";
+import { formatImportReport, parseImportedStateWithReport } from "@/lib/batch66";
 import { loadSnapshotFromIdb, saveSnapshotToIdb } from "@/lib/idbStore";
 import { buildJarvisSummary, summaryToJson, summaryToMarkdown } from "@/lib/summary";
 // fflate 0.8.4 · ical-generator 11.1.5 (MIT, 버전 고정) — ZIP 묶음·캘린더 내보내기
@@ -202,7 +203,7 @@ export default function BackupTab({
         : "알 수 없음";
       if (
         !window.confirm(
-          `서버 데이터(마지막 업로드: ${when})\n${syncStateSummary(preview)}\n위 건수는 확인 시점 기준입니다. 적용할 때는 그 사이 이 기기 기록까지 반영해 다시 병합합니다. 기존 데이터는 이 데이터로 교체되며, 교체 전 상태는 적용 시점 기준으로 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
+          `서버 데이터(마지막 업로드: ${when})\n${syncStateSummary(preview)}\n위 건수는 확인 시점 기준입니다. 적용할 때는 그 사이 이 기기에서 생긴 풀이·답안·카드 진행 등 기록까지 합집합으로 병합해 반영합니다. 기존 데이터는 이 데이터로 교체되며, 교체 전 상태는 적용 시점 기준으로 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
         )
       ) {
         setMessage("다운로드를 취소했습니다.");
@@ -218,7 +219,7 @@ export default function BackupTab({
           ? "서버 데이터를 내려받아 적용했습니다. 교체 전 상태로 되돌릴 수도 있습니다."
           : "서버 데이터를 내려받아 적용했습니다. 다만 교체 전 상태를 보관하지 못해 되돌리기는 할 수 없습니다.") +
           (changedDuringWait
-            ? " 확인하는 사이 생긴 기록까지 반영해 적용 시점 최신 상태로 다시 병합했고, 교체 전 보관본도 그 시점 기준입니다."
+            ? " 확인하는 사이 생긴 기록까지 합집합으로 병합해 적용했고, 교체 전 보관본도 적용 시점 기준입니다."
             : "") +
           " 팩 지문은 이 기기의 최신값을 유지했으니, 법령 탭에서 '공개 자료 팩 가져오기·업데이트'를 한 번 눌러 최신 팩인지 확인하세요.",
       );
@@ -323,7 +324,10 @@ export default function BackupTab({
         return;
       }
       const text = await file.text();
-      const imported = parseImportedState(text);
+      // 배치 66: 정규화에서 버린 항목·자른 필드를 함께 보고한다.
+      const report = parseImportedStateWithReport(text);
+      const imported = report.state;
+      const reportText = formatImportReport(report);
       const summary = `문제 ${imported.questions.length}개 · 답안 ${imported.answers.length}건 · 카드 ${imported.cards.length}장 · 조문 ${imported.statutes.length}개`;
       // 배치 65: 건수는 백업 파일 기준이고, 교체 전 보관본은 적용
       // 시점 최신 상태 기준이다. 파일을 읽고 확인하는 동안 생긴
@@ -331,7 +335,7 @@ export default function BackupTab({
       const base = getState();
       if (
         !window.confirm(
-          `가져올 백업: ${summary}\n기존 데이터는 이 백업으로 교체됩니다. 교체 전 상태는 적용 시점 최신 상태 기준으로 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
+          `가져올 백업: ${summary}${reportText ? `\n정규화 보고: ${reportText}` : ""}\n기존 데이터는 이 백업으로 교체됩니다. 교체 전 상태는 적용 시점 최신 상태 기준으로 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
         )
       ) {
         setMessage("가져오기를 취소했습니다.");
@@ -347,7 +351,8 @@ export default function BackupTab({
           : "백업을 가져왔습니다. 다만 교체 전 상태를 보관하지 못해(브라우저 공간 부족 등) 되돌리기는 할 수 없습니다.") +
           (changedDuringWait && snapshotOk
             ? " 확인하는 사이 생긴 기록은 교체 전 보관본에 들어 있어 되돌리기로 복구할 수 있습니다."
-            : ""),
+            : "") +
+          (reportText ? ` 정규화 보고: ${reportText}.` : ""),
       );
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "가져오기에 실패했습니다.");
