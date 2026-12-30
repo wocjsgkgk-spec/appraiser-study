@@ -9,6 +9,7 @@ import {
   syncWriteMode,
   validateSyncPayload,
 } from "@/lib/sync";
+import { fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
 
 /**
  * 기기 간 동기화: AppState 전체를 Supabase 테이블 appraiser_state의
@@ -42,9 +43,9 @@ function headers(key: string): Record<string, string> {
 }
 
 async function fetchRow(cfg: { url: string; key: string }) {
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${cfg.url}/rest/v1/appraiser_state?id=eq.main&select=state,updated_at`,
-    { headers: headers(cfg.key), cache: "no-store" },
+    { headers: headers(cfg.key), cache: "no-store" }, FETCH_TIMEOUTS.serverExternal,
   );
   if (!res.ok) {
     // 응답 본문은 그대로 내보내지 않는다(내부 정보 노출 방지). 상태 코드만 안내한다.
@@ -124,23 +125,23 @@ export async function PUT(req: Request) {
     const mode = syncWriteMode(force, baseUpdatedAt);
     const conditional = mode === "conditional-patch";
     const res = conditional
-      ? await fetch(
+      ? await fetchWithTimeout(
           `${cfg.url}/rest/v1/appraiser_state?id=eq.main&updated_at=eq.${encodeURIComponent(baseUpdatedAt as string)}`,
           {
             method: "PATCH",
             headers: { ...headers(cfg.key), Prefer: "return=representation" },
             body: JSON.stringify({ state, updated_at: now }),
             cache: "no-store",
-          },
+          }, FETCH_TIMEOUTS.serverExternal,
         )
       : mode === "insert-only"
-        ? await fetch(`${cfg.url}/rest/v1/appraiser_state`, {
+        ? await fetchWithTimeout(`${cfg.url}/rest/v1/appraiser_state`, {
             method: "POST",
             headers: { ...headers(cfg.key), Prefer: "return=representation" },
             body: JSON.stringify({ id: "main", state, updated_at: now }),
             cache: "no-store",
-          })
-        : await fetch(`${cfg.url}/rest/v1/appraiser_state?on_conflict=id`, {
+          }, FETCH_TIMEOUTS.serverExternal)
+        : await fetchWithTimeout(`${cfg.url}/rest/v1/appraiser_state?on_conflict=id`, {
             method: "POST",
             headers: {
               ...headers(cfg.key),
@@ -148,7 +149,7 @@ export async function PUT(req: Request) {
             },
             body: JSON.stringify({ id: "main", state, updated_at: now }),
             cache: "no-store",
-          });
+          }, FETCH_TIMEOUTS.serverExternal);
     if (mode === "insert-only" && res.status === 409) {
       const current = await fetchRow(cfg).catch(() => null);
       return json(

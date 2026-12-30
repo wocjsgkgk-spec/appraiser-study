@@ -41,6 +41,9 @@ export interface FirstMockDraft {
    * 이 값부터 다시 센다. 구버전 초안에는 없을 수 있다.
    */
   elapsedSeconds?: number;
+  /** 배치 77: 연도별 실전 세트면 그 연도와 제외 문항 수 */
+  year?: number;
+  excludedMissing?: number;
 }
 
 export const FIRST_MOCK_DRAFT_KEY = "appraiser-first-mock-draft-v1";
@@ -93,6 +96,9 @@ export function parseFirstMockDraft(
           : 0,
       startedAt,
       savedAt: typeof data.savedAt === "string" ? data.savedAt : "",
+      ...(typeof data.year === "number" && data.year >= 2000 && data.year <= 2100
+        ? { year: Math.floor(data.year), excludedMissing: typeof data.excludedMissing === "number" ? Math.min(1000, Math.max(0, Math.floor(data.excludedMissing))) : 0 }
+        : {}),
     };
   } catch {
     return null;

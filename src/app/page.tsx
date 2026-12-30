@@ -70,6 +70,8 @@ import {
   createDebouncedSaver, reloadGuardDecision, type DebouncedSaver,
 } from "@/lib/batch65";
 import type { UpdateOptions } from "@/components/shared";
+import { fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
+import TabErrorBoundary from "@/components/TabErrorBoundary";
 
 const STORAGE_KEY = "appraiser-study-state-v1";
 // 다중 탭 안전(배치 31): 탭마다 고유 id와 마지막으로 본 저장 신호를 모듈에 둔다.
@@ -163,7 +165,7 @@ function SortableQueueItem({ task, onToggle, onGo }: { task: QueueTask; onToggle
   return (
     <div ref={setNodeRef} className="card queue-item" style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.6 : 1 }}>
       <button type="button" className="ghost drag-handle" aria-label={`${task.title} 순서 끌어서 조정`} {...attributes} {...listeners}><TabIcon icon={GripVertical} /></button>
-      <input type="checkbox" aria-label={`${task.title} 완료`} checked={task.done} onChange={(e) => onToggle(e.target.checked)} />
+      <label className="queue-check"><input type="checkbox" aria-label={`${task.title} 완료`} checked={task.done} onChange={(e) => onToggle(e.target.checked)} /></label>
       <div className="queue-body">
         <strong className={task.done ? "done-title" : ""}>{task.title}</strong>
         {task.carriedOver && <span className="badge law">어제에서 이월</span>}{" "}
@@ -334,7 +336,7 @@ export default function Home() {
   }, [tab, loaded]);
 
   useEffect(() => {
-    fetch("/api/auth")
+    fetchWithTimeout("/api/auth", {}, FETCH_TIMEOUTS.clientApi)
       .then((r) => r.json())
       .then(setAuth)
       .catch(() => {
@@ -693,11 +695,11 @@ export default function Home() {
     if (authBusy || !password) return;
     setAuthBusy(true);
     try {
-      const res = await fetch("/api/auth", {
+      const res = await fetchWithTimeout("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
-      });
+      }, FETCH_TIMEOUTS.clientApi);
       if (res.ok) {
         setAuth((a) => (a ? { ...a, authed: true } : a));
         setAuthError("");
@@ -858,6 +860,7 @@ export default function Home() {
       </nav>
 
       {tab === "today" && (
+        <TabErrorBoundary tab={tab}>
         <section className="tab-section" aria-label="오늘 학습">
           <h2 className="sr-only">오늘 학습 큐 ({today})</h2>
           <div className="study-hero cockpit-hero">
@@ -1044,16 +1047,19 @@ export default function Home() {
             JSON을 내보내세요.
           </p>
         </section>
+        </TabErrorBoundary>
       )}
-      {tab === "quiz" && <QuizTab state={state} update={update} searchTarget={searchTarget} intent={quizIntent} />}
-      {tab === "essay" && <EssayTab state={state} update={update} searchTarget={searchTarget} />}
-      {tab === "calc" && <CalcTab state={state} update={update} />}
-      {tab === "cards" && <CardsTab state={state} update={update} searchTarget={searchTarget} />}
-      {tab === "law" && <LawTab state={state} update={update} searchTarget={searchTarget} />}
+      {tab === "quiz" && <TabErrorBoundary tab={tab}><QuizTab state={state} update={update} searchTarget={searchTarget} intent={quizIntent} /></TabErrorBoundary>}
+      {tab === "essay" && <TabErrorBoundary tab={tab}><EssayTab state={state} update={update} searchTarget={searchTarget} /></TabErrorBoundary>}
+      {tab === "calc" && <TabErrorBoundary tab={tab}><CalcTab state={state} update={update} /></TabErrorBoundary>}
+      {tab === "cards" && <TabErrorBoundary tab={tab}><CardsTab state={state} update={update} searchTarget={searchTarget} /></TabErrorBoundary>}
+      {tab === "law" && <TabErrorBoundary tab={tab}><LawTab state={state} update={update} searchTarget={searchTarget} /></TabErrorBoundary>}
       {tab === "tutor" && <TutorTab state={state} update={update} go={(t) => goTab(t as Tab)} />}
       {tab === "stats" && <StatsTab state={state} update={update} go={(t) => goTab(t as Tab)} />}
       {tab === "backup" && (
-        <BackupTab state={state} getState={getState} update={update} limits={auth.limits} />
+        <TabErrorBoundary tab={tab}>
+          <BackupTab state={state} getState={getState} update={update} limits={auth.limits} />
+        </TabErrorBoundary>
       )}
       </main>
       <FocusTimer update={update} />

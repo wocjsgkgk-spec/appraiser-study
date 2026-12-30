@@ -512,7 +512,7 @@ export default function QuizTab({
             </button>
             <button className="ghost" onClick={() => startEdit(current)}>문제 수정</button>
             {current.source !== "official" && current.source !== "related" && (<button
-              className="ghost"
+              className="danger"
               onClick={() => {
                 if (!window.confirm("이 문제를 삭제할까요? 풀이 기록은 성적에 남습니다.")) return;
                 update((s) => ({

@@ -17,6 +17,7 @@ import { dataQuality, weeklyReview } from "@/lib/review";
 import { applyAttemptToWrongNotes, choiceOrder, subjectStats } from "@/lib/quiz";
 import { isCorrectAnswer } from "@/lib/gichul";
 import { originalGrade, originalGradeLabel } from "@/lib/batch71";
+import { availableMockYears, yearMockSet } from "@/lib/batch77";
 import type { AppState, MockExamRecord, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 import {
@@ -51,6 +52,10 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
 
   const [logForm, setLogForm] = useState({ subject: "민법", minutes: "60", memo: "" });
   const [mockLimit, setMockLimit] = useState(0); // 분, 0=제한 없음
+  // 배치 77: 0=과목 균형 혼합 20문항, 그 외=해당 연도 공식 기출 실전 세트
+  const [mockYear, setMockYear] = useState(0);
+  const [examYear, setExamYear] = useState<{ year: number; excludedMissing: number } | null>(null);
+  const mockYears = useMemo(() => availableMockYears(state.questions), [state.questions]);
   const [exam, setExam] = useState<Question[] | null>(null);
   // 1차 모의 진행 초안(배치 30): 탭 이동·새로고침에도 이어푼다.
   const [savedDraft, setSavedDraft] = useState<FirstMockDraft | null>(() =>
@@ -161,8 +166,10 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     // 이어풀기 초안이 있으면 확인 없이 덮지 않는다(배치 31).
     if (savedDraft && !window.confirm("이어풀 수 있는 1차 모의고사 답안이 있습니다. 새로 시작하면 그 답안은 지워집니다. 계속할까요?")) return;
     if (savedDraft) clearDraft();
-    const picked = pickMockQuestions(state.questions, 20, Date.now() % 100000);
+    const yearSet = mockYear > 0 ? yearMockSet(state.questions, mockYear) : null;
+    const picked = yearSet ? yearSet.questions : pickMockQuestions(state.questions, 20, Date.now() % 100000);
     if (picked.length === 0) return;
+    setExamYear(yearSet ? { year: yearSet.year, excludedMissing: yearSet.excludedMissing } : null);
     setMockSeed(Date.now() % 1000003);
     setReview(null);
     submittedRef.current = false;
@@ -183,6 +190,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     setAnswers(savedDraft.answers);
     examStartedAtRef.current = savedDraft.startedAt;
     setMockLimit(savedDraft.limitMinutes);
+    setExamYear(savedDraft.year ? { year: savedDraft.year, excludedMissing: savedDraft.excludedMissing ?? 0 } : null);
     // 구버전 초안은 마지막 저장 시점까지의 경과로 추정한다.
     const legacyMs = savedDraft.savedAt ? Date.parse(savedDraft.savedAt) - savedDraft.startedAt : 0;
     const legacyElapsed = Number.isFinite(legacyMs) ? Math.max(0, Math.floor(legacyMs / 1000)) : 0;
@@ -203,9 +211,10 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
       startedAt: examStartedAtRef.current,
       savedAt: new Date().toISOString(),
       elapsedSeconds: seconds,
+      ...(examYear ? { year: examYear.year, excludedMissing: examYear.excludedMissing } : {}),
     };
     try { localStorage.setItem(FIRST_MOCK_DRAFT_KEY, serializeFirstMockDraft(draft)); } catch { /* 무시 */ }
-  }, [exam, answers, mockLimit, seconds]);
+  }, [exam, answers, mockLimit, seconds, examYear]);
 
   function submitExam(auto = false) {
     if (!exam || submittedRef.current) return;
@@ -217,7 +226,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     if (timer.current) clearInterval(timer.current);
     const at = new Date().toISOString();
     const elapsed = Math.max(seconds, Math.floor((Date.now() - startedAt.current) / 1000));
-    const record = scoreMock(exam, answers, elapsed, at, uid());
+    const record = scoreMock(exam, answers, elapsed, at, uid(), examYear ?? undefined);
     update((s) => {
       let notes = s.wrongNotes;
       const attempts = exam.map((q) => {
@@ -525,7 +534,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
 
       <div className="card" ref={mockCardRef}>
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <h3>1차 모의고사 (최대 20문항, 과목 균형)</h3>
+          <h3>1차 모의고사{mockYear > 0 ? ` (${mockYear}년 실전 세트)` : " (최대 20문항, 과목 균형)"}</h3>
           {fullscreenSupported && (
             <button type="button" className="ghost" onClick={toggleFullscreen} aria-pressed={isFullscreen}>
               {isFullscreen ? "전체화면 종료" : "전체화면"}
@@ -534,7 +543,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
         </div>
         {!exam && review && (
           <div>
-            <h3>모의고사 리뷰 — {review.record.correct}/{review.record.total}문항 정답
+            <h3>모의고사 리뷰{review.record.year ? ` (${review.record.year}년 실전 세트)` : ""} — {review.record.correct}/{review.record.total}문항 정답
               ({review.record.total ? Math.round((review.record.correct / review.record.total) * 100) : 0}점)</h3>
             <p className="muted">
               과목별: {review.record.bySubject.map((b) => `${b.subject} ${b.correct}/${b.total}`).join(" · ")}
@@ -581,8 +590,8 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
         {!exam ? (
           <>
             <p className="muted">
-              출제 풀 {mockPool.total}문항(공식 기출 {mockPool.official} · 직접 작성 연습 {mockPool.sample} · 직접 등록 {mockPool.user})에서
-              과목 균형으로 최대 20문항을 냅니다. 관련 자격 기출 {mockPool.related}문항과 표·수식이 비어 있는 원본확인 {mockPool.missing}문항은 출제에서 제외합니다.
+              {mockYear > 0 ? (() => { const y = mockYears.find((v) => v.year === mockYear); return <>{mockYear}년 공식 기출 실전 세트 {y?.total ?? 0}문항을 과목·번호 순으로 냅니다{y && y.excludedMissing > 0 ? `. 표·수식이 비어 원본 없이 풀 수 없는 ${y.excludedMissing}문항은 제외해 분모가 그만큼 줄어듭니다` : ""}. </>; })() : <>출제 풀 {mockPool.total}문항(공식 기출 {mockPool.official} · 직접 작성 연습 {mockPool.sample} · 직접 등록 {mockPool.user})에서
+              과목 균형으로 최대 20문항을 냅니다. 관련 자격 기출 {mockPool.related}문항과 표·수식이 비어 있는 원본확인 {mockPool.missing}문항은 출제에서 제외합니다. </>}
               제출하면 오답 노트와 성적에 반영됩니다. 과목 40점 미만은 과락, 평균 60점 이상이 합격선 기준입니다(응시 연도 공고 확인).
             </p>
             {savedDraft && resumableMockQuestions(savedDraft, state.questions).length > 0 && (
@@ -594,6 +603,14 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
               </div>
             )}
             <div className="row">
+              <label>세트{" "}
+                <select style={{ width: "auto" }} value={mockYear} onChange={(e) => setMockYear(Number(e.target.value))} aria-label="1차 모의고사 세트">
+                  <option value={0}>혼합 20문항</option>
+                  {mockYears.map((y) => (
+                    <option key={y.year} value={y.year}>{y.year}년 실전 {y.total}문항{y.excludedMissing > 0 ? ` (제외 ${y.excludedMissing})` : ""}</option>
+                  ))}
+                </select>
+              </label>
               <label>제한 시간{" "}
                 <select style={{ width: "auto" }} value={mockLimit} onChange={(e) => setMockLimit(Number(e.target.value))} aria-label="1차 모의고사 제한 시간">
                   <option value={0}>제한 없음</option><option value={20}>20분</option><option value={40}>40분</option><option value={80}>80분</option>
@@ -610,7 +627,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
                     const failed = m.bySubject.filter((b) => b.total > 0 && (b.correct / b.total) * 100 < 40);
                     return (
                     <tr key={m.id}>
-                      <td>{localDateKey(m.at)}</td>
+                      <td>{localDateKey(m.at)}{m.year ? ` · ${m.year}년 세트` : ""}</td>
                       <td>{m.correct}/{m.total}</td>
                       <td>{avg}점 · {failed.length > 0 ? `과락 위험 ${failed.map((b) => b.subject).join(", ")}` : avg >= 60 ? "합격선 이상" : "평균 60점 미만"}</td>
                       <td className="muted">{m.bySubject.map((b) => `${b.subject} ${b.correct}/${b.total}`).join(" · ")}</td>

@@ -1,3 +1,4 @@
+import { fetchWithTimeout, FETCH_TIMEOUTS } from "./batch77.ts";
 /**
  * 국가법령정보 Open API 연동 (서버에서만 호출).
  * 인증값 OC는 환경변수 LAW_API_OC로 주입한다. 발급: https://open.law.go.kr
@@ -53,10 +54,10 @@ export function parseLawSearch(data: unknown): LawSearchHit[] {
 }
 
 export async function searchLaws(oc: string, query: string): Promise<LawSearchHit[]> {
-  const res = await fetch(buildLawSearchUrl(oc, query), {
+  const res = await fetchWithTimeout(buildLawSearchUrl(oc, query), {
     headers: { Accept: "application/json" },
     cache: "no-store",
-  });
+  }, FETCH_TIMEOUTS.serverExternal);
   if (!res.ok) throw new Error(`법령 API 오류 (HTTP ${res.status})`);
   const data: unknown = await res.json();
   return parseLawSearch(data);
@@ -166,10 +167,10 @@ export function isValidLawId(lawId: string): boolean {
 }
 
 export async function fetchLawArticles(oc: string, lawId: string): Promise<LawArticle[]> {
-  const res = await fetch(buildLawDetailUrl(oc, lawId), {
+  const res = await fetchWithTimeout(buildLawDetailUrl(oc, lawId), {
     headers: { Accept: "application/json" },
     cache: "no-store",
-  });
+  }, FETCH_TIMEOUTS.serverExternal);
   if (!res.ok) throw new Error(`법령 API 오류 (HTTP ${res.status})`);
   const data: unknown = await res.json();
   return parseLawArticles(data);

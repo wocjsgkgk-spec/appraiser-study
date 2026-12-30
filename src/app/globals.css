@@ -2419,3 +2419,27 @@ nav.tabs button svg,.theme-toggle svg,.palette-trigger svg,.drag-handle svg{flex
 @media (min-width:1180px){
   .nav-hint{word-break:keep-all}
 }
+
+/* 배치 77 UI/UX: 감사(360/390/1280/1440×9탭)에서 찾은 결함 수정.
+   모바일 독·히어로는 사용자가 괜찮다고 한 상태라 건드리지 않는다. */
+/* 다크 모드 활성 탭: 흰 글자가 민트 배경 위에서 대비 2.09:1이던 것을
+   토큰 색으로 통일한다(라이트는 흰색, 다크는 어두운 글자). */
+nav.tabs button.active{color:var(--accent-contrast)}
+/* 한글 단어 중간 줄바꿈("과목 골/라 풀기") 방지. anywhere는 칩·URL에만. */
+.card,.today-group,.mission-item,.queue-item,th,td{word-break:keep-all;overflow-wrap:break-word}
+/* 출처 링크 터치 영역 40px 확보(카드 높이 증가 없음). */
+.source-link{min-height:40px}
+/* 큐 체크박스 히트 영역만 확장(시각 크기·카드 높이 유지). */
+.queue-check{display:inline-flex;align-items:center;padding:6px;margin:-6px;cursor:pointer;border-radius:10px}
+.queue-check:focus-within{outline:3px solid var(--focus,#8a5f0a);outline-offset:1px}
+/* 단계 번호 배지 대비 상향. */
+.study-stage.active .study-stage-num{color:#fff;background:#8a5f0a;border-color:#8a5f0a}
+@media (min-width:1180px){
+  /* PC 폼 select 과폭(861px 전폭) 방지. 긴 제목 picker는 예외 유지. */
+  main select{max-width:560px}
+  .essay-picker select[aria-label="논술 문항 선택"]{max-width:none}
+  /* 1440px 이상 큐 카드 빈 공간 완화: 열 수만 늘린다(카드 추가 아님). */
+}
+@media (min-width:1500px){
+  .queue-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

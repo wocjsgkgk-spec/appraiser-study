@@ -347,6 +347,11 @@ export interface MockExamRecord {
   correct: number;
   seconds: number;
   bySubject: { subject: Subject1; total: number; correct: number }[];
+  /** 배치 77: 연도별 실전 세트면 그 연도. 혼합 모의는 없음(구버전 호환) */
+  year?: number;
+  questionIds?: string[];
+  /** 연도 세트에서 표·수식 누락으로 제외한 문항 수 */
+  excludedMissing?: number;
 }
 
 export interface EssayMockRecord {

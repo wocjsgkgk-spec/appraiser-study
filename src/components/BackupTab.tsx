@@ -41,6 +41,7 @@ import {
 } from "@/lib/batch74";
 import type { AppState } from "@/lib/types";
 import type { Updater } from "./shared";
+import { fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
 
 const SNAPSHOT_KEY = "appraiser-study-pre-import-snapshot-v1";
 const SYNC_BASE_KEY = "appraiser-study-sync-base-updated-at-v1";
@@ -164,7 +165,7 @@ export default function BackupTab({
   );
   const loadStatus = useCallback(async () => {
     try {
-      const res = await fetch("/api/status", { cache: "no-store" });
+      const res = await fetchWithTimeout("/api/status", { cache: "no-store" }, FETCH_TIMEOUTS.clientApi);
       const data = (await res.json()) as ConnectionStatus & { error?: string };
       if (!res.ok) {
         setConn(null);
@@ -180,7 +181,7 @@ export default function BackupTab({
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/status", { cache: "no-store" })
+    fetchWithTimeout("/api/status", { cache: "no-store" }, FETCH_TIMEOUTS.clientApi)
       .then(async (res) => {
         const data = (await res.json()) as ConnectionStatus & { error?: string };
         if (cancelled) return;
@@ -210,7 +211,7 @@ export default function BackupTab({
     try {
       // 배치 72: 올린 페이로드 그대로를 기준 스냅샷으로 남긴다.
       const uploadedJson = exportState(toSyncState(getState()));
-      const res = await fetch("/api/sync", {
+      const res = await fetchWithTimeout("/api/sync", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -220,7 +221,7 @@ export default function BackupTab({
           baseUpdatedAt: syncBase,
           force,
         }),
-      });
+      }, FETCH_TIMEOUTS.clientApi);
       const data = (await res.json()) as {
         ok?: boolean; updatedAt?: string; error?: string;
         conflict?: boolean; serverUpdatedAt?: string;
@@ -262,7 +263,7 @@ export default function BackupTab({
   async function syncDownload() {
     setSyncBusy(true);
     try {
-      const res = await fetch("/api/sync", { cache: "no-store" });
+      const res = await fetchWithTimeout("/api/sync", { cache: "no-store" }, FETCH_TIMEOUTS.clientApi);
       const data = (await res.json()) as {
         exists?: boolean; state?: unknown; updatedAt?: string | null; error?: string;
       };
@@ -706,7 +707,7 @@ export default function BackupTab({
           type="button"
           className="ghost"
           onClick={() => {
-            void fetch("/api/auth", { method: "DELETE" }).then(() => window.location.reload());
+            void fetchWithTimeout("/api/auth", { method: "DELETE" }, FETCH_TIMEOUTS.clientApi).then(() => window.location.reload());
           }}
         >
           이 기기에서 로그아웃

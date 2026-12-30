@@ -393,6 +393,15 @@ export function parseImportedState(json: string): AppState {
           total: Math.floor(clampNumber(m.total, 0, 10000, 0)),
           correct: Math.min(Math.floor(clampNumber(m.total, 0, 10000, 0)), Math.floor(clampNumber(m.correct, 0, 10000, 0))),
           seconds: Math.floor(clampNumber(m.seconds, 0, 86400, 0)),
+          ...(typeof m.year === "number" && m.year >= 2000 && m.year <= 2100
+            ? {
+                year: Math.floor(m.year),
+                questionIds: Array.isArray(m.questionIds)
+                  ? [...new Set(m.questionIds.filter((v): v is string => typeof v === "string").map((v) => v.slice(0, 100)))].slice(0, 300)
+                  : [],
+                excludedMissing: Math.floor(clampNumber(m.excludedMissing, 0, 1000, 0)),
+              }
+            : {}),
           bySubject: Array.isArray(m.bySubject)
             ? (() => {
                 // 과목 중복은 합치고 정답 수는 문항 수를 넘지 않게 자른다(배치 30).

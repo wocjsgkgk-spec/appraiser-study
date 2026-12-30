@@ -24,19 +24,41 @@ const OUTLINE_MARKERS = [
  * 항목별 점수와 문단 단위 첨삭을 만든다.
  * 법령 근거 항목은 근거 조문을 제시할 수 없으면 감점 대신 "확인 필요"로 표시한다.
  */
-/** 문제문·예시 목차에서 채점 키워드 자동 추출 (배치 76) */
+/** 문제문·예시 목차에서 채점 키워드 자동 추출 (배치 76, 오염 차단 배치 77) */
+// 예시 목차의 안내 문구("공식 채점기준 아님" 등)에서 뽑힌 오염 키워드와
+// 조사 붙은 형태를 걸러, 문제문 베끼기가 예시 목차보다 잘 받는 왜곡을 줄인다.
+const DERIVE_STOP_TERMS = new Set([
+  "채점기준", "모범답안", "예시목차", "직접작성", "공식", "해설", "키워드",
+  "다음", "문제", "경우", "대해", "관해", "설명", "검토", "하시오", "답하시오",
+  "출처", "직접", "작성", "예시", "목차", "기준", "항목", "내용", "사항",
+]);
+const PARTICLE_SUFFIX = /(에서는|에서|으로|에게|까지|부터|은|는|이|가|을|를|의|에|로|와|과|도|만)$/;
+function stripParticle(word: string): string {
+  const stripped = word.replace(PARTICLE_SUFFIX, "");
+  return stripped.length >= 2 ? stripped : word;
+}
 export function deriveRubricKeywords(essay: EssayQuestion, axis: "law" | "ai"): string[] {
-  const text = `${essay.prompt} ${essay.modelAnswer ?? ""}`;
+  // 안내 문구를 먼저 지워 오염 키워드가 추출되지 않게 한다.
+  const model = (essay.modelAnswer ?? "")
+    .replace(/공식\s*(채점기준|모범답안)[^\n.]*/g, " ")
+    .replace(/직접\s*작성[^\n.]*/g, " ");
+  const text = `${essay.prompt} ${model}`;
   const terms = new Set<string>();
   for (const m of text.matchAll(/「([^」]{2,30})」/g)) terms.add(m[1].replace(/\s/g, ""));
-  for (const m of text.matchAll(/[가-힣]{2,}(?:법률|법|령|규칙|기준|조례)/g)) terms.add(m[0]);
+  for (const m of text.matchAll(/[가-힣]{2,}(?:법률|법|령|규칙|조례)/g)) terms.add(m[0]);
   for (const m of text.matchAll(/제\s*\d+\s*조(?:의\s*\d+)?/g)) terms.add(m[0].replace(/\s/g, ""));
-  const lawTerms = [...terms].filter((t) => t.length >= 2 && t.length <= 20);
+  const lawTerms = [...terms].filter(
+    (t) => t.length >= 2 && t.length <= 20 && !DERIVE_STOP_TERMS.has(t),
+  );
   if (axis === "law") return lawTerms.slice(0, 8);
-  // AI 축: 문제문의 핵심 명사(2자 이상, 빈도순) 상위
+  // AI 축: 예시 목차의 핵심 명사를 우선한다. 문제문에서 뽑으면 문제문을
+  // 그대로 베낀 답안이 만점에 가까워지는 왜곡이 생긴다(배치 77 실측).
+  const source = model.trim().length >= 20 ? model : essay.prompt;
   const freq = new Map<string, number>();
-  for (const w of essay.prompt.match(/[가-힣]{2,6}/g) ?? []) {
-    if (/^(다음|문제|경우|대해|관해|설명|검토|하시오|답하시오|출처|공식|직접|작성|예시|목차)$/.test(w)) continue;
+  for (const raw of source.match(/[가-힣]{2,10}/g) ?? []) {
+    const w = stripParticle(raw);
+    if (w.length < 2 || DERIVE_STOP_TERMS.has(w)) continue;
+    if (/(하시오|답하시오|설명하시오)$/.test(w)) continue;
     freq.set(w, (freq.get(w) ?? 0) + 1);
   }
   return [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([w]) => w);

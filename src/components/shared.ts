@@ -2,6 +2,7 @@ import type { AppState, EssayQuestion, GradeResult } from "@/lib/types";
 // nanoid 6.0.2 (MIT, https://github.com/ai/nanoid) 버전 고정 — 충돌 적은 식별자
 import { nanoid } from "nanoid";
 import type { PromptVariantId } from "@/lib/promptLab";
+import { fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
 
 export interface UpdateOptions {
   /**
@@ -47,11 +48,11 @@ export async function gradeEssayViaApi(
   answerText: string,
   variant: PromptVariantId = "balanced",
 ): Promise<GradeResponse> {
-  const res = await fetch("/api/grade", {
+  const res = await fetchWithTimeout("/api/grade", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ essay, answerText, variant }),
-  });
+  }, FETCH_TIMEOUTS.grade);
   const data = (await res.json()) as {
     grade?: GradeResult;
     usage?: GradeResponse["usage"];

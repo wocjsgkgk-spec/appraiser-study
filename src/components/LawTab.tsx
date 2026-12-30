@@ -32,6 +32,7 @@ import {
 } from "@/lib/gichul";
 import type { EssayQuestion, Question } from "@/lib/types";
 import { allocateRenderBudget, LIST_GLOBAL_CAP } from "@/lib/batch64";
+import { fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
 
 interface LawHit {
   lawName: string;
@@ -126,7 +127,7 @@ export default function LawTab({
     setPackMessage("공개 자료 팩과 공식 기출을 내려받는 중입니다…");
     try {
       const [r1, r2, r3] = await Promise.all([
-        fetch("/data/gichul1.json"), fetch("/data/gichul2.json"), fetch("/data/related1.json"),
+        fetchWithTimeout("/data/gichul1.json", {}, FETCH_TIMEOUTS.packData), fetchWithTimeout("/data/gichul2.json", {}, FETCH_TIMEOUTS.packData), fetchWithTimeout("/data/related1.json", {}, FETCH_TIMEOUTS.packData),
       ]);
       if (!r1.ok || !r2.ok || !r3.ok) throw new Error("gichul fetch failed");
       const d1 = (await r1.json()) as { questions: Question[] };
@@ -166,7 +167,7 @@ export default function LawTab({
   async function loadGichulIndex() {
     if (gichulIndex) return;
     try {
-      const res = await fetch("/data/gichul-index.json");
+      const res = await fetchWithTimeout("/data/gichul-index.json", {}, FETCH_TIMEOUTS.packData);
       const data = (await res.json()) as { items: GichulIndexItem[] };
       setGichulIndex(data.items);
     } catch {
@@ -194,7 +195,7 @@ export default function LawTab({
   async function search() {
     setMessage("조회 중...");
     try {
-      const res = await fetch(`/api/law?query=${encodeURIComponent(query)}`);
+      const res = await fetchWithTimeout(`/api/law?query=${encodeURIComponent(query)}`, {}, FETCH_TIMEOUTS.clientApi);
       const data = (await res.json()) as { hits?: LawHit[]; error?: string };
       if (!res.ok) {
         setHits([]);
@@ -215,7 +216,7 @@ export default function LawTab({
     }
     setMessage(`${hit.lawName} 조문을 가져오는 중...`);
     try {
-      const res = await fetch(`/api/law?lawId=${encodeURIComponent(hit.lawId)}`);
+      const res = await fetchWithTimeout(`/api/law?lawId=${encodeURIComponent(hit.lawId)}`, {}, FETCH_TIMEOUTS.clientApi);
       const data = (await res.json()) as { articles?: LawArticle[]; error?: string };
       if (!res.ok) {
         setArticles([]);

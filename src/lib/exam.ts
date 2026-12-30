@@ -29,12 +29,12 @@ export function pickMockQuestions(questions: Question[], count: number, seed = 1
   return picked;
 }
 
-export function scoreMock(questions: Question[], answers: Record<string, number>, seconds: number, at: string, id: string): MockExamRecord {
+export function scoreMock(questions: Question[], answers: Record<string, number>, seconds: number, at: string, id: string, meta?: { year?: number; excludedMissing?: number }): MockExamRecord {
   const bySubject = SUBJECTS_1.map((subject) => {
     const mine = questions.filter((q) => q.subject === subject);
     return { subject, total: mine.length, correct: mine.filter((q) => isCorrectAnswer(q, answers[q.id])).length };
   }).filter((x) => x.total > 0);
-  return { id, at, total: questions.length, correct: bySubject.reduce((a,b)=>a+b.correct,0), seconds, bySubject };
+  return { id, at, total: questions.length, correct: bySubject.reduce((a,b)=>a+b.correct,0), seconds, bySubject, ...(meta?.year ? { year: meta.year, questionIds: questions.map((q) => q.id), excludedMissing: meta.excludedMissing ?? 0 } : {}) };
 }
 
 /** 최근 7일 풀이·복습 활동량 */

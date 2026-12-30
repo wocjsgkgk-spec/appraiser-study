@@ -371,3 +371,22 @@ package.json·최신 커밋을 확인했고 설치·빌드는 하지 않았다.
 낮아 보류), 자필 OCR(Tesseract.js)은 손글씨 인식률을 실측하기
 전에는 도입하지 않는다. 라이선스·코드 검사를 완료한 후보가
 없으므로 무결점이라고 단정하지 않는다.
+
+## 배치 77 (2026-12-30) — react-error-boundary만 벤더링
+
+신규 후보 6곳을 GitHub에서 순차 조회해 LICENSE 원문·
+package.json·최근 커밋을 확인했다(429 없음). 설치 후 이
+앱에서 빌드·테스트를 실행한 범위까지이며 무결점이라고
+단정하지 않는다.
+
+- 가져온 것: react-error-boundary 6.1.7(bvaughn, MIT 원문
+  확인, 런타임 의존성 0, peer react ^18||^19, 최근 push
+  2026-12-27). 정확 버전 고정. 탭 단위 에러 격리에 쓴다.
+- ky 2.3.0(MIT, 의존성 0): fetch 타임아웃 빈틈은 실재하나
+  네이티브 AbortController 패턴이 이미 있어 자체 헬퍼로
+  메웠다. engines node>=22 확인과 재시도 표준화 필요가
+  생길 때 조건부 재검토. 비멱등 POST 재시도는 켜지 않는다.
+- clsx 2.1.1(MIT)·use-debounce 10.1.3(MIT)·
+  react-timer-hook 4.0.9(MIT)·usehooks-ts 3.1.1(MIT,
+  lodash.debounce 의존): 기존 템플릿 문자열·자체 디바운스·
+  자체 useTimer·idb 계층과 겹쳐 보류.

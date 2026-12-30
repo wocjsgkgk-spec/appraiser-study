@@ -599,7 +599,7 @@ export default function EssayTab({
               ))}
             </select>
             <span className="muted">{filtered.length}문항</span>
-            <button className="primary" onClick={() => setShowForm((v) => !v)}>
+            <button className="ghost" onClick={() => setShowForm((v) => !v)}>
               문제·채점기준표 등록
             </button>
           </div>
@@ -735,7 +735,7 @@ export default function EssayTab({
               }}>
                 {essay.modelAnswer ? "모범답안·채점안 수정" : "모범답안·채점안 등록 (선택)"}
               </button>
-              <button className="ghost" onClick={() => {
+              <button className="danger" onClick={() => {
                 if (!window.confirm("이 논술 문항을 삭제할까요? 답안 기록은 남습니다.")) return;
                 const nextId = state.essays.find((e) => e.id !== essay.id)?.id ?? "";
                 update((s) => ({ ...s, essays: s.essays.filter((e) => e.id !== essay.id) }));
