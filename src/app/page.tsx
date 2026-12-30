@@ -240,6 +240,8 @@ export default function Home() {
   // 배치 68: 이 탭이 마지막으로 읽거나 쓴 상태(3방향 병합 base).
   const baseStateRef = useRef<AppState | null>(null);
   const reloadInFlightRef = useRef<Promise<void> | null>(null);
+  // 배치 70: flushSave가 정의 순서상 reloadLatest를 직접 못 봐서 ref로 잇는다.
+  const reloadLatestRef = useRef<(() => Promise<void>) | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
   // 다중 탭 안전(배치 31): 탭마다 고유 id를 갖고 저장 성공 시 신호를 남긴다.
   const stateRef = useRef<AppState | null>(null);
@@ -405,6 +407,15 @@ export default function Home() {
   // JSON.stringify하고 그때 저장 세대를 확정한다. 크래시 유실 구간은
   // batch65.ts 머리말에 명시했다(마지막 400ms 안팎 + 쓰기 완료 전 종료).
   const flushSave = useCallback((next: AppState) => {
+    // 배치 70(P0): 다른 탭 저장이 감지된 상태(배너)에서 예약된
+    // 디바운스 flush가 그대로 쓰면, 상대 탭을 닫은 뒤에는 상대
+    // 기록이 저장소에서 사라진다. 병합 재로딩을 먼저 거치고,
+    // 병합 결과 저장은 reloadLatest가 다시 예약한다. 이 탭 편집은
+    // stateRef에 남아 병합에 포함된다.
+    if (foreignSaveRef.current) {
+      void reloadLatestRef.current?.();
+      return;
+    }
     // base는 초기 로드·병합 시점만 갱신한다. 자기 저장을 base로 삼으면
     // 다른 탭이 그 사이 쓴 기록이 삭제로 오판될 수 있다(배치 68).
     generationRef.current += 1;
@@ -518,6 +529,7 @@ export default function Home() {
     });
     return run;
   }, [getSaveDebounced]);
+  useEffect(() => { reloadLatestRef.current = reloadLatest; }, [reloadLatest]);
 
   const update = useCallback(
     (fn: (s: AppState) => AppState, options?: UpdateOptions): Promise<void> | void => {
@@ -596,6 +608,12 @@ export default function Home() {
       dueCardCount: dueCards(state.cards, today).length,
     });
   }, [state, today]);
+  // 배치 70: 콕핏 요약은 풀이 기록 전체를 훑어 렌더마다 약 10ms가
+  // 들었다(감사 측정). state·today가 바뀔 때만 다시 계산한다.
+  const cockpit = useMemo(
+    () => (state ? cockpitSummary(state, today) : null),
+    [state, today],
+  );
 
   function onQueueDragEnd(e: DragEndEvent) {
     if (!e.over || e.active.id === e.over.id) return;
@@ -683,7 +701,7 @@ export default function Home() {
   }
 
   const searchHits = debouncedQuery.trim() ? searchAll(state, debouncedQuery) : [];
-  const cockpit = cockpitSummary(state, today);
+  // cockpit은 위 useMemo 결과를 쓴다(state가 있어 null이 아니다).
   const doneCount = queue.filter((t) => t.done).length;
   const queuePercent = queue.length > 0 ? Math.round((doneCount / queue.length) * 100) : 0;
 
@@ -760,8 +778,8 @@ export default function Home() {
             <div className="study-hero-copy">
               <p className="study-eyebrow">
                 학습 콕핏 · {today}
-                {cockpit.next
-                  ? ` · 다음 일정 ${cockpit.next.label} ${cockpit.next.status === "ongoing" ? "진행 중" : ddayLabel(cockpit.next.daysLeft)} (${cockpit.next.date})`
+                {cockpit!.next
+                  ? ` · 다음 일정 ${cockpit!.next.label} ${cockpit!.next.status === "ongoing" ? "진행 중" : ddayLabel(cockpit!.next.daysLeft)} (${cockpit!.next.date})`
                   : " · 시험 일정 미설정"}
               </p>
               <h2 className="study-hero-title">{focusHeadline(doneCount, queue.length)}</h2>
@@ -790,27 +808,27 @@ export default function Home() {
               <div className="cockpit-strip" aria-label="학습 콕핏 요약">
                 <div className="cockpit-metric">
                   <span className="cockpit-label">다음 일정</span>
-                  <strong>{cockpit.next ? (cockpit.next.status === "ongoing" ? "진행 중" : ddayLabel(cockpit.next.daysLeft)) : "미설정"}</strong>
-                  <span className="cockpit-detail">{cockpit.next ? `${cockpit.next.label} · ${cockpit.next.date}` : "아래 일정 카드에서 등록"}</span>
+                  <strong>{cockpit!.next ? (cockpit!.next.status === "ongoing" ? "진행 중" : ddayLabel(cockpit!.next.daysLeft)) : "미설정"}</strong>
+                  <span className="cockpit-detail">{cockpit!.next ? `${cockpit!.next.label} · ${cockpit!.next.date}` : "아래 일정 카드에서 등록"}</span>
                 </div>
                 <div className="cockpit-metric">
                   <span className="cockpit-label">오늘 진행</span>
                   <strong><AnimatedNumber value={`${doneCount}/${queue.length}`} />개</strong>
-                  <span className="cockpit-detail">남은 예상 {formatMinutes(remainingMinutes(queue))} · 공부 {cockpit.todayStudyMinutes}/{cockpit.dailyGoalMinutes}분</span>
+                  <span className="cockpit-detail">남은 예상 {formatMinutes(remainingMinutes(queue))} · 공부 {cockpit!.todayStudyMinutes}/{cockpit!.dailyGoalMinutes}분</span>
                 </div>
                 <div className="cockpit-metric">
                   <span className="cockpit-label">연속 학습</span>
-                  <strong><AnimatedNumber value={`${cockpit.streak}`} />일</strong>
-                  <span className="cockpit-detail">오답 {cockpit.wrongCount}문항 · 카드 {cockpit.dueCardCount}장 대기</span>
+                  <strong><AnimatedNumber value={`${cockpit!.streak}`} />일</strong>
+                  <span className="cockpit-detail">오답 {cockpit!.wrongCount}문항 · 카드 {cockpit!.dueCardCount}장 대기</span>
                 </div>
                 <div className="cockpit-metric cockpit-balance">
                   <span className="cockpit-label">1·2차 균형</span>
-                  <div className="balance-gauge" role="img" aria-label={`1차 목표 달성 ${cockpit.balance.firstRate}%, 2차 목표 달성 ${cockpit.balance.secondRate}%. ${cockpit.balance.label}`}>
-                    <span className="balance-first" style={{ width: `${cockpit.balance.firstShare}%` }} />
-                    <span className="balance-second" style={{ width: `${100 - cockpit.balance.firstShare}%` }} />
+                  <div className="balance-gauge" role="img" aria-label={`1차 목표 달성 ${cockpit!.balance.firstRate}%, 2차 목표 달성 ${cockpit!.balance.secondRate}%. ${cockpit!.balance.label}`}>
+                    <span className="balance-first" style={{ width: `${cockpit!.balance.firstShare}%` }} />
+                    <span className="balance-second" style={{ width: `${100 - cockpit!.balance.firstShare}%` }} />
                   </div>
                   <span className="cockpit-detail">
-                    1차 {cockpit.balance.first}/{cockpit.balance.firstGoal}문항 ({cockpit.balance.firstRate}%) · 2차 {cockpit.balance.second}/{cockpit.balance.secondGoal}답안 ({cockpit.balance.secondRate}%)
+                    1차 {cockpit!.balance.first}/{cockpit!.balance.firstGoal}문항 ({cockpit!.balance.firstRate}%) · 2차 {cockpit!.balance.second}/{cockpit!.balance.secondGoal}답안 ({cockpit!.balance.secondRate}%)
                   </span>
                 </div>
               </div>
@@ -820,9 +838,9 @@ export default function Home() {
               <span><AnimatedNumber value={`${queuePercent}`} />%</span>
             </div>
           </div>
-          {cockpit.riskSubjects.length > 0 && (
+          {cockpit!.riskSubjects.length > 0 && (
             <div className="banner danger">
-              과락 위험 과목: {cockpit.riskSubjects.join(", ")} — 오늘 미션과 큐에서 이 과목을 우선하세요.
+              과락 위험 과목: {cockpit!.riskSubjects.join(", ")} — 오늘 미션과 큐에서 이 과목을 우선하세요.
             </div>
           )}
           <div className="section-head">
@@ -874,10 +892,10 @@ export default function Home() {
               <WeeklyPlanner state={state} today={today} update={update} go={(t) => goTab(t)} />
             </div>
           </details>
-          <details className="today-group" open={!cockpit.next || !!searchQuery}>
+          <details className="today-group" open={!cockpit!.next || !!searchQuery}>
             <summary>
               <span>시험 일정 · 통합 검색</span>
-              <span className="muted">{cockpit.next ? `다음 일정 ${cockpit.next.label}` : "일정을 등록하면 D-day가 표시됩니다"}</span>
+              <span className="muted">{cockpit!.next ? `다음 일정 ${cockpit!.next.label}` : "일정을 등록하면 D-day가 표시됩니다"}</span>
             </summary>
             <div className="today-panels">
           <ScheduleCard state={state} today={today} update={update} />

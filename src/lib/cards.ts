@@ -77,9 +77,47 @@ export function reviewCard(card: Card, rating: CardRating, today: string): Card 
   };
 }
 
+/**
+ * 카드 유예(suspend, 배치 70).
+ * Card 타입(types.ts)에 suspended 필드가 아직 없어, 저장 정규화(허용 필드만
+ * 유지·백업 내보내기)를 통과하는 기존 필드인 dueDate에 먼 미래 날짜를 넣어
+ * 표시한다. 복습 간격·FSRS 상태·복습 횟수는 그대로 두고, 유예 해제하면
+ * 오늘 바로 복습 큐에 돌아온다(원래 기한은 복원하지 않는다).
+ * types.ts에 suspended 필드가 생기면 이 인코딩을 그쪽으로 옮긴다.
+ */
+export const SUSPENDED_DUE_DATE = "9999-12-31";
+
+export function isSuspendedCard(card: Pick<Card, "dueDate">): boolean {
+  return card.dueDate >= SUSPENDED_DUE_DATE;
+}
+
+export function suspendCard(card: Card): Card {
+  return isSuspendedCard(card) ? card : { ...card, dueDate: SUSPENDED_DUE_DATE };
+}
+
+export function unsuspendCard(card: Card, today: string): Card {
+  return isSuspendedCard(card) ? { ...card, dueDate: today } : card;
+}
+
+/**
+ * 카드 내용 인라인 편집(배치 70). 앞면·뒷면·종류만 바꾸고
+ * FSRS 상태·간격·기한(유예 포함)·복습 횟수는 유지한다.
+ * 빈 값이 있으면 null을 돌려 호출 쪽에서 저장을 막는다.
+ */
+export function editCard(
+  card: Card,
+  patch: { front: string; back: string; kind: string },
+): Card | null {
+  const front = patch.front.trim();
+  const back = patch.back.trim();
+  const kind = patch.kind.trim();
+  if (!front || !back || !kind) return null;
+  return { ...card, front, back, kind };
+}
+
 export function dueCards(cards: Card[], today: string): Card[] {
   const due = cards
-    .filter((c) => c.dueDate <= today)
+    .filter((c) => c.dueDate <= today && !isSuspendedCard(c))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   // 같은 기한 안에서는 종류별로 번갈아 배치한다(배치 36).
   // 공개 팩처럼 한 종류가 몰려 있으면 경제·부동산·회계 카드가

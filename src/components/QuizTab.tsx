@@ -5,6 +5,7 @@ import {
   activeWrongQuestions,
   applyAttemptToWrongNotes,
   choiceOrder,
+  resolveAcceptedAnswers,
   subjectStats,
   uncertainQuestions,
   unitStats,
@@ -60,6 +61,8 @@ export default function QuizTab({
     unit: "",
     year: "",
     difficulty: "" as "" | "하" | "중" | "상",
+    // 배치 70: 복수·전원 정답 인정 보기. 폼에 노출해 옛값이 몰래 남지 않게 한다.
+    acceptedAnswers: [] as number[],
   });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confidence, setConfidence] = useState<Confidence>("sure");
@@ -82,6 +85,14 @@ export default function QuizTab({
   );
   const bookmarkQs = state.questions.filter((q) => q.bookmarked);
   const uncertainQs = uncertainQuestions(state.questions, state.wrongNotes);
+  // 배치 70: 관련 자격 오답은 오답·애매 모드에서 빼고 관련 자격 모드에서만 푼다.
+  const relatedWrongCount = state.questions.filter(
+    (q) => q.source === "related" &&
+      state.wrongNotes.some((n) => n.questionId === q.id && !n.graduated),
+  ).length;
+  const editingQuestion = editingId
+    ? state.questions.find((q) => q.id === editingId)
+    : undefined;
   // 배치 63: 단원·연도 옵션은 지금 모드의 풀에서만 만든다(관련 자격 단원 혼합 방지).
   const modeBasePool = quizPool({
     mode, questions: state.questions, wrong: wrongQs, bookmark: bookmarkQs,
@@ -167,7 +178,8 @@ export default function QuizTab({
       ...s,
       attempts: [
         ...s.attempts,
-        { id: uid(), questionId: current.id, subject: current.subject, selected: choice, correct, at, confidence, seconds },
+        // 배치 70: 풀이 시점 출처 스냅샷을 함께 기록한다.
+        { id: uid(), questionId: current.id, subject: current.subject, selected: choice, correct, at, confidence, seconds, source: current.source },
       ],
       wrongNotes: applyAttemptToWrongNotes(s.wrongNotes, current.id, correct, at, confidence),
     }));
@@ -212,6 +224,7 @@ export default function QuizTab({
       subject: q.subject, stem: q.stem, choices: [...q.choices], answerIndex: q.answerIndex,
       explanation: q.explanation, unit: q.unit ?? "", year: q.year ? String(q.year) : "",
       difficulty: q.difficulty ?? "",
+      acceptedAnswers: q.acceptedAnswers ? [...q.acceptedAnswers] : [],
     });
     setShowForm(true);
   }
@@ -225,6 +238,7 @@ export default function QuizTab({
 
   function addQuestion() {
     if (!form.stem.trim() || form.choices.some((c) => !c.trim())) return;
+    const original = editingId ? state.questions.find((q) => q.id === editingId) : undefined;
     const fields = {
       subject: form.subject,
       stem: form.stem.trim(),
@@ -234,6 +248,10 @@ export default function QuizTab({
       unit: form.unit.trim() || undefined,
       year: Number(form.year) >= 1990 && Number(form.year) <= 2100 ? Math.floor(Number(form.year)) : undefined,
       difficulty: form.difficulty || undefined,
+      // 배치 70: 정답을 바꾸면 옛 복수 정답 인정 목록을 비운다(판정 오염 방지).
+      acceptedAnswers: original
+        ? resolveAcceptedAnswers(original, form.answerIndex, form.acceptedAnswers)
+        : undefined,
     };
     update((s) => ({
       ...s,
@@ -241,7 +259,7 @@ export default function QuizTab({
         ? s.questions.map((q) => (q.id === editingId ? { ...q, ...fields } : q))
         : [...s.questions, { id: uid(), ...fields, source: "user" as const, createdAt: new Date().toISOString() }],
     }));
-    setForm({ ...form, stem: "", choices: ["", "", "", "", ""], explanation: "", unit: "", year: "", difficulty: "" });
+    setForm({ ...form, stem: "", choices: ["", "", "", "", ""], explanation: "", unit: "", year: "", difficulty: "", acceptedAnswers: [] });
     setEditingId(null);
     setShowForm(false);
     setMessage(editingId ? "문제를 수정했습니다." : "문제를 등록했습니다.");
@@ -269,7 +287,7 @@ export default function QuizTab({
           애매했던 문제 ({uncertainQs.length})
         </button>
         <button className="ghost" aria-pressed={mode === "related"} onClick={() => { setMode("related"); setIndex(0); setPicked(null); }}>
-          관련 자격 기출 ({state.questions.filter((q) => q.source === "related").length})
+          관련 자격 기출 ({state.questions.filter((q) => q.source === "related").length}{relatedWrongCount > 0 ? ` · 오답 ${relatedWrongCount}` : ""})
         </button>
         <button className="ghost" aria-pressed={mode === "random"} onClick={() => { setMode("random"); setShuffleSeed(Date.now() % 100000); setIndex(0); setPicked(null); }}>
           무작위
@@ -321,6 +339,12 @@ export default function QuizTab({
       {showForm && (
         <div className="card">
           <h3>{editingId ? "문제 수정" : "문제 등록"} (본인이 입력한 자료만 사용)</h3>
+          {editingQuestion && (editingQuestion.source === "official" || editingQuestion.source === "related") && (
+            <p className="banner" role="alert">
+              {editingQuestion.source === "official" ? "공식 기출" : "관련 자격 기출"}을 수정하면 원본·최종정답과 달라질 수 있습니다.
+              정답을 바꾸면 복수 정답 인정 목록은 초기화됩니다.
+            </p>
+          )}
           <label htmlFor="quiz-form-subject">과목</label>
           <select id="quiz-form-subject"
             value={form.subject}
@@ -348,12 +372,28 @@ export default function QuizTab({
           <label htmlFor="quiz-form-answer">정답</label>
           <select id="quiz-form-answer"
             value={form.answerIndex}
-            onChange={(e) => setForm({ ...form, answerIndex: Number(e.target.value) })}
+            onChange={(e) => setForm({ ...form, answerIndex: Number(e.target.value), acceptedAnswers: [] })}
           >
             {[1, 2, 3, 4, 5].map((n) => (
               <option key={n} value={n - 1}>{n}번</option>
             ))}
           </select>
+          {editingQuestion?.acceptedAnswers?.length ? (
+            <div className="row" role="group" aria-label="복수 정답 인정 보기">
+              <span className="muted">복수·전원 정답 인정 보기(정답을 바꾸면 초기화):</span>
+              {[0, 1, 2, 3, 4].map((n) => (
+                <label key={n} style={{ margin: 0 }}>
+                  <input type="checkbox" checked={form.acceptedAnswers.includes(n)}
+                    onChange={(e) => setForm({
+                      ...form,
+                      acceptedAnswers: e.target.checked
+                        ? [...form.acceptedAnswers, n].sort((a, b) => a - b)
+                        : form.acceptedAnswers.filter((x) => x !== n),
+                    })} /> {n + 1}번
+                </label>
+              ))}
+            </div>
+          ) : null}
           <label htmlFor="quiz-form-explanation">해설</label>
           <textarea id="quiz-form-explanation" rows={2} value={form.explanation} onChange={(e) => setForm({ ...form, explanation: e.target.value })} />
           <div className="row">
@@ -515,11 +555,11 @@ export default function QuizTab({
           <span>과목·단원별 정답률</span>
           <span className="muted">약한 과목·단원 확인</span>
         </summary>
-      <h3>과목별 정답률</h3>
+      <h3>과목별 정답률 (연습 포함 · 공식 기출 기준 분리)</h3>
       <div className="card">
         <table>
           <thead>
-            <tr><th>과목</th><th>풀이</th><th>정답률</th><th>상태</th></tr>
+            <tr><th>과목</th><th>연습 포함 풀이</th><th>연습 포함 정답률</th><th>공식 기출 기준</th><th>상태(연습 포함)</th></tr>
           </thead>
           <tbody>
             {stats.map((s) => (
@@ -527,6 +567,7 @@ export default function QuizTab({
                 <td>{s.subject}</td>
                 <td>{s.correct} / {s.total}</td>
                 <td>{s.accuracy === null ? "-" : `${s.accuracy}%`}</td>
+                <td>{s.officialAccuracy === null ? "미풀이" : `${s.officialCorrect}/${s.officialTotal} · ${s.officialAccuracy}%`}</td>
                 <td>
                   {s.failRisk ? (
                     <span className="badge danger">과락 위험 (40점 미만 수준)</span>
@@ -540,7 +581,7 @@ export default function QuizTab({
             ))}
           </tbody>
         </table>
-        <p className="muted">합격 기준 수치는 응시 연도 공고(Q-Net)로 확인이 필요합니다.</p>
+        <p className="muted">연습 포함은 연습용 샘플·직접 등록·공식 기출 합산이고, 공식 기출 기준은 공식 기출 풀이만 셉니다. 관련 자격 풀이는 양쪽 모두 제외합니다. 합격 기준 수치는 응시 연도 공고(Q-Net)로 확인이 필요합니다.</p>
       </div>
 
       <h3>단원별 정답률 (약한 단원 순)</h3>
@@ -551,13 +592,14 @@ export default function QuizTab({
             .sort((a, b) => (a.accuracy ?? 101) - (b.accuracy ?? 101));
           return rows.length === 0 ? <p className="muted">문제에 단원을 넣으면 단원별 약점이 표시됩니다.</p> : (
             <table>
-              <thead><tr><th>과목·단원</th><th>등록</th><th>풀이</th><th>정답률</th></tr></thead>
+              <thead><tr><th>과목·단원</th><th>등록</th><th>연습 포함 풀이</th><th>연습 포함 정답률</th><th>공식 기출 기준</th></tr></thead>
               <tbody>
                 {rows.slice(0, 12).map((u) => (
                   <tr key={`${u.subject}|${u.unit}`}>
                     <td>{u.subject} · {u.unit}</td><td>{u.questions}</td>
                     <td>{u.correct}/{u.total}</td>
                     <td>{u.accuracy === null ? "-" : `${u.accuracy}%`}{u.accuracy !== null && u.accuracy < 40 ? " 과락 위험" : ""}</td>
+                    <td>{u.officialAccuracy === null ? "-" : `${u.officialCorrect}/${u.officialTotal} · ${u.officialAccuracy}%`}</td>
                   </tr>
                 ))}
               </tbody>

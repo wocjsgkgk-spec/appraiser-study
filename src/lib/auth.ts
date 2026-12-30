@@ -20,6 +20,9 @@ function tokenFor(password: string): string {
 export function checkPassword(input: string): boolean {
   const pw = appPassword();
   if (!pw) return true;
+  // 배치 70(P2): 호출부가 타입 검사를 빠뜨려도 비문자열 입력이
+  // trim에서 throw하지 않게 방어한다(토큰 로직은 그대로).
+  if (typeof input !== "string") return false;
   // 환경변수 값도 trim하므로 입력 앞뒤 공백은 같은 기준으로 본다(배치 67).
   const a = Buffer.from(tokenFor(input.trim()));
   const b = Buffer.from(tokenFor(pw));

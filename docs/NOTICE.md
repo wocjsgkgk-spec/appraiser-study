@@ -246,3 +246,23 @@ GitHub 순차 조회로 LICENSE 원문을 직접 확인했다. 무결점이라�
   CDN 로딩이 CSP와 충돌하고 답안 파일 미저장 구조라 이득이 없어 보류.
 - DOMPurify(Apache-2.0 OR MPL-2.0): 원시 HTML 주입 지점이 없어 보류.
 - decimal.js(MIT): 만원 단위 정수 반올림 계산이라 실익이 작아 보류.
+
+## 배치 70 (2026-12-30) — 후보 검사 5곳, 새 벤더링 없음
+
+기존 벤더링·보류 후보와 겹치지 않는 5곳을 순차 조회했다. 전부
+MIT이나 무결점이라고 단정하지 않으며, 도입 시 설치 패키지 LICENSE
+재확인이 필요하다.
+
+- embla-carousel-react(https://github.com/davidjerleke/embla-carousel):
+  MIT, LICENSE 본문 직접 확인, 코어 의존성 0, 약 7.1KB gzip.
+  암기 카드 모바일 스와이프 체감 이득이 가장 크나 @dnd-kit 정렬·
+  자필 펜 입력과 제스처 충돌 실기기 확인이 선행돼야 해 조건부
+  보류(1순위 후보, 안정판 8.6.0 고정 권장).
+- dequal(MIT, 의존성 0, 0.5KB 미만): 동기화 변경 감지에 쓸 수
+  있으나 자체 sameJson으로 충분해 보류.
+- zustand(MIT, 의존성 0, 활발히 유지): 상태 리팩터링 비용이 먼저
+  들고 persist로 저장 계층을 대체하면 데이터 손실 위험이 커 보류.
+- screenfull(MIT, 0.7KB gzip, 완성형): 전체화면은 네이티브
+  Fullscreen API 자체 구현으로 이번 배치에 반영해 보류.
+- react-textarea-autosize(MIT, 의존성 3개, 유지 정체): CSS
+  field-sizing·자체 측정으로 대체 가능해 보류.

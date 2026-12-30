@@ -61,7 +61,10 @@ export default function CalcTab({
   const [restored] = useState(Boolean(draft));
   const [grade, setGrade] = useState<CalcGrade | null>(null);
   const [message, setMessage] = useState("");
-  const recordedRef = useRef("");
+  // 배치 70: 채점 뒤 입력을 바꾸면 결과를 지우고, 같은 문제·같은 답 재채점은
+  // 기록을 중복 적재하지 않는다(답이 바뀌면 새 기록을 남기고 알린다).
+  const [gradeCleared, setGradeCleared] = useState(false);
+  const recordedRef = useRef<Set<string>>(new Set());
   const cardMadeRef = useRef("");
 
   const summary = useMemo(() => {
@@ -104,16 +107,23 @@ export default function CalcTab({
     setProblem(generateCalcProblem(nextKind, nextSeed));
     setInputs([]);
     setGrade(null);
+    setGradeCleared(false);
     setMessage("");
   }
 
   function check() {
     const result = gradeCalc(problem, inputs);
     setGrade(result);
-    // 같은 문제·같은 답으로 다시 눌러도 기록이 중복되지 않게 한다.
-    const signature = `${problem.id}|${inputs.join("|")}`;
-    if (recordedRef.current === signature) return;
-    recordedRef.current = signature;
+    setGradeCleared(false);
+    // 같은 문제·같은 답으로 다시 채점해도 기록이 중복되지 않게 한다.
+    const signature = `${problem.id}|${inputs.map((v) => v.trim()).join("|")}`;
+    if (recordedRef.current.has(signature)) {
+      setMessage("같은 답으로 이미 기록했습니다. 답을 바꾸면 새 기록으로 남습니다.");
+      return;
+    }
+    const hadRecord = [...recordedRef.current].some((s) => s.startsWith(`${problem.id}|`));
+    recordedRef.current.add(signature);
+    setMessage(hadRecord ? "답이 바뀌어 새 기록으로 남겼습니다." : "");
     update((s) => ({
       ...s,
       calcAttempts: [
@@ -264,6 +274,8 @@ export default function CalcTab({
                   const next = [...inputs];
                   next[i] = e.target.value;
                   setInputs(next);
+                  // 채점 뒤 답을 바꾸면 이전 채점 표시를 지운다(배치 70).
+                  if (grade) { setGrade(null); setGradeCleared(true); }
                 }}
                 aria-label={`${step.label} 답`}
               />
@@ -298,7 +310,10 @@ export default function CalcTab({
             <div className="muted">{problem.note}</div>
           </div>
         )}
-        {message && <div className="banner">{message}</div>}
+        {gradeCleared && !grade && (
+          <div className="banner" role="status">입력을 바꿔 채점 결과를 지웠습니다. 다시 채점하세요.</div>
+        )}
+        {message && <div className="banner" role="status">{message}</div>}
         <div className="row">
           <button className="primary" onClick={check}>
             단계 채점

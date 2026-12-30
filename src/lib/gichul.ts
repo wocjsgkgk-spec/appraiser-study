@@ -2,7 +2,12 @@
 // 데이터 본문은 public/data/gichul1.json·gichul2.json에 두고 팩 적용 때만
 // 내려받는다(첫 화면·초기 번들에 싣지 않음). 병합은 멱등하고, 사용자가
 // 직접 고친 기출 항목(해설 추가 등)은 지문 비교로 보존한다.
-import { contentFingerprint, packMergeDecision } from "./batch48.ts";
+import {
+  contentFingerprint,
+  essayPackContent,
+  packMergeDecision,
+  questionPackContent,
+} from "./batch48.ts";
 import type { AppState, EssayQuestion, Question } from "./types.ts";
 
 export const GICHUL_CHECKED_AT = "2026-12-28";
@@ -51,20 +56,7 @@ export function acceptedAnswerLabel(
     : list.map((a) => `${a + 1}번`).join("·");
 }
 
-const questionContent = (q: Question) => ({
-  subject: q.subject, stem: q.stem, choices: q.choices,
-  answerIndex: q.answerIndex, acceptedAnswers: q.acceptedAnswers,
-  explanation: q.explanation, unit: q.unit, year: q.year,
-  examRound: q.examRound, examNumber: q.examNumber,
-  // 배치 69: 저장 정규화가 needsOriginal:false를 undefined로 바꿔
-  // 재로드 뒤 지문이 어긋나던 문제(P0). boolean으로 통일한다.
-  needsOriginal: q.needsOriginal === true, sourceMemo: q.sourceMemo,
-});
-const essayContent = (e: EssayQuestion) => ({
-  subject: e.subject, title: e.title, prompt: e.prompt,
-  modelAnswer: e.modelAnswer, rubric: e.rubric,
-  year: e.year, examRound: e.examRound, examNumber: e.examNumber,
-});
+// 배치 70: 지문 정의는 batch48.questionPackContent/essayPackContent 단일 정의를 쓴다.
 
 export interface GichulMergeResult {
   state: AppState;
@@ -88,9 +80,9 @@ export function mergeGichulPack(
   const questions = state.questions.map((q) => {
     const pub = byId.get(q.id);
     if (!pub) return q;
-    const packFp = contentFingerprint(questionContent(pub));
+    const packFp = contentFingerprint(questionPackContent(pub));
     const decision = packMergeDecision(
-      contentFingerprint(questionContent(q)), packFp, fingerprints[q.id],
+      contentFingerprint(questionPackContent(q)), packFp, fingerprints[q.id],
     );
     fingerprints[q.id] = packFp;
     if (decision === "preserve-edit") { preservedEdits += 1; return q; }
@@ -99,15 +91,15 @@ export function mergeGichulPack(
   });
   const qIds = new Set(questions.map((q) => q.id));
   const newQuestions = packQuestions.filter((q) => !qIds.has(q.id));
-  for (const q of newQuestions) fingerprints[q.id] = contentFingerprint(questionContent(q));
+  for (const q of newQuestions) fingerprints[q.id] = contentFingerprint(questionPackContent(q));
 
   const eById = new Map(packEssays.map((e) => [e.id, e]));
   const essays = state.essays.map((e) => {
     const pub = eById.get(e.id);
     if (!pub) return e;
-    const packFp = contentFingerprint(essayContent(pub));
+    const packFp = contentFingerprint(essayPackContent(pub));
     const decision = packMergeDecision(
-      contentFingerprint(essayContent(e)), packFp, fingerprints[e.id],
+      contentFingerprint(essayPackContent(e)), packFp, fingerprints[e.id],
     );
     fingerprints[e.id] = packFp;
     if (decision === "preserve-edit") { preservedEdits += 1; return e; }
@@ -116,7 +108,7 @@ export function mergeGichulPack(
   });
   const eIds = new Set(essays.map((e) => e.id));
   const newEssays = packEssays.filter((e) => !eIds.has(e.id));
-  for (const e of newEssays) fingerprints[e.id] = contentFingerprint(essayContent(e));
+  for (const e of newEssays) fingerprints[e.id] = contentFingerprint(essayPackContent(e));
 
   return {
     state: {

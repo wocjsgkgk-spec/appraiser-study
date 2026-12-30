@@ -48,7 +48,12 @@
  * 출처와 확인일은 docs/PUBLIC_DATA.md에 기록한다.
  */
 import type { AppState, Card, EssayQuestion, Question, Statute } from "./types.ts";
-import { contentFingerprint, packMergeDecision } from "./batch48.ts";
+import {
+  contentFingerprint,
+  essayPackContent,
+  packMergeDecision,
+  questionPackContent,
+} from "./batch48.ts";
 import { batch53CardRows, batch53Essays, batch53Questions, batch53Statutes } from "./batch53.ts";
 import { batch54CardRows, batch54Essays, batch54Questions, batch54Statutes } from "./batch54.ts";
 import { batch55CardRows, batch55Essays, batch55Questions, batch55Statutes } from "./batch55.ts";
@@ -3279,15 +3284,9 @@ export function mergePublicPack(state: AppState, today: string): PublicPackResul
   let updatedItems = 0;
   let preservedEdits = 0;
   const cardContent = (c: Card) => ({ front: c.front, back: c.back, kind: c.kind });
-  const questionContent = (q: Question) => ({
-    subject: q.subject, stem: q.stem, choices: q.choices,
-    answerIndex: q.answerIndex, explanation: q.explanation,
-    unit: q.unit, year: q.year, difficulty: q.difficulty, sourceMemo: q.sourceMemo,
-  });
-  const essayContent = (e: EssayQuestion) => ({
-    subject: e.subject, title: e.title, prompt: e.prompt,
-    modelAnswer: e.modelAnswer, rubric: e.rubric,
-  });
+  // 배치 70: 지문 정의는 batch48.questionPackContent/essayPackContent
+  // 단일 정의를 쓴다(acceptedAnswers·examRound·examNumber·
+  // needsOriginal·difficulty 전 필드 포함, bookmarked 제외).
 
   const pubCards = publicCards(today);
   const cards = state.cards.map((card) => {
@@ -3312,9 +3311,9 @@ export function mergePublicPack(state: AppState, today: string): PublicPackResul
   const questions = state.questions.map((q) => {
     const pub = pubQuestions.find((x) => x.id === q.id);
     if (!pub) return q;
-    const packFp = contentFingerprint(questionContent(pub));
+    const packFp = contentFingerprint(questionPackContent(pub));
     const decision = packMergeDecision(
-      contentFingerprint(questionContent(q)), packFp, fingerprints[q.id],
+      contentFingerprint(questionPackContent(q)), packFp, fingerprints[q.id],
     );
     fingerprints[q.id] = packFp;
     if (decision === "preserve-edit") { preservedEdits += 1; return q; }
@@ -3323,15 +3322,15 @@ export function mergePublicPack(state: AppState, today: string): PublicPackResul
   });
   const questionIds = new Set(questions.map((q) => q.id));
   const newQuestions = pubQuestions.filter((q) => !questionIds.has(q.id));
-  for (const q of newQuestions) fingerprints[q.id] = contentFingerprint(questionContent(q));
+  for (const q of newQuestions) fingerprints[q.id] = contentFingerprint(questionPackContent(q));
 
   const pubEssays = publicEssays();
   const essays = state.essays.map((e) => {
     const pub = pubEssays.find((x) => x.id === e.id);
     if (!pub) return e;
-    const packFp = contentFingerprint(essayContent(pub));
+    const packFp = contentFingerprint(essayPackContent(pub));
     const decision = packMergeDecision(
-      contentFingerprint(essayContent(e)), packFp, fingerprints[e.id],
+      contentFingerprint(essayPackContent(e)), packFp, fingerprints[e.id],
     );
     fingerprints[e.id] = packFp;
     if (decision === "preserve-edit") { preservedEdits += 1; return e; }
@@ -3340,7 +3339,7 @@ export function mergePublicPack(state: AppState, today: string): PublicPackResul
   });
   const essayIds = new Set(essays.map((e) => e.id));
   const newEssays = pubEssays.filter((e) => !essayIds.has(e.id));
-  for (const e of newEssays) fingerprints[e.id] = contentFingerprint(essayContent(e));
+  for (const e of newEssays) fingerprints[e.id] = contentFingerprint(essayPackContent(e));
 
   return {
     state: {

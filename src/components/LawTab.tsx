@@ -707,7 +707,11 @@ function ClozePanel({
   const [inputs, setInputs] = useState<string[]>([]);
   const [grade, setGrade] = useState<ClozeGrade | null>(null);
   const [showAnswers, setShowAnswers] = useState(false);
-  const recordedSeed = useRef<string>("");
+  // 배치 70: 채점 뒤 입력을 바꾸면 결과를 지우고, 같은 빈칸·같은 답 재채점은
+  // 기록을 중복 적재하지 않는다(답이 바뀌면 새 기록을 남기고 알린다).
+  const [gradeCleared, setGradeCleared] = useState(false);
+  const [recordNotice, setRecordNotice] = useState("");
+  const recordedRef = useRef<Set<string>>(new Set());
 
   const exercise = useMemo(
     () => makeCloze(statute.body, blankCount, seed),
@@ -719,29 +723,37 @@ function ClozePanel({
     setSeed((s) => s + 1);
     setInputs([]);
     setGrade(null);
+    setGradeCleared(false);
+    setRecordNotice("");
     setShowAnswers(false);
   }
 
   function check() {
     const result = gradeCloze(exercise, inputs);
     setGrade(result);
-    const key = `${statute.id}-${seed}-${blankCount}`;
-    if (recordedSeed.current !== key) {
-      recordedSeed.current = key;
-      update((s) => ({
-        ...s,
-        clozeAttempts: [
-          ...(s.clozeAttempts ?? []),
-          {
-            id: uid(),
-            at: new Date().toISOString(),
-            statuteId: statute.id,
-            correct: result.correct,
-            total: result.total,
-          },
-        ],
-      }));
+    setGradeCleared(false);
+    const exerciseKey = `${statute.id}|${seed}|${blankCount}`;
+    const signature = `${exerciseKey}|${inputs.map((v) => v.trim()).join("|")}`;
+    if (recordedRef.current.has(signature)) {
+      setRecordNotice("같은 답으로 이미 기록했습니다. 답을 바꾸면 새 기록으로 남습니다.");
+      return;
     }
+    const hadRecord = [...recordedRef.current].some((s) => s.startsWith(`${exerciseKey}|`));
+    recordedRef.current.add(signature);
+    setRecordNotice(hadRecord ? "답이 바뀌어 새 기록으로 남겼습니다." : "");
+    update((s) => ({
+      ...s,
+      clozeAttempts: [
+        ...(s.clozeAttempts ?? []),
+        {
+          id: uid(),
+          at: new Date().toISOString(),
+          statuteId: statute.id,
+          correct: result.correct,
+          total: result.total,
+        },
+      ],
+    }));
   }
 
   function toCard() {
@@ -822,6 +834,8 @@ function ClozePanel({
               const next = [...inputs];
               next[i] = e.target.value;
               setInputs(next);
+              // 채점 뒤 답을 바꾸면 이전 채점 표시를 지운다(배치 70).
+              if (grade) { setGrade(null); setGradeCleared(true); }
             }}
             placeholder="핵심어 입력"
             aria-label={`빈칸 ${i + 1} 답`}
@@ -835,6 +849,10 @@ function ClozePanel({
             ` — 틀린 핵심어: ${grade.wrongAnswers.join(", ")}`}
         </div>
       )}
+      {gradeCleared && !grade && (
+        <div className="banner" role="status">입력을 바꿔 채점 결과를 지웠습니다. 다시 채점하세요.</div>
+      )}
+      {recordNotice && <div className="banner" role="status">{recordNotice}</div>}
       {showAnswers && (
         <p className="muted" style={{ whiteSpace: "pre-wrap" }}>
           정답:{" "}

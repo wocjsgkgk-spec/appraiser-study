@@ -321,6 +321,9 @@ export function parseImportedState(json: string): AppState {
       // 답을 고르지 않은(-1) 기록이 정답으로 집계되지 않게 한다(배치 30).
       correct: a.correct === true && Math.floor(num(a.selected, -1)) >= 0, at: str(a.at),
       confidence: (["sure", "vague", "guess"].includes(String(a.confidence)) ? a.confidence : undefined) as AppState["attempts"][number]["confidence"],
+      // 배치 70: 풀이 시점 출처 스냅샷 보존. 문제 삭제·팩 미적용
+      // 상태에서도 관련 자격 풀이가 통계에 섞이지 않게 한다.
+      source: (["sample", "user", "official", "related"].includes(String(a.source)) ? a.source : undefined) as AppState["attempts"][number]["source"],
       seconds: typeof a.seconds === "number" && Number.isFinite(a.seconds) ? Math.floor(clampNumber(a.seconds, 0, 86400, 0)) : undefined,
     }))).filter((a) => a.questionId && (isValidTimestamp(a.at))),
     wrongNotes: (() => {
@@ -336,8 +339,13 @@ export function parseImportedState(json: string): AppState {
           correctStreak: Math.floor(clampNumber(n.correctStreak, 0, 100000, 0)),
         };
         const prev = byQuestion.get(note.questionId);
-        // 중복 오답 기록은 틀린 횟수가 많은 쪽을 남긴다.
-        if (!prev || note.wrongCount >= prev.wrongCount) byQuestion.set(note.questionId, note);
+        // 배치 70: 중복 오답은 졸업한 최신 기록이 옛 미졸업 기록에
+        // 밀려 사라지지 않게, 졸업 여부와 최근 틀린 시각을 먼저 본다.
+        const better = !prev ||
+          (note.graduated !== prev.graduated ? note.graduated :
+            note.lastWrongAt !== prev.lastWrongAt ? note.lastWrongAt > prev.lastWrongAt :
+            note.wrongCount >= prev.wrongCount);
+        if (better) byQuestion.set(note.questionId, note);
       }
       return [...byQuestion.values()];
     })(),

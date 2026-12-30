@@ -1,8 +1,8 @@
 "use client";
 
 import { speechText } from "@/lib/batch23";
-import { useEffect, useMemo, useState } from "react";
-import { dueCards, reviewCard, todayKey } from "@/lib/cards";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { dueCards, editCard, isSuspendedCard, reviewCard, suspendCard, todayKey, unsuspendCard } from "@/lib/cards";
 import { leechCards } from "@/lib/ops";
 import { ratingPreviews, reviewProgress } from "@/lib/batch29";
 import type { AppState, CardRating } from "@/lib/types";
@@ -27,6 +27,10 @@ export default function CardsTab({
   const [listQuery, setListQuery] = useState("");
   const [listKind, setListKind] = useState("전체");
   const [listLimit, setListLimit] = useState(30);
+  // 배치 70: 목록 인라인 편집. FSRS 상태는 editCard가 그대로 유지한다.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({ front: "", back: "", kind: "" });
+  const suspendedCount = state.cards.filter(isSuspendedCard).length;
   // 등록 종류는 공개 팩 종류(경제학원론 등)까지 포함하고, 실제 카드에 있는
   // 종류도 빠뜨리지 않는다(배치 36).
   const kindOptions = useMemo(() => {
@@ -91,6 +95,28 @@ export default function CardsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, flipped, today]);
 
+  function saveEdit(id: string) {
+    const target = state.cards.find((c) => c.id === id);
+    if (!target || !editCard(target, editForm)) return; // 빈 앞면·뒷면·종류는 저장하지 않는다
+    update((s) => ({
+      ...s,
+      cards: s.cards.map((c) => (c.id === id ? (editCard(c, editForm) ?? c) : c)),
+    }));
+    setEditingId(null);
+    setFlipped(false);
+  }
+
+  function toggleSuspend(id: string) {
+    update((s) => ({
+      ...s,
+      cards: s.cards.map((c) =>
+        c.id === id ? (isSuspendedCard(c) ? unsuspendCard(c, today) : suspendCard(c)) : c,
+      ),
+    }));
+    setFlipped(false);
+    setIndex(0);
+  }
+
   function addCard() {
     if (!form.front.trim() || !form.back.trim()) return;
     update((s) => ({
@@ -117,6 +143,7 @@ export default function CardsTab({
       <h2>암기 카드</h2>
       <p className="muted">
         전체 {state.cards.length}장 · 오늘 복습 {due.length}장 남음
+        {suspendedCount > 0 ? ` · 유예 ${suspendedCount}장(복습 큐 제외)` : ""}
         {reviewed > 0 ? ` · 이번 세션 ${reviewed}장 완료` : ""} · FSRS 간격 반복 적용
       </p>
       {(reviewed > 0 || due.length > 0) && (
@@ -246,13 +273,38 @@ export default function CardsTab({
               <tr><th>앞면</th><th>종류</th><th>다음 복습일</th><th>간격</th><th></th></tr>
             </thead>
             <tbody>
-              {visibleCards.slice(0, listLimit).map((c) => (
-                <tr key={c.id} id={`card-row-${c.id}`} className={c.id === highlightId ? "search-highlight" : undefined}>
-                  <td>{c.front}</td>
+              {visibleCards.slice(0, listLimit).map((c) => {
+                const suspended = isSuspendedCard(c);
+                return (
+                <Fragment key={c.id}>
+                <tr id={`card-row-${c.id}`} className={c.id === highlightId ? "search-highlight" : undefined}>
+                  <td>{c.front}{suspended && <> <span className="badge">유예 중</span></>}</td>
                   <td>{c.kind}</td>
-                  <td>{c.dueDate}</td>
+                  <td>{suspended ? "유예 중" : c.dueDate}</td>
                   <td>{c.intervalDays}일</td>
                   <td>
+                    <button
+                      type="button"
+                      className="ghost"
+                      aria-label={`카드 편집: ${c.front.slice(0, 30)}`}
+                      aria-expanded={editingId === c.id}
+                      onClick={() => {
+                        if (editingId === c.id) { setEditingId(null); return; }
+                        setEditingId(c.id);
+                        setEditForm({ front: c.front, back: c.back, kind: c.kind });
+                      }}
+                    >
+                      편집
+                    </button>{" "}
+                    <button
+                      type="button"
+                      className="ghost"
+                      aria-label={`${suspended ? "카드 유예 해제" : "카드 유예"}: ${c.front.slice(0, 30)}`}
+                      aria-pressed={suspended}
+                      onClick={() => toggleSuspend(c.id)}
+                    >
+                      {suspended ? "유예 해제" : "유예"}
+                    </button>{" "}
                     <button
                       className="ghost"
                       aria-label={`카드 삭제: ${c.front.slice(0, 30)}`}
@@ -267,7 +319,34 @@ export default function CardsTab({
                     </button>
                   </td>
                 </tr>
-              ))}
+                {editingId === c.id && (
+                  <tr>
+                    <td colSpan={5}>
+                      <label htmlFor={`card-edit-kind-${c.id}`}>종류</label>
+                      <select id={`card-edit-kind-${c.id}`} value={editForm.kind}
+                        onChange={(e) => setEditForm({ ...editForm, kind: e.target.value })}>
+                        {kindOptions.map((k) => (
+                          <option key={k} value={k}>{k}</option>
+                        ))}
+                      </select>
+                      <label htmlFor={`card-edit-front-${c.id}`}>앞면 (질문)</label>
+                      <textarea id={`card-edit-front-${c.id}`} rows={2} value={editForm.front}
+                        onChange={(e) => setEditForm({ ...editForm, front: e.target.value })} />
+                      <label htmlFor={`card-edit-back-${c.id}`}>뒷면 (답)</label>
+                      <textarea id={`card-edit-back-${c.id}`} rows={2} value={editForm.back}
+                        onChange={(e) => setEditForm({ ...editForm, back: e.target.value })} />
+                      <p className="muted">내용만 바꾸고 복습 간격·FSRS 상태는 그대로 유지합니다.</p>
+                      <div className="row">
+                        <button type="button" className="primary" onClick={() => saveEdit(c.id)}
+                          disabled={!editForm.front.trim() || !editForm.back.trim()}>저장</button>
+                        <button type="button" className="ghost" onClick={() => setEditingId(null)}>취소</button>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
+                );
+              })}
             </tbody>
           </table>
           {visibleCards.length === 0 && <p className="muted">검색 결과가 없습니다.</p>}

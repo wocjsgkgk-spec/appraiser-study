@@ -1,6 +1,17 @@
-import { contentFingerprint } from "./batch48.ts";
+import {
+  contentFingerprint,
+  essayPackContent,
+  questionPackContent,
+} from "./batch48.ts";
 import { mergePackFingerprints } from "./batch65.ts";
-import type { AppState, EssayQuestion, Question } from "./types.ts";
+import type {
+  AppState,
+  Card,
+  EssayQuestion,
+  Question,
+  Statute,
+  WrongNote,
+} from "./types.ts";
 
 /**
  * 배치 63: 감사 P1 수정 + 벤더링(lucide-react) + 데이터 확장.
@@ -12,20 +23,8 @@ import type { AppState, EssayQuestion, Question } from "./types.ts";
  * - 검색이 입력마다 전체 색인+Fuse를 재구축(289~890ms/회 하한 측정).
  */
 
-const questionContent = (q: Question) => ({
-  subject: q.subject, stem: q.stem, choices: q.choices,
-  answerIndex: q.answerIndex, acceptedAnswers: q.acceptedAnswers,
-  explanation: q.explanation, unit: q.unit, year: q.year,
-  examRound: q.examRound, examNumber: q.examNumber,
-  // 배치 69: 저장 정규화가 needsOriginal:false를 undefined로 바꿔
-  // 재로드 뒤 지문이 어긋나던 문제(P0). boolean으로 통일한다.
-  needsOriginal: q.needsOriginal === true, sourceMemo: q.sourceMemo,
-});
-const essayContent = (e: EssayQuestion) => ({
-  subject: e.subject, title: e.title, prompt: e.prompt,
-  modelAnswer: e.modelAnswer, rubric: e.rubric,
-  year: e.year, examRound: e.examRound, examNumber: e.examNumber,
-});
+// 배치 70: 지문 정의는 batch48.questionPackContent/essayPackContent
+// 단일 정의를 쓴다(difficulty 포함 전 필드, bookmarked 제외).
 
 /** 사용자가 직접 고친 팩 항목인지(지문과 현재 내용이 다름). */
 function isEditedPackItem(
@@ -51,11 +50,11 @@ export function toSyncState(state: AppState): AppState {
   const questions = state.questions.filter((q) => {
     if (q.source !== "official" && q.source !== "related") return true;
     if (q.bookmarked) return true;
-    return isEditedPackItem(q.id, contentFingerprint(questionContent(q)), fingerprints);
+    return isEditedPackItem(q.id, contentFingerprint(questionPackContent(q)), fingerprints);
   });
   const essays = state.essays.filter((e) => {
     if (e.source !== "official") return true;
-    return isEditedPackItem(e.id, contentFingerprint(essayContent(e)), fingerprints);
+    return isEditedPackItem(e.id, contentFingerprint(essayPackContent(e)), fingerprints);
   });
   return { ...state, questions, essays };
 }
@@ -63,14 +62,27 @@ export function toSyncState(state: AppState): AppState {
 /**
  * 동기화 다운로드 병합: 서버 상태(사용자 기록)를 기준으로 하되,
  * 업로드 때 빠진 기출 본문은 이 기기의 팩 항목으로 채운다.
- * 서버에 있는 항목(고친 기출 포함)이 우선하고, 이 기기에만 있는
- * 팩 항목은 뒤에 붙는다. 서버가 구버전 전체 상태여도 그대로 동작한다.
+ * 이 기기에만 있는 팩 항목은 뒤에 붙는다. 서버가 구버전 전체
+ * 상태여도 그대로 동작한다.
  *
  * 배치 66: 확인 창 대기 중 이 기기에서 생긴 비팩 기록(풀이·답안·
  * 카드 진행 등)이 적용 결과에서 빠지고 스냅샷에만 남던 사각지대를
- * 고쳤다. 비팩 기록은 id 합집합으로 살린다. 같은 id가 양쪽에 있으면
- * 서버를 기준으로 하되, 카드 복습 횟수·오답 횟수처럼 진행이 더 나간
- * 쪽이 이 기기 기록이면 그쪽을 남긴다. 날짜별 완료 기록은 합집합이다.
+ * 고쳤다. 비팩 기록은 id 합집합으로 살린다. 날짜별 완료 기록도
+ * 합집합이다.
+ *
+ * 배치 70(P0) 충돌 정책 — 모드가 둘이다.
+ * - 다운로드(propagateDeletions:false): base는 확인 시점 로컬일 뿐
+ *   서버와의 공통 조상이 아니므로, 확인 전에 이미 있던 미업로드
+ *   로컬 편집(카드 앞면·오답 졸업·빠른메모·답안 조정점수·시험
+ *   마일스톤 등)이 서버 옛본과 같은 id로 충돌하면 로컬을 보존한다.
+ *   공통 조상이 없어 어느 쪽 편집이 최신인지 알 수 없으므로, 다른
+ *   기기에서만 있는 서버본은 여전히 서버에 남아 있지만 로컬 편집은
+ *   덮으면 복구할 곳이 없다는 쪽을 택한다. 단, 진행 수치(카드
+ *   복습·오답 횟수 등)는 더 나간 쪽을 필드 단위로 합치고, 팩
+ *   항목(문제·논술)은 로컬이 고치지 않은 팩 복사본이면 서버본을
+ *   받아 다운로드 목적을 해치지 않는다.
+ * - 다중 탭 재로딩(propagateDeletions:true, 기본값): base가 공통
+ *   조상 근사이므로 기존 3방향 병합(배치 67·68)을 그대로 유지한다.
  */
 const sameJson = (a: unknown, b: unknown): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -87,6 +99,9 @@ function unionById<T extends { id: string }>(
   preferLocal?: (localItem: T, remoteItem: T) => boolean,
   base?: T[] | undefined,
   propagateDeletions = true,
+  // 다운로드 모드 같은 id 충돌의 필드 병합(카드 진행·팩 항목 등).
+  // 없으면 로컬 항목 전체를 보존한다.
+  mergeConflict?: (localItem: T, remoteItem: T) => T,
 ): T[] {
   const baseById = new Map((base ?? []).map((i) => [i.id, i]));
   // 배치 68: 삭제 전파. base에 있던 항목이 한쪽에서 사라졌고 다른 쪽이
@@ -109,6 +124,13 @@ function unionById<T extends { id: string }>(
   for (const item of local ?? []) {
     const existing = byId.get(item.id);
     if (!existing) { byId.set(item.id, item); continue; }
+    if (sameJson(item, existing)) continue;
+    if (!propagateDeletions) {
+      // 배치 70 다운로드 모드: 미업로드 로컬 편집을 서버 옛본으로
+      // 덮지 않는다. 필드 병합이 정의된 종류만 그 규칙을 따른다.
+      byId.set(item.id, mergeConflict ? mergeConflict(item, existing) : item);
+      continue;
+    }
     const baseItem = baseById.get(item.id);
     const localEditedDuringWait = base !== undefined && !sameJson(item, baseItem);
     const remoteHasEdit = base !== undefined && !sameJson(existing, baseItem);
@@ -153,6 +175,77 @@ function unionDateLists(
   return out;
 }
 
+/**
+ * 오답 진행 비교(배치 70 보강): wrongCount·lastWrongAt만이 아니라
+ * 졸업·연속 정답까지 본다. 양수면 로컬 진행이 더 나간 것이다.
+ */
+function compareWrongProgress(local: WrongNote, remote: WrongNote): number {
+  if (local.wrongCount !== remote.wrongCount) {
+    return local.wrongCount - remote.wrongCount;
+  }
+  if (local.lastWrongAt !== remote.lastWrongAt) {
+    return local.lastWrongAt > remote.lastWrongAt ? 1 : -1;
+  }
+  const streak = (local.correctStreak ?? 0) - (remote.correctStreak ?? 0);
+  if (streak !== 0) return streak;
+  return Number(local.graduated) - Number(remote.graduated);
+}
+
+/**
+ * 다운로드 모드 오답 병합: 횟수·시각·연속 정답은 더 나간 쪽을
+ * 남기고(어느 쪽 기록도 버리지 않음), 졸업 여부·이유·애매 표시는
+ * 로컬 편집을 보존한다. 단, 오답 활동(wrongCount·lastWrongAt)이
+ * 서버본이 더 나갔으면 졸업 여부는 서버본을 따른다(졸업 뒤 다른
+ * 기기에서 다시 틀린 경우를 되살리지 않기 위해). 활동이 같으면
+ * 어느 한쪽 졸업이라도 있으면 졸업을 유지한다.
+ */
+function mergeWrongDownload(local: WrongNote, remote: WrongNote): WrongNote {
+  const activity =
+    local.wrongCount !== remote.wrongCount
+      ? local.wrongCount - remote.wrongCount
+      : local.lastWrongAt === remote.lastWrongAt
+        ? 0
+        : local.lastWrongAt > remote.lastWrongAt
+          ? 1
+          : -1;
+  const streak =
+    local.correctStreak === undefined && remote.correctStreak === undefined
+      ? undefined
+      : Math.max(local.correctStreak ?? 0, remote.correctStreak ?? 0);
+  return {
+    questionId: local.questionId,
+    wrongCount: Math.max(local.wrongCount, remote.wrongCount),
+    lastWrongAt:
+      local.lastWrongAt > remote.lastWrongAt
+        ? local.lastWrongAt
+        : remote.lastWrongAt,
+    graduated:
+      activity > 0
+        ? local.graduated
+        : activity < 0
+          ? remote.graduated
+          : local.graduated || remote.graduated,
+    reason: local.reason ?? remote.reason,
+    uncertain: local.uncertain ?? remote.uncertain,
+    correctStreak: streak,
+  };
+}
+
+/**
+ * 다운로드 모드 카드 병합: 내용(앞면·뒷면·종류)은 로컬 편집을
+ * 보존하고, 복습 진행은 reviews가 더 많은 쪽을 남긴다.
+ */
+function mergeCardDownload(local: Card, remote: Card): Card {
+  if (local.reviews >= remote.reviews) return local;
+  return {
+    ...remote,
+    front: local.front,
+    back: local.back,
+    kind: local.kind,
+    createdAt: local.createdAt,
+  };
+}
+
 export function mergeSyncDownload(
   local: AppState,
   remote: AppState,
@@ -165,14 +258,46 @@ export function mergeSyncDownload(
   // 다운로드는 propagateDeletions:false로 합집합만 적용하고, 다중 탭
   // 재로딩처럼 base가 공통 조상 근사인 경우에만 전파를 유지한다.
   const propagate = opts?.propagateDeletions ?? true;
-  const questions = unionById(remote.questions, local.questions, undefined, base?.questions, propagate);
-  const essays = unionById(remote.essays, local.essays, undefined, base?.essays, propagate);
+  // 팩 항목은 로컬이 직접 고쳤을 때만 로컬을 보존한다. 고치지 않은
+  // 팩 복사본이면 서버본(다른 기기의 수정·북마크·새 팩)을 받는다.
+  // 북마크는 사용자 상태라 어느 쪽에든 있으면 유지한다.
+  const mergeQuestionDownload = (l: Question, r: Question): Question => {
+    const localEdited = isEditedPackItem(
+      l.id,
+      contentFingerprint(questionPackContent(l)),
+      local.packFingerprints,
+    );
+    const winner = localEdited ? l : r;
+    return { ...winner, bookmarked: Boolean(l.bookmarked || r.bookmarked) };
+  };
+  const questions = unionById(
+    remote.questions, local.questions, undefined, base?.questions, propagate,
+    mergeQuestionDownload,
+  );
+  const essays = unionById(
+    remote.essays, local.essays, undefined, base?.essays, propagate,
+    (l, r) =>
+      isEditedPackItem(l.id, contentFingerprint(essayPackContent(l)), local.packFingerprints)
+        ? l
+        : r,
+  );
   const baseWrong = new Map((base?.wrongNotes ?? []).map((n) => [n.questionId, n]));
   const wrongByQuestion = new Map(
     remote.wrongNotes.map((n) => [n.questionId, n]),
   );
   for (const note of local.wrongNotes) {
     const existing = wrongByQuestion.get(note.questionId);
+    if (!existing) {
+      wrongByQuestion.set(note.questionId, note);
+      continue;
+    }
+    if (sameJson(note, existing)) continue;
+    if (!propagate) {
+      // 배치 70 다운로드 모드: 졸업·이유 등 로컬 편집을 필드 병합으로
+      // 보존하고 횟수·연속 정답은 더 나간 쪽을 남긴다.
+      wrongByQuestion.set(note.questionId, mergeWrongDownload(note, existing));
+      continue;
+    }
     // 배치 67: 확인 대기 중 졸업·수정했고 서버본이 그 전 상태면 로컬을 살린다.
     const editedDuringWait =
       base !== undefined && !sameJson(note, baseWrong.get(note.questionId));
@@ -180,12 +305,10 @@ export function mergeSyncDownload(
       base !== undefined && !sameJson(existing, baseWrong.get(note.questionId));
     // 배치 68: base에 있던 오답을 대기 중 졸업(삭제)했고 서버본이
     // 그대로면 되살리지 않는다. 아래 루프 뒤에서 제거한다.
+    // 배치 70: 진행 비교에 졸업·연속 정답까지 포함한다.
     if (
-      !existing ||
       (editedDuringWait && !remoteHasEdit) ||
-      note.wrongCount > existing.wrongCount ||
-      (note.wrongCount === existing.wrongCount &&
-        note.lastWrongAt > existing.lastWrongAt)
+      compareWrongProgress(note, existing) > 0
     ) {
       wrongByQuestion.set(note.questionId, note);
     }
@@ -205,13 +328,20 @@ export function mergeSyncDownload(
     }
   }
   // 배치 67: 시험 일정·목표·계획·영어 성적·큐 순서 같은 단일 설정도
-  // 확인 대기 중 이 기기에서 바꿨으면 그 값을 살린다. 대기 전부터
-  // 달랐던 설정은 다운로드 의미대로 서버본을 따른다.
+  // 확인 대기 중 이 기기에서 바꿨으면 그 값을 살린다.
+  // 배치 70: 다운로드 모드에서는 확인 전 미업로드 설정 변경(시험
+  // 마일스톤 등)도 서버 옛본에 덮이지 않게, 로컬 값이 비어 있지
+  // 않고 서버와 다르면 로컬을 보존한다. 로컬이 비어 있으면(새 기기
+  // 등) 편집이 아니므로 서버 설정을 받는다. 다중 탭 모드는 기존
+  // 3방향 규칙을 유지한다.
   const isEmptySetting = (v: unknown): boolean =>
     v === undefined || v === null ||
     (Array.isArray(v) && v.length === 0) ||
     (typeof v === "object" && Object.keys(v as object).length === 0);
   const setting = <K extends keyof AppState>(key: K): AppState[K] =>
+    (!propagate &&
+      !isEmptySetting(local[key]) &&
+      !sameJson(local[key], remote[key])) ||
     (base !== undefined && !sameJson(local[key], base[key]) && sameJson(remote[key], base[key])) ||
     // 배치 69: 서버 설정이 비어 있는데 이 기기에 값이 있으면 지우지 않는다.
     (isEmptySetting(remote[key]) && !isEmptySetting(local[key]))
@@ -232,8 +362,15 @@ export function mergeSyncDownload(
     attempts: unionById(remote.attempts, local.attempts, undefined, base?.attempts, propagate),
     wrongNotes: [...wrongByQuestion.values()],
     answers: unionById(remote.answers, local.answers, undefined, base?.answers, propagate),
-    cards: unionById(remote.cards, local.cards, (l, r) => l.reviews > r.reviews, base?.cards, propagate),
-    statutes: unionById(remote.statutes, local.statutes, undefined, base?.statutes, propagate),
+    cards: unionById(
+      remote.cards, local.cards, (l, r) => l.reviews > r.reviews,
+      base?.cards, propagate, mergeCardDownload,
+    ),
+    // 조문은 확인일이 더 새것인 쪽을 받고, 같으면 로컬 편집을 보존한다.
+    statutes: unionById(
+      remote.statutes, local.statutes, undefined, base?.statutes, propagate,
+      (l: Statute, r: Statute) => (r.checkedAt > l.checkedAt ? r : l),
+    ),
     usage: unionById(remote.usage, local.usage, undefined, base?.usage, propagate),
     completions: unionDateLists(remote.completions, local.completions, base?.completions, propagate),
     missionCompletions: unionDateLists(

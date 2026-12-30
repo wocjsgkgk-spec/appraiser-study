@@ -304,6 +304,10 @@ export default function BackupTab({
     base: AppState,
     build: (latest: AppState) => AppState,
   ): Promise<{ snapshotOk: boolean; changedDuringWait: boolean }> {
+    // 배치 70: 교체본 저장이 스냅샷보다 먼저 끝나고 종료되면
+    // 되돌릴 본 없이 교체만 남는다. 확인 시점 본을 먼저 보관해
+    // 최소 한 벌은 보장하고, 적용 시점 본으로 다시 덮는다.
+    const baseSnapshotOk = await saveSnapshotOf(base);
     let snapshotPromise: Promise<boolean> | null = null;
     let changedDuringWait = false;
     await update((latest) => {
@@ -313,7 +317,7 @@ export default function BackupTab({
       return plan.next;
     }, { immediate: true });
     return {
-      snapshotOk: snapshotPromise ? await snapshotPromise : false,
+      snapshotOk: baseSnapshotOk || (snapshotPromise ? await snapshotPromise : false),
       changedDuringWait,
     };
   }
@@ -346,6 +350,9 @@ export default function BackupTab({
         base,
         () => imported,
       );
+      // 배치 70: 교체 뒤에는 옛 syncBase가 남아 충돌 경고 없이
+      // 서버 최신본을 덮을 수 있어 무효화한다.
+      rememberSyncBase(null);
       setMessage(
         (snapshotOk
           ? "백업을 가져왔습니다. 기존 데이터는 가져온 데이터로 교체됐고, 교체 전 상태로 되돌릴 수 있습니다."
@@ -373,6 +380,7 @@ export default function BackupTab({
         base,
         () => snapshot,
       );
+      rememberSyncBase(null);
       setMessage(
         (snapshotOk
           ? "가져오기 전 상태로 되돌렸습니다. 다시 누르면 방금 상태로 돌아갑니다."
@@ -571,7 +579,10 @@ export default function BackupTab({
           <br />
           자필 답안 파일(PDF·이미지) 본문은 저장되지 않으므로 이 백업에도
           포함되지 않습니다. 파일 메타데이터·페이지 첨삭 메모·채점 텍스트만
-          백업되며, 원본 파일은 따로 보관하세요.
+          백업되며, 원본 파일은 따로 보관하세요. 작성 중인 논술·자필 전사·
+          계산·모의 초안과 오늘 목표·테마 같은 기기 설정도 이 브라우저에만
+          있어 백업·동기화에 포함되지 않으니, 기기 교체 전에는 초안을
+          답안으로 저장해 두세요.
         </p>
         <div className="row">
           <button className="primary" onClick={downloadZip}>백업 ZIP 한 번에 내보내기</button>

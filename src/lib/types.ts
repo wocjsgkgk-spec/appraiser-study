@@ -51,6 +51,12 @@ export interface Attempt {
   confidence?: Confidence;
   /** 풀이 시간(초) */
   seconds?: number;
+  /**
+   * 풀이 시점 문제 출처 스냅샷 (배치 70). 문제가 삭제되거나 공개 팩이
+   * 적용되지 않은 상태로 복원돼도 관련 자격 풀이가 감정평가사 통계에
+   * 섞이지 않게 한다. 구버전 기록에는 없음(현재 문제 출처로 추정).
+   */
+  source?: "sample" | "user" | "official" | "related";
 }
 
 export const WRONG_REASONS = ["개념 부족","조문 혼동","계산 실수","문제 오독","시간 부족","암기 부족"] as const;

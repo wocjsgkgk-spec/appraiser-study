@@ -45,10 +45,20 @@ export function last7DaysActivity(state: AppState, today: string): { date: strin
   return days;
 }
 
-export function wrongReasonStats(notes: WrongNote[]): { reason: string; count: number }[] {
+/**
+ * 틀린 이유 분포. questions를 넘기면 관련 자격 오답을 제외한다(배치 70,
+ * 오답 풀·통계 제외와 일치). 넘기지 않으면 기존처럼 전체를 센다.
+ */
+export function wrongReasonStats(notes: WrongNote[], questions?: Question[]): { reason: string; count: number }[] {
+  const relatedIds = questions
+    ? new Set(questions.filter((q) => q.source === "related").map((q) => q.id))
+    : null;
+  const mine = notes.filter(
+    (n) => !n.graduated && !(relatedIds?.has(n.questionId) ?? false),
+  );
   return WRONG_REASONS.map((reason) => ({
     reason,
-    count: notes.filter((n) => !n.graduated && n.reason === reason).length,
+    count: mine.filter((n) => n.reason === reason).length,
   })).filter((x) => x.count > 0);
 }
 
@@ -67,7 +77,11 @@ function dateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** 날짜별 학습 활동 건수 (1차 풀이+논술 답안+계산+빈칸+큐 완료) */
+/**
+ * 날짜별 학습 활동 건수 (1차 풀이+논술 답안+계산+빈칸+큐 완료).
+ * 연속 학습일·히트맵은 "공부했는가"라 관련 자격 풀이도 활동으로 센다.
+ * 정답률 추세(trendSeries·last7DaysActivity)는 coreAttempts로 분리한다.
+ */
 export function dailyActivityCounts(state: AppState): Map<string, number> {
   const counts = new Map<string, number>();
   const add = (at: string | undefined, n = 1) => {

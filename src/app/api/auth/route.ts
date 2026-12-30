@@ -32,8 +32,16 @@ export async function POST(req: Request) {
       { status: 429, headers: { "Retry-After": String(check.retryAfterSec) } },
     );
   }
-  const body = (await req.json().catch(() => ({}))) as { password?: string };
-  if (!checkPassword(body.password ?? "")) {
+  // 배치 70(P2): {"password":123} 같은 비문자열 입력이 trim에서
+  // throw해 500이 되지 않게 타입을 검사한다. 본문이 객체가 아닌
+  // 경우(null·숫자 등)도 빈 비밀번호로 처리해 401로 답한다.
+  const body: unknown = await req.json().catch(() => ({}));
+  const password =
+    typeof body === "object" && body !== null &&
+    typeof (body as { password?: unknown }).password === "string"
+      ? (body as { password: string }).password
+      : "";
+  if (!checkPassword(password)) {
     throttle.set(key, throttleFail(throttle.get(key), now));
     return NextResponse.json({ ok: false, error: "비밀번호가 다릅니다." }, { status: 401 });
   }

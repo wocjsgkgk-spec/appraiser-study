@@ -3,42 +3,117 @@ import { SUBJECTS_1 } from "./types.ts";
 
 export interface SubjectStat {
   subject: Subject1;
+  /** 연습용 샘플·직접 등록·공식 기출 합산(관련 자격 제외) */
   total: number;
   correct: number;
-  /** 0-100, 풀이가 없으면 null */
+  /** 0-100, 풀이가 없으면 null (연습 포함) */
   accuracy: number | null;
-  /** 정답률이 40% 미만이면 과락 위험(과목 40점 미만 기준에 대응) */
+  /** 공식 기출 풀이만 센 수치 (배치 70 분리 표기) */
+  officialTotal: number;
+  officialCorrect: number;
+  officialAccuracy: number | null;
+  /** 정답률이 40% 미만이면 과락 위험(과목 40점 미만 기준에 대응, 연습 포함 기준) */
   failRisk: boolean;
 }
 
+export type AttemptSource = NonNullable<Attempt["source"]>;
+
 /**
- * 배치 67: 관련 자격 기출 풀이는 감정평가사 과목 통계·준비도·약점
- * 판정에 섞지 않는다(배치 59 분리 원칙). 삭제된 문제의 기록은 출처를
- * 알 수 없어 그대로 둔다.
+ * 풀이 기록의 출처 판정 (배치 70). 기록에 스냅샷(source)이 있으면
+ * 그것이 우선한다 — 문제가 삭제됐거나 팩 미적용 상태로 복원돼 현재
+ * 문제 목록에 없어도, 또 문제 출처가 나중에 바뀌어도 풀이 시점
+ * 출처로 센다. 스냅샷이 없는 구버전 기록만 현재 문제 목록에서
+ * 역추적하고, 문제까지 없으면 출처 불명(undefined)으로 둔다.
+ */
+export function attemptSource(
+  attempt: Attempt,
+  questions?: Question[] | ReadonlyMap<string, Question>,
+): AttemptSource | undefined {
+  if (attempt.source) return attempt.source;
+  if (!questions) return undefined;
+  const q = Array.isArray(questions)
+    ? questions.find((x) => x.id === attempt.questionId)
+    : questions.get(attempt.questionId);
+  return q?.source;
+}
+
+/**
+ * 배치 67·70: 관련 자격 기출 풀이는 감정평가사 과목 통계·준비도·약점
+ * 판정에 섞지 않는다(배치 59 분리 원칙). 스냅샷이 있으면 그걸로,
+ * 없으면 현재 문제 목록 역추적으로 판정한다. 출처를 알 수 없는
+ * 구버전 기록(문제 삭제됨)은 기존처럼 그대로 둔다.
  */
 export function coreAttempts(attempts: Attempt[], questions: Question[]): Attempt[] {
   const relatedIds = new Set(
     questions.filter((q) => q.source === "related").map((q) => q.id),
   );
-  if (relatedIds.size === 0) return attempts;
-  return attempts.filter((a) => !relatedIds.has(a.questionId));
+  return attempts.filter((a) =>
+    a.source ? a.source !== "related" : !relatedIds.has(a.questionId),
+  );
+}
+
+/**
+ * 공식 기출 풀이만 (배치 70). 연습용 샘플·직접 등록 문제 풀이와
+ * 섞인 정답률을 공식 기출 실력으로 오인하지 않게 분리해 센다.
+ * 스냅샷이 없는 구버전 기록은 현재 문제 출처가 official일 때만 센다.
+ */
+export function officialAttempts(attempts: Attempt[], questions?: Question[]): Attempt[] {
+  const officialIds = questions
+    ? new Set(questions.filter((q) => q.source === "official").map((q) => q.id))
+    : null;
+  return attempts.filter((a) =>
+    a.source ? a.source === "official" : officialIds?.has(a.questionId) ?? false,
+  );
 }
 
 export function subjectStats(attempts: Attempt[], questions?: Question[]): SubjectStat[] {
-  const core = questions ? coreAttempts(attempts, questions) : attempts;
+  // 문제 목록이 없어도 스냅샷이 있는 관련 자격 풀이는 제외한다.
+  const core = questions
+    ? coreAttempts(attempts, questions)
+    : attempts.filter((a) => a.source !== "related");
+  const official = officialAttempts(attempts, questions);
   return SUBJECTS_1.map((subject) => {
     const mine = core.filter((a) => a.subject === subject);
     const correct = mine.filter((a) => a.correct).length;
     const accuracy =
       mine.length === 0 ? null : Math.round((correct / mine.length) * 100);
+    const mineOfficial = official.filter((a) => a.subject === subject);
+    const officialCorrect = mineOfficial.filter((a) => a.correct).length;
     return {
       subject,
       total: mine.length,
       correct,
       accuracy,
+      officialTotal: mineOfficial.length,
+      officialCorrect,
+      officialAccuracy:
+        mineOfficial.length === 0
+          ? null
+          : Math.round((officialCorrect / mineOfficial.length) * 100),
       failRisk: accuracy !== null && accuracy < 40,
     };
   });
+}
+
+/**
+ * 문제 편집 시 복수·전원 정답 인정 목록 (배치 70). 정답(answerIndex)을
+ * 바꾸면 옛 인정 목록이 남아 판정이 오염되므로 비운다. 정답을 안 바꾸면
+ * 기존 목록을 유지한다. 폼에서 인정 보기를 다시 고른 경우에만 그 값을 쓴다.
+ */
+export function resolveAcceptedAnswers(
+  original: Pick<Question, "answerIndex" | "acceptedAnswers">,
+  nextAnswerIndex: number,
+  formAccepted?: number[],
+): number[] | undefined {
+  const picked = formAccepted
+    ? [...new Set(formAccepted.filter((n) => Number.isInteger(n) && n >= 0 && n <= 4))].sort((a, b) => a - b)
+    : undefined;
+  if (nextAnswerIndex !== original.answerIndex) {
+    // 폼에서 명시적으로 다시 고른 목록만 인정한다(옛값 자동 유지 금지).
+    return picked && picked.length > 0 ? picked : undefined;
+  }
+  if (picked !== undefined) return picked.length > 0 ? picked : undefined;
+  return original.acceptedAnswers?.length ? [...original.acceptedAnswers] : undefined;
 }
 
 /**
@@ -85,13 +160,25 @@ export function applyAttemptToWrongNotes(
   return notes;
 }
 
-/** 애매·찍음으로 맞혀 아직 졸업하지 못한 문제 */
+/**
+ * 애매·찍음으로 맞혀 아직 졸업하지 못한 문제.
+ * 배치 70: 관련 자격 문제는 제외한다 — 통계에서 제외하면서 오답·애매
+ * 복습 우선순위만 차지하는 불일치를 없앤다. 관련 자격 모드에서는
+ * 전체 관련 문제를 그대로 풀 수 있다.
+ */
 export function uncertainQuestions(questions: Question[], notes: WrongNote[]): Question[] {
   const ids = new Set(notes.filter((n) => !n.graduated && n.uncertain).map((n) => n.questionId));
-  return questions.filter((q) => ids.has(q.id));
+  return questions.filter((q) => q.source !== "related" && ids.has(q.id));
 }
 
-export interface UnitStat { subject: Subject1; unit: string; total: number; correct: number; accuracy: number | null; questions: number; }
+export interface UnitStat {
+  subject: Subject1; unit: string;
+  /** 연습 포함(관련 자격 제외) */
+  total: number; correct: number; accuracy: number | null;
+  /** 공식 기출만 (배치 70 분리 표기) */
+  officialTotal: number; officialCorrect: number; officialAccuracy: number | null;
+  questions: number;
+}
 
 /** 단원별 정답률·등록 분포 (약한 단원 순 정렬은 호출 측) */
 export function unitStats(questions: Question[], attempts: Attempt[]): UnitStat[] {
@@ -102,17 +189,24 @@ export function unitStats(questions: Question[], attempts: Attempt[]): UnitStat[
   const key = (s: string, u: string) => `${s}|${u}`;
   for (const q of coreQuestions) {
     const unit = q.unit?.trim() || "(단원 미지정)";
-    const cur = map.get(key(q.subject, unit)) ?? { subject: q.subject, unit, total: 0, correct: 0, accuracy: null, questions: 0 };
+    const cur = map.get(key(q.subject, unit)) ?? { subject: q.subject, unit, total: 0, correct: 0, accuracy: null, officialTotal: 0, officialCorrect: 0, officialAccuracy: null, questions: 0 };
     cur.questions++; map.set(key(q.subject, unit), cur);
   }
   for (const a of coreAttempts(attempts, questions)) {
     const q = byId.get(a.questionId);
     const unit = q?.unit?.trim() || "(단원 미지정)";
-    const cur = map.get(key(a.subject, unit)) ?? { subject: a.subject, unit, total: 0, correct: 0, accuracy: null, questions: 0 };
+    const cur = map.get(key(a.subject, unit)) ?? { subject: a.subject, unit, total: 0, correct: 0, accuracy: null, officialTotal: 0, officialCorrect: 0, officialAccuracy: null, questions: 0 };
     cur.total++; if (a.correct) cur.correct++;
+    if (a.source ? a.source === "official" : q?.source === "official") {
+      cur.officialTotal++; if (a.correct) cur.officialCorrect++;
+    }
     map.set(key(a.subject, unit), cur);
   }
-  return [...map.values()].map((u) => ({ ...u, accuracy: u.total ? Math.round((u.correct / u.total) * 100) : null }));
+  return [...map.values()].map((u) => ({
+    ...u,
+    accuracy: u.total ? Math.round((u.correct / u.total) * 100) : null,
+    officialAccuracy: u.officialTotal ? Math.round((u.officialCorrect / u.officialTotal) * 100) : null,
+  }));
 }
 
 /** 결정적 셔플 (무작위 풀이 모드, seed 고정 가능) */
@@ -151,6 +245,12 @@ export function wrongToCard(q: Question): { front: string; back: string; kind: s
   };
 }
 
+/**
+ * 졸업하지 않은 오답 문제. 배치 70: 관련 자격 문제는 제외한다
+ * (통계 제외와 일치, 오늘 큐·콕핏 카운트도 이 함수를 써서 자동 반영).
+ * 관련 자격 오답은 관련 자격 모드에서 풀 수 있고, 확실히 맞히면
+ * 오답 노트 자체는 졸업 처리된다.
+ */
 export function activeWrongQuestions(
   questions: Question[],
   notes: WrongNote[],
@@ -158,5 +258,5 @@ export function activeWrongQuestions(
   const active = new Set(
     notes.filter((n) => !n.graduated).map((n) => n.questionId),
   );
-  return questions.filter((q) => active.has(q.id));
+  return questions.filter((q) => q.source !== "related" && active.has(q.id));
 }

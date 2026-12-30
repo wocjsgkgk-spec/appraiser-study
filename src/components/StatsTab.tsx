@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { todayKey } from "@/lib/cards";
 import { CALC_KIND_LABEL, type CalcKind } from "@/lib/calc";
 import { formatClock } from "@/lib/training";
@@ -16,7 +16,7 @@ import { readiness } from "@/lib/readiness";
 import { dataQuality, weeklyReview } from "@/lib/review";
 import { applyAttemptToWrongNotes, choiceOrder, subjectStats } from "@/lib/quiz";
 import { isCorrectAnswer } from "@/lib/gichul";
-import type { AppState, Question } from "@/lib/types";
+import type { AppState, MockExamRecord, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 import {
   FIRST_MOCK_DRAFT_KEY, parseFirstMockDraft, resumableMockQuestions,
@@ -29,7 +29,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
   const today = todayKey();
   const stats = useMemo(() => subjectStats(state.attempts, state.questions), [state.attempts, state.questions]);
   const activity = useMemo(() => last7DaysActivity(state, today), [state, today]);
-  const reasons = useMemo(() => wrongReasonStats(state.wrongNotes), [state.wrongNotes]);
+  const reasons = useMemo(() => wrongReasonStats(state.wrongNotes, state.questions), [state.wrongNotes, state.questions]);
   const streak = useMemo(() => studyStreak(state, today), [state, today]);
   const heatmap = useMemo(() => activityHeatmap(state, today, 12), [state, today]);
   const derived = useMemo(() => ({
@@ -61,11 +61,56 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
   const [seconds, setSeconds] = useState(0);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const startedAt = useRef(0);
+  // 배치 70: 제출 직후 문항별 리뷰(내 답·정답·해설)와 틀린 문항만 보기.
+  const [review, setReview] = useState<{
+    questions: Question[];
+    answers: Record<string, number>;
+    record: MockExamRecord;
+    seed: number;
+  } | null>(null);
+  const [wrongOnly, setWrongOnly] = useState(false);
+  const submittedRef = useRef(false);
+  // 배치 70: 네이티브 Fullscreen API 전체화면(미지원 브라우저에서는 버튼 숨김).
+  const mockCardRef = useRef<HTMLDivElement | null>(null);
+  // 0=미지원(버튼 숨김) 1=지원 2=전체화면 중. 서버 렌더는 0으로 맞춘다.
+  const fullscreenState = useSyncExternalStore(
+    (onChange) => {
+      document.addEventListener("fullscreenchange", onChange);
+      return () => document.removeEventListener("fullscreenchange", onChange);
+    },
+    () =>
+      !document.fullscreenEnabled ||
+      typeof document.documentElement.requestFullscreen !== "function"
+        ? 0
+        : document.fullscreenElement
+          ? 2
+          : 1,
+    () => 0,
+  );
+  const fullscreenSupported = fullscreenState > 0;
+  const isFullscreen = fullscreenState === 2;
+  function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) void document.exitFullscreen();
+      else void mockCardRef.current?.requestFullscreen();
+    } catch { /* 전체화면 거부 시에도 모의는 계속된다 */ }
+  }
+  // 실제 출제 풀 구성(배치 70): pickMockQuestions는 관련 자격(related)만 제외하고
+  // 공식 기출·직접 작성 연습·직접 등록을 모두 포함한다. 안내 문구를 이 구성과 맞춘다.
+  const mockPool = useMemo(() => {
+    const pool = { total: 0, official: 0, sample: 0, user: 0, related: 0 };
+    for (const q of state.questions) {
+      if (q.source === "related") pool.related += 1;
+      else { pool.total += 1; pool[q.source] += 1; }
+    }
+    return pool;
+  }, [state.questions]);
 
   useEffect(() => () => { if (timer.current) clearInterval(timer.current); }, []);
 
   useEffect(() => {
-    if (exam && mockLimit > 0 && seconds >= mockLimit * 60) submitExam();
+    // 제한 시간 종료 자동 제출은 미답 확인 없이 바로 제출한다(배치 70).
+    if (exam && mockLimit > 0 && seconds >= mockLimit * 60) submitExam(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seconds, exam, mockLimit]);
 
@@ -114,6 +159,8 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     const picked = pickMockQuestions(state.questions, 20, Date.now() % 100000);
     if (picked.length === 0) return;
     setMockSeed(Date.now() % 1000003);
+    setReview(null);
+    submittedRef.current = false;
     setExam(picked);
     setAnswers({});
     beginTimer(Date.now());
@@ -124,6 +171,8 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     const picked = resumableMockQuestions(savedDraft, state.questions);
     if (picked.length === 0) { clearDraft(); return; }
     setMockSeed(savedDraft.startedAt % 1000003);
+    setReview(null);
+    submittedRef.current = false;
     setExam(picked);
     setAnswers(savedDraft.answers);
     setMockLimit(savedDraft.limitMinutes);
@@ -143,8 +192,13 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     try { localStorage.setItem(FIRST_MOCK_DRAFT_KEY, serializeFirstMockDraft(draft)); } catch { /* 무시 */ }
   }, [exam, answers, mockLimit]);
 
-  function submitExam() {
-    if (!exam) return;
+  function submitExam(auto = false) {
+    if (!exam || submittedRef.current) return;
+    // 수동 제출 시 미답 문항이 있으면 확인을 받는다(배치 70).
+    const unanswered = exam.filter((q) => answers[q.id] === undefined).length;
+    if (!auto && unanswered > 0 &&
+        !window.confirm(`아직 답하지 않은 문항이 ${unanswered}개 있습니다. 그대로 제출할까요?`)) return;
+    submittedRef.current = true;
     if (timer.current) clearInterval(timer.current);
     const at = new Date().toISOString();
     const elapsed = Math.max(seconds, Math.floor((Date.now() - startedAt.current) / 1000));
@@ -154,10 +208,13 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
       const attempts = exam.map((q) => {
         const correct = isCorrectAnswer(q, answers[q.id]);
         notes = applyAttemptToWrongNotes(notes, q.id, correct, at);
-        return { id: uid(), questionId: q.id, subject: q.subject, selected: answers[q.id] ?? -1, correct, at };
+        return { id: uid(), questionId: q.id, subject: q.subject, selected: answers[q.id] ?? -1, correct, at, source: q.source };
       });
       return { ...s, attempts: [...s.attempts, ...attempts], wrongNotes: notes, mockExams: [...(s.mockExams ?? []), record] };
     });
+    // 제출 직후 문항별 리뷰를 보여준다(배치 70). 보기 순서는 시험 때와 같은 씨앗.
+    setReview({ questions: exam, answers: { ...answers }, record, seed: mockSeed });
+    setWrongOnly(false);
     setExam(null);
     clearDraft();
     void celebrate();
@@ -338,7 +395,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
                 {s.failRisk ? " · 과락 위험" : ""}
               </span>
             </div>
-            <div className="progress" style={{ height: 8 }}>
+            <div className="progress" style={{ height: 8 }} role="progressbar" aria-valuenow={s.accuracy ?? 0} aria-valuemin={0} aria-valuemax={100} aria-label={`${s.subject} 정답률`}>
               <div className="progress-fill" style={{ width: `${s.accuracy ?? 0}%`, background: s.failRisk ? "var(--danger)" : "var(--good)" }} />
             </div>
           </div>
@@ -361,6 +418,19 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
           ))}
           <span className="muted">많음</span>
         </div>
+        {/* 배치 70: 히트맵 색상만으로는 읽을 수 없어 날짜별 건수 표를 대안으로 둔다. */}
+        <details>
+          <summary>날짜별 활동 건수 표로 보기</summary>
+          <table>
+            <caption className="muted">최근 12주 날짜별 학습 활동 건수</caption>
+            <thead><tr><th scope="col">날짜</th><th scope="col">활동 건수</th></tr></thead>
+            <tbody>
+              {[...heatmap].reverse().map((c) => (
+                <tr key={c.date}><td>{c.date}</td><td>{c.count}건</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
       </div>
 
       <div className="card">
@@ -438,11 +508,65 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
 
       </details>
 
-      <div className="card">
-        <h3>1차 모의고사 (최대 20문항, 과목 균형)</h3>
+      <div className="card" ref={mockCardRef}>
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <h3>1차 모의고사 (최대 20문항, 과목 균형)</h3>
+          {fullscreenSupported && (
+            <button type="button" className="ghost" onClick={toggleFullscreen} aria-pressed={isFullscreen}>
+              {isFullscreen ? "전체화면 종료" : "전체화면"}
+            </button>
+          )}
+        </div>
+        {!exam && review && (
+          <div>
+            <h3>모의고사 리뷰 — {review.record.correct}/{review.record.total}문항 정답
+              ({review.record.total ? Math.round((review.record.correct / review.record.total) * 100) : 0}점)</h3>
+            <p className="muted">
+              과목별: {review.record.bySubject.map((b) => `${b.subject} ${b.correct}/${b.total}`).join(" · ")}
+              {" · "}소요 {Math.floor(review.record.seconds / 60)}분 {review.record.seconds % 60}초
+            </p>
+            <div className="row">
+              <label>
+                <input type="checkbox" checked={wrongOnly} onChange={(e) => setWrongOnly(e.target.checked)} />
+                {" "}틀린 문항만 보기 ({review.questions.filter((q) => !isCorrectAnswer(q, review.answers[q.id])).length}문항)
+              </label>
+              <button type="button" className="ghost" onClick={() => setReview(null)}>리뷰 닫기</button>
+            </div>
+            {review.questions.map((q, i) => {
+              const mine = review.answers[q.id];
+              const correct = isCorrectAnswer(q, mine);
+              if (wrongOnly && correct) return null;
+              const order = choiceOrder(q.id, q.choices.length, review.seed);
+              const displayNo = (original: number) => order.indexOf(original) + 1;
+              const accepted = q.acceptedAnswers?.length ? q.acceptedAnswers : [q.answerIndex];
+              return (
+                <div key={q.id} style={{ marginBottom: 16 }}>
+                  <p>
+                    <span className="badge">{q.subject}</span> {i + 1}. {q.stem}{" "}
+                    {correct ? <span className="badge good">정답</span> : <span className="badge danger">오답</span>}
+                  </p>
+                  <p className="muted" style={{ marginBottom: 0 }}>
+                    내 답: {mine === undefined ? "미답" : `${displayNo(mine)}. ${q.choices[mine]}`}
+                    <br />
+                    정답: {accepted.map((a) => `${displayNo(a)}. ${q.choices[a]}`).join(" / ")}
+                    {accepted.length > 1 ? " (복수 정답 인정)" : ""}
+                  </p>
+                  {q.explanation && <p className="muted" style={{ marginTop: 4 }}>해설: {q.explanation}</p>}
+                </div>
+              );
+            })}
+            {wrongOnly && review.questions.every((q) => isCorrectAnswer(q, review.answers[q.id])) && (
+              <p className="muted">틀린 문항이 없습니다. 전부 맞혔습니다.</p>
+            )}
+          </div>
+        )}
         {!exam ? (
           <>
-            <p className="muted">등록 문제 {state.questions.length}개에서 출제합니다. 제출하면 오답 노트와 성적에 반영됩니다. 과목 40점 미만은 과락, 평균 60점 이상이 합격선 기준입니다(응시 연도 공고 확인).</p>
+            <p className="muted">
+              출제 풀 {mockPool.total}문항(공식 기출 {mockPool.official} · 직접 작성 연습 {mockPool.sample} · 직접 등록 {mockPool.user})에서
+              과목 균형으로 최대 20문항을 냅니다. 관련 자격 기출 {mockPool.related}문항은 출제에서 제외합니다.
+              제출하면 오답 노트와 성적에 반영됩니다. 과목 40점 미만은 과락, 평균 60점 이상이 합격선 기준입니다(응시 연도 공고 확인).
+            </p>
             {savedDraft && resumableMockQuestions(savedDraft, state.questions).length > 0 && (
               <div className="banner" role="status">
                 진행 중이던 1차 모의고사가 있습니다({Object.keys(savedDraft.answers).length}/
@@ -457,7 +581,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
                   <option value={0}>제한 없음</option><option value={20}>20분</option><option value={40}>40분</option><option value={80}>80분</option>
                 </select>
               </label>
-              <button className="primary" onClick={startExam} disabled={state.questions.length === 0}>모의고사 시작</button>
+              <button className="primary" onClick={startExam} disabled={mockPool.total === 0}>모의고사 시작</button>
             </div>
             {(state.mockExams ?? []).length > 0 && (
               <table>
@@ -482,9 +606,27 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
           </>
         ) : (
           <>
-            <p><strong>경과 {mm}:{ss}</strong>{mockLimit > 0 && <> · 제한 {mockLimit}분 (종료 시 자동 제출)</>} · 답한 문항 {Object.keys(answers).length}/{exam.length}</p>
+            <p><strong>경과 {mm}:{ss}</strong>{mockLimit > 0 && <> · 제한 {mockLimit}분 (종료 시 자동 제출)</>} · 답한 문항 {Object.keys(answers).length}/{exam.length}
+              {exam.length - Object.keys(answers).length > 0 && <> · 미답 {exam.length - Object.keys(answers).length}문항</>}</p>
+            {/* 배치 70: 문항 네비게이터. 답한 문항은 채워 표시하고 누르면 이동한다. */}
+            <div className="row" role="navigation" aria-label="모의고사 문항 이동" style={{ flexWrap: "wrap" }}>
+              {exam.map((q, i) => {
+                const answered = answers[q.id] !== undefined;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    className={answered ? "primary" : "ghost"}
+                    aria-label={`${i + 1}번 문항으로 이동 (${answered ? "답함" : "미답"})`}
+                    onClick={() => document.getElementById(`mock-q-${q.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" })}
+                  >
+                    {i + 1}{answered ? "" : "·"}
+                  </button>
+                );
+              })}
+            </div>
             {exam.map((q, i) => (
-              <div key={q.id} style={{ marginBottom: 16 }}>
+              <div key={q.id} id={`mock-q-${q.id}`} style={{ marginBottom: 16 }}>
                 <p><span className="badge">{q.subject}</span> {i + 1}. {q.stem}</p>
                 {choiceOrder(q.id, q.choices.length, mockSeed).map((original, display) => (
                   <label key={original} style={{ display: "block" }}>
@@ -498,7 +640,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
                 ))}
               </div>
             ))}
-            <button className="primary" onClick={submitExam}>제출하고 채점</button>{" "}
+            <button className="primary" onClick={() => submitExam()}>제출하고 채점</button>{" "}
             <button className="ghost" onClick={() => {
               if (Object.keys(answers).length > 0 && !window.confirm("모의고사를 취소할까요? 답한 내용은 기록되지 않습니다.")) return;
               if (timer.current) clearInterval(timer.current);

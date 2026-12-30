@@ -26,12 +26,16 @@ test("배치 48 저장 세대: 봉투 왕복과 구버전 원문 호환", () => 
 });
 
 test("배치 48 저장 세대: 폴백본이 최신이면 폴백본부터 읽는다", () => {
-  const idbOld = b48.wrapStoredState('{"v":"old"}', 3, 1000);
+  // 배치 70: generation은 탭 로컬 카운터라 저장시각보다 우선하면
+  // 뒤늦게 쓴 탭의 최신본이 옛 폴백본에 패배해 롤백이 고착된다.
+  // 저장시각이 늦은 쪽이 먼저 오고 generation은 보조 기준이다.
+  const idbNew = b48.wrapStoredState('{"v":"new"}', 3, 1000);
+  const localOld = b48.wrapStoredState('{"v":"old"}', 5, 900);
+  const ordered = initialRawCandidates(idbNew, localOld);
+  assert.equal(ordered[0].source, "idb");
+  assert.equal(ordered[0].savedAt, 1000);
   const localNew = b48.wrapStoredState('{"v":"new"}', 5, 900);
-  const ordered = initialRawCandidates(idbOld, localNew);
-  assert.equal(ordered[0].source, "local");
-  assert.equal(ordered[0].generation, 5);
-  // 같은 세대면 저장시각, 그것도 같으면 IndexedDB 우선.
+  // 같은 저장시각이면 세대, 그것도 같으면 IndexedDB 우선.
   const a = b48.wrapStoredState('{"v":"a"}', 5, 2000);
   const b = b48.wrapStoredState('{"v":"b"}', 5, 1000);
   assert.equal(initialRawCandidates(a, b)[0].source, "idb");

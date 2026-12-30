@@ -2,6 +2,7 @@ import type { AppState, QuickNote } from "./types.ts";
 import { matchesQuery } from "./search.ts";
 import { localDateKey } from "./exam.ts";
 import { finalGradeTotal } from "./score.ts";
+import { activeWrongQuestions, attemptSource } from "./quiz.ts";
 
 /** 배치 23: 커맨드 팔레트·테마·스마트 세션·빠른 메모·최근 활동·읽어주기 순수 로직 */
 
@@ -67,7 +68,8 @@ export interface SessionStep {
  * 기록이 없으면 표본 쌓기 단계로 대체해 약점을 단정하지 않는다.
  */
 export function smartSession(state: AppState, today: string): SessionStep[] {
-  const wrong = state.wrongNotes.filter((n) => !n.graduated).length;
+  // 배치 70: 관련 자격 오답은 스마트 세션 우선순위에서 제외(오답 풀과 일치).
+  const wrong = activeWrongQuestions(state.questions, state.wrongNotes).length;
   const due = state.cards.filter((c) => c.dueDate <= today).length;
   // UTC slice는 한국시간 새벽 답안을 전날로 밀어낸다(배치 29). 현지 날짜로 비교한다.
   const recentAnswers = state.answers.filter((a) => localDateKey(a.createdAt) === today).length;
@@ -148,12 +150,23 @@ export function filterQuickNotes(notes: QuickNote[], query: string): QuickNote[]
 }
 
 export interface ActivityItem { at: string; kind: string; label: string; tab: string }
+/** 풀이 출처 표기 (배치 70): 공식 기출과 연습·관련 자격을 최근 활동에서 구분한다. */
+const ATTEMPT_SOURCE_LABEL = {
+  official: "공식 기출",
+  related: "관련 자격",
+  sample: "연습",
+  user: "직접 등록",
+} as const;
 export function recentActivity(state: AppState, limit = 8): ActivityItem[] {
+  const questionById = new Map(state.questions.map((q) => [q.id, q]));
   const items: ActivityItem[] = [
-    ...state.attempts.map((a) => ({
-      at: a.at, kind: "1차", tab: "quiz",
-      label: `${a.subject} ${a.correct ? "정답" : "오답"}`,
-    })),
+    ...state.attempts.map((a) => {
+      const source = attemptSource(a, questionById);
+      return {
+        at: a.at, kind: "1차", tab: "quiz",
+        label: `${a.subject}${source ? ` ${ATTEMPT_SOURCE_LABEL[source]}` : ""} ${a.correct ? "정답" : "오답"}`,
+      };
+    }),
     ...state.answers.map((a) => ({
       at: a.createdAt, kind: "2차", tab: "essay",
       label: a.grade ? `답안 채점 ${Math.round(finalGradeTotal(a.grade))}/${a.grade.maxTotal}점` : "답안 작성",
