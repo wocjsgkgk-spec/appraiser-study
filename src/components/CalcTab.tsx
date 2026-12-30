@@ -78,7 +78,14 @@ export default function CalcTab({
     };
   }, [state.calcAttempts]);
 
+  // 배치 74: 마운트 첫 effect는 건너뛴다. 복원값·빈 입력으로
+  // 다른 탭이 그 사이 쓴 계산 초안을 덮거나 지우지 않기 위해서다.
+  const skipFirstDraftSaveRef = useRef(true);
   useEffect(() => {
+    if (skipFirstDraftSaveRef.current) {
+      skipFirstDraftSaveRef.current = false;
+      return;
+    }
     try {
       if (inputs.some((v) => v.trim() !== "")) {
         localStorage.setItem(

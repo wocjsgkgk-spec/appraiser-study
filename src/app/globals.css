@@ -2405,3 +2405,14 @@ nav.tabs button svg,.theme-toggle svg,.palette-trigger svg,.drag-handle svg{flex
   .pc-split-separator:hover::after,.pc-split-separator:focus-visible::after{background:var(--accent,#8a5f0a)}
   .pc-split-separator:focus-visible{outline:2px solid var(--accent,#8a5f0a);outline-offset:2px}
 }
+
+/* 배치 74: 법령 검색 고정 바가 sticky 헤더 아래에 붙게 한다.
+   헤더 높이+8px 기준 PC 86px, 모바일 69px(모바일은 이 결함 수정만). */
+.law-search-sticky{top:86px}
+@media (max-width:720px){
+  .law-search-sticky{top:69px}
+}
+/* 배치 74: PC 레일 단축키 힌트가 단어 중간에서 깨지지 않게 한다. */
+@media (min-width:1180px){
+  .nav-hint{word-break:keep-all}
+}

@@ -9,7 +9,8 @@ import type { AppState, CardRating } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 import type { SearchTarget } from "@/lib/batch48";
 import { loadTabWorkState, saveTabWorkState } from "@/lib/batch72";
-import { clearFormDraft, loadFormDraft, saveFormDraft } from "@/lib/batch73";
+import { loadFormDraft } from "@/lib/batch73";
+import { useFormDraftSaver } from "./useFormDraft";
 
 export default function CardsTab({
   state,
@@ -27,17 +28,19 @@ export default function CardsTab({
   const [flipped, setFlipped] = useState(false);
   const [reviewed, setReviewed] = useState(0);
   const [restoredForm] = useState(() => loadFormDraft("card"));
-  const [form, setForm] = useState(() => {
-    const f = (restoredForm?.fields ?? {}) as Record<string, unknown>;
-    return {
-      front: typeof f.front === "string" ? f.front : "",
-      back: typeof f.back === "string" ? f.back : "",
-      kind: typeof f.kind === "string" && f.kind ? f.kind : "법규 조문",
-    };
+  const parseCardForm = (fields: Record<string, unknown>) => ({
+    front: typeof fields.front === "string" ? fields.front : "",
+    back: typeof fields.back === "string" ? fields.back : "",
+    kind: typeof fields.kind === "string" && fields.kind ? fields.kind : "법규 조문",
   });
-  useEffect(() => {
-    saveFormDraft("card", { ...form }, Boolean(form.front.trim() || form.back.trim()));
-  }, [form]);
+  const [form, setForm] = useState(() => parseCardForm(restoredForm?.fields ?? {}));
+  const { conflictBanner: formConflictBanner, clearDraft: clearFormDraftGuarded } = useFormDraftSaver({
+    kind: "card",
+    fields: { ...form },
+    meaningful: Boolean(form.front.trim() || form.back.trim()),
+    restoredSavedAt: restoredForm?.savedAt ?? "",
+    applyStored: (draft) => setForm(parseCardForm(draft.fields)),
+  });
   const [listQuery, setListQuery] = useState(restoredCards?.listQuery ?? "");
   const [listKind, setListKind] = useState(restoredCards?.listKind ?? "전체");
   const [listLimit, setListLimit] = useState(30);
@@ -152,13 +155,14 @@ export default function CardsTab({
         },
       ],
     }));
-    clearFormDraft("card");
+    clearFormDraftGuarded();
     setForm({ ...form, front: "", back: "" });
   }
 
   return (
     <section className="tab-section">
       <h2>암기 카드</h2>
+      {formConflictBanner}
       <p className="muted">
         전체 {state.cards.length}장 · 오늘 복습 {due.length}장 남음
         {suspendedCount > 0 ? ` · 유예 ${suspendedCount}장(복습 큐 제외)` : ""}

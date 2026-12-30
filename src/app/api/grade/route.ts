@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { AUTH_COOKIE, isAuthed } from "@/lib/auth";
+import { AUTH_COOKIE, authBlock } from "@/lib/auth";
 import { normalizeAiGrade, ruleBasedGrade } from "@/lib/grading";
 import { buildGradePrompt, normalizePromptVariant } from "@/lib/promptLab";
 import type { EssayQuestion } from "@/lib/types";
@@ -26,8 +26,9 @@ function extractJson(text: string): unknown {
 
 export async function POST(req: Request) {
   const store = await cookies();
-  if (!isAuthed(store.get(AUTH_COOKIE)?.value)) {
-    return NextResponse.json({ error: "인증이 필요합니다." }, { status: 401 });
+  const block = authBlock(store.get(AUTH_COOKIE)?.value);
+  if (block) {
+    return NextResponse.json({ error: block.error }, { status: block.status });
   }
   const body = (await req.json().catch(() => null)) as {
     essay?: EssayQuestion;

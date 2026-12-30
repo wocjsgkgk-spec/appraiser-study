@@ -519,6 +519,10 @@ export function exportState(state: AppState): string {
 
 /** 카드 목록을 Anki 등에서 가져올 수 있는 TSV(앞면/뒷면/종류)로 만든다. */
 export function cardsToTsv(cards: AppState["cards"]): string {
-  const clean = (v: string) => v.replace(/[\t\r\n]+/g, " ").trim();
+  // 배치 74: TSV도 스프레드시트 수식 주입을 막는다(CSV와 같은 규칙).
+  const clean = (v: string) => {
+    const flat = v.replace(/[\t\r\n]+/g, " ").trim();
+    return /^[=+\-@]/.test(flat) ? `'${flat}` : flat;
+  };
   return cards.map((c) => `${clean(c.front)}\t${clean(c.back)}\t${clean(c.kind)}`).join("\n");
 }

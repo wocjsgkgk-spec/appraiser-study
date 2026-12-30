@@ -3,6 +3,7 @@ import { matchesQuery } from "./search.ts";
 import { localDateKey } from "./exam.ts";
 import { finalGradeTotal } from "./score.ts";
 import { activeWrongQuestions, attemptSource } from "./quiz.ts";
+import { isSuspendedCard } from "./cards.ts";
 
 /** 배치 23: 커맨드 팔레트·테마·스마트 세션·빠른 메모·최근 활동·읽어주기 순수 로직 */
 
@@ -70,7 +71,7 @@ export interface SessionStep {
 export function smartSession(state: AppState, today: string): SessionStep[] {
   // 배치 70: 관련 자격 오답은 스마트 세션 우선순위에서 제외(오답 풀과 일치).
   const wrong = activeWrongQuestions(state.questions, state.wrongNotes).length;
-  const due = state.cards.filter((c) => c.dueDate <= today).length;
+  const due = state.cards.filter((c) => c.dueDate <= today && !isSuspendedCard(c)).length; // 배치 74: 유예 카드 제외
   // UTC slice는 한국시간 새벽 답안을 전날로 밀어낸다(배치 29). 현지 날짜로 비교한다.
   const recentAnswers = state.answers.filter((a) => localDateKey(a.createdAt) === today).length;
   const steps: SessionStep[] = [

@@ -21,7 +21,8 @@ import { checkedAtCounts, latestCheckedAt } from "@/lib/batch46";
 import { subjectAnswerBias } from "@/lib/batch47";
 import { uid, type Updater } from "./shared";
 import { loadTabWorkState, saveTabWorkState } from "@/lib/batch72";
-import { clearFormDraft, loadFormDraft, saveFormDraft } from "@/lib/batch73";
+import { loadFormDraft } from "@/lib/batch73";
+import { useFormDraftSaver } from "./useFormDraft";
 import { groupStatutesByLaw, sourceUrlLabel } from "@/lib/batch30";
 import { isLawGroupOpen, lawGroupRenderCount, LAW_GROUP_PAGE } from "@/lib/batch59";
 import type { SearchTarget } from "@/lib/batch48";
@@ -132,7 +133,7 @@ export default function LawTab({
       const d2 = (await r2.json()) as { essays: EssayQuestion[] };
       const d3 = (await r3.json()) as { questions: Question[] };
       let msg = "";
-      update((s) => {
+      await update((s) => {
         const r = mergePublicPack(s, todayKey());
         const g = mergeGichulPack(r.state, [...d1.questions, ...d3.questions], d2.essays);
         const preservedCount = r.preservedEdits + g.preservedEdits;
@@ -151,7 +152,7 @@ export default function LawTab({
     } catch {
       // 기출 파일을 못 받아도 기존 공개 자료 팩은 반영한다.
       let msg = "";
-      update((s) => {
+      await update((s) => {
         const r = mergePublicPack(s, todayKey());
         msg = `공개 자료 팩은 반영했지만 공식 기출 파일을 내려받지 못했습니다. 연결을 확인하고 버튼을 다시 눌러 주세요. (조문 추가 ${r.addedStatutes}, 카드 ${r.addedCards}장, 연습 문제 ${r.addedQuestions}개)`;
         return r.state;
@@ -173,18 +174,22 @@ export default function LawTab({
     }
   }
   const [restoredForm] = useState(() => loadFormDraft("law"));
-  const [form, setForm] = useState(() => {
-    const f = (restoredForm?.fields ?? {}) as Record<string, unknown>;
-    const s = (k: string, d = "") => (typeof f[k] === "string" ? (f[k] as string) : d);
+  const parseLawForm = (fields: Record<string, unknown>) => {
+    const s = (k: string, d = "") => (typeof fields[k] === "string" ? (fields[k] as string) : d);
     return {
       lawName: s("lawName"), article: s("article"), body: s("body"),
       promulgatedAt: s("promulgatedAt"), effectiveAt: s("effectiveAt"),
       revisedAt: s("revisedAt"), sourceUrl: s("sourceUrl", "https://www.law.go.kr"),
     };
+  };
+  const [form, setForm] = useState(() => parseLawForm(restoredForm?.fields ?? {}));
+  const { conflictBanner: formConflictBanner, clearDraft: clearFormDraftGuarded } = useFormDraftSaver({
+    kind: "law",
+    fields: { ...form },
+    meaningful: Boolean(form.lawName.trim() || form.article.trim() || form.body.trim()),
+    restoredSavedAt: restoredForm?.savedAt ?? "",
+    applyStored: (draft) => setForm(parseLawForm(draft.fields)),
   });
-  useEffect(() => {
-    saveFormDraft("law", { ...form }, Boolean(form.lawName.trim() || form.article.trim() || form.body.trim()));
-  }, [form]);
 
   async function search() {
     setMessage("조회 중...");
@@ -296,7 +301,7 @@ export default function LawTab({
         },
       ],
     }));
-    clearFormDraft("law");
+    clearFormDraftGuarded();
     setForm({ ...form, article: "", body: "" });
   }
 
@@ -338,6 +343,7 @@ export default function LawTab({
   return (
     <section className="tab-section">
       <h2>법령 조문</h2>
+      {formConflictBanner}
       {/* 배치 64: 팩이 모두 들어 있으면 접어 검색창을 첫 화면으로 올린다.
           미완성이면 펼쳐 버튼이 바로 보인다. */}
       <details className="today-group" open={!(pack.complete && gichulCounts(state).questions >= 2520)}>

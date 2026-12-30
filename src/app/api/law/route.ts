@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { AUTH_COOKIE, isAuthed } from "@/lib/auth";
+import { AUTH_COOKIE, authBlock } from "@/lib/auth";
 import { fetchLawArticles, isValidLawId, searchLaws } from "@/lib/law";
 
 /**
@@ -10,8 +10,9 @@ import { fetchLawArticles, isValidLawId, searchLaws } from "@/lib/law";
  */
 export async function GET(req: Request) {
   const store = await cookies();
-  if (!isAuthed(store.get(AUTH_COOKIE)?.value)) {
-    return NextResponse.json({ error: "인증이 필요합니다." }, { status: 401 });
+  const block = authBlock(store.get(AUTH_COOKIE)?.value);
+  if (block) {
+    return NextResponse.json({ error: block.error }, { status: block.status });
   }
   const oc = (process.env.LAW_API_OC ?? "").trim();
   if (!oc) {

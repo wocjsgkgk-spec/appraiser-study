@@ -24,7 +24,6 @@ import {
   canUseSyncBaseSnapshot,
   parseSnapshotSlots,
   pushSnapshotSlot,
-  type SnapshotSlot,
 } from "@/lib/batch72";
 import { buildJarvisSummary, summaryToJson, summaryToMarkdown } from "@/lib/summary";
 // fflate 0.8.4 · ical-generator 11.1.5 (MIT, 버전 고정) — ZIP 묶음·캘린더 내보내기
@@ -35,7 +34,11 @@ import { uid } from "./shared";
 import { QRCodeSVG } from "qrcode.react";
 import { appQrValue } from "@/lib/batch25";
 import { buildBackupEnvelope, DRAFT_BACKUP_KEYS, unwrapBackup } from "@/lib/batch71";
-import { dedupeSnapshotSlots, formatBytes as formatStorageBytes, HANDWRITTEN_BUDGET_BYTES } from "@/lib/batch73";
+import { formatBytes as formatStorageBytes, HANDWRITTEN_BUDGET_BYTES } from "@/lib/batch73";
+import {
+  mergeSnapshotSlotsForSave, orderSnapshotCandidates, pickParseableSnapshot,
+  type SnapshotCandidate, type SnapshotSaveResult,
+} from "@/lib/batch74";
 import type { AppState } from "@/lib/types";
 import type { Updater } from "./shared";
 
@@ -72,11 +75,9 @@ export default function BackupTab({
   limits: { dailyCallLimit: number; monthlyTokenLimit: number };
 }) {
   const [message, setMessage] = useState("");
-  const [hasSnapshot, setHasSnapshot] = useState(
-    () => typeof window !== "undefined" && !!localStorage.getItem(SNAPSHOT_KEY),
-  );
-  // 배치 72: 교체 전 스냅샷 다중 슬롯(최대 5벌, 기기 로컬).
-  const [snapshotSlots, setSnapshotSlots] = useState<SnapshotSlot[]>([]);
+  // 배치 72·74: 교체 전 스냅샷 복원 후보(슬롯+IDB 단일+local 폴백)를
+  // 캡처 시각 최신순으로 전부 노출한다.
+  const [snapshotCandidates, setSnapshotCandidates] = useState<SnapshotCandidate[]>([]);
   const [handwrittenEntries, setHandwrittenEntries] = useState<
     { essayId: string; bytes: number; savedAt: string; displayName: string }[]
   >([]);
@@ -87,36 +88,64 @@ export default function BackupTab({
     });
     return () => { cancelled = true; };
   }, []);
-  // 배치 64: 스냅샷은 IndexedDB에 둔다. 옛 localStorage 스냅샷은 1회 이전.
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const slots = parseSnapshotSlots(await loadSnapshotSlotsRaw());
-      if (slots.length > 0) {
-        if (!cancelled) { setSnapshotSlots(slots); setHasSnapshot(true); }
-        return;
-      }
-      const idbRaw = await loadSnapshotFromIdb();
-      if (cancelled) return;
-      if (idbRaw) {
-        // 옛 단일 스냅샷을 슬롯으로 이전한다.
-        const migrated = pushSnapshotSlot([], {
-          id: "legacy", createdAt: "", label: "교체 전 상태(이전 보관본)", json: idbRaw,
-        });
-        await saveSnapshotSlotsRaw(JSON.stringify(migrated));
-        if (!cancelled) { setSnapshotSlots(migrated); setHasSnapshot(true); }
-        return;
-      }
+  // 배치 64·72·74: 스냅샷 후보 수집. 옛 단일 보관본은 슬롯으로
+  // 이전하되 캡처 시각은 봉투 exportedAt을 쓰고, 없으면 빈 시각
+  // (레거시)으로 둬 최신 후보로 오인하지 않는다.
+  const refreshSnapshotCandidates = useCallback(async (): Promise<SnapshotCandidate[]> => {
+    const capturedAtOf = (raw: string): string => {
       try {
-        const localRaw = localStorage.getItem(SNAPSHOT_KEY);
-        if (localRaw && (await saveSnapshotToIdb(localRaw))) {
-          localStorage.removeItem(SNAPSHOT_KEY);
-          if (!cancelled) setHasSnapshot(true);
-        }
-      } catch { /* 이전 실패 시 localStorage 스냅샷을 그대로 둔다 */ }
-    })();
-    return () => { cancelled = true; };
+        const parsed = JSON.parse(raw) as { exportedAt?: unknown };
+        return typeof parsed.exportedAt === "string" ? parsed.exportedAt : "";
+      } catch { return ""; }
+    };
+    let slots = parseSnapshotSlots(await loadSnapshotSlotsRaw());
+    let idbRaw = await loadSnapshotFromIdb();
+    if (slots.length === 0 && idbRaw) {
+      slots = pushSnapshotSlot([], {
+        id: "legacy", createdAt: capturedAtOf(idbRaw),
+        label: "교체 전 상태(이전 보관본)", json: idbRaw,
+      });
+      await saveSnapshotSlotsRaw(JSON.stringify(slots));
+    }
+    let localRaw: string | null = null;
+    let localAt = "";
+    try {
+      localRaw = localStorage.getItem(SNAPSHOT_KEY);
+      localAt = localStorage.getItem(SNAPSHOT_KEY + "-at") ?? "";
+    } catch { /* 무시 */ }
+    if (slots.length === 0 && !idbRaw && localRaw && (await saveSnapshotToIdb(localRaw))) {
+      // local 폴백본을 IDB 단일 슬롯으로 이전하고 낡은 -at를 정리한다.
+      try {
+        localStorage.removeItem(SNAPSHOT_KEY);
+        localStorage.removeItem(SNAPSHOT_KEY + "-at");
+      } catch { /* 무시 */ }
+      idbRaw = localRaw;
+      localRaw = null;
+    }
+    const candidates: SnapshotCandidate[] = [
+      ...slots.map((slot) => ({
+        id: slot.id, source: "slots" as const,
+        capturedAt: slot.createdAt, label: slot.label, json: slot.json,
+      })),
+      ...(idbRaw ? [{
+        id: "idb-single", source: "idb-single" as const,
+        capturedAt: capturedAtOf(idbRaw), label: "교체 전 상태(IDB 단일 보관본)", json: idbRaw,
+      }] : []),
+      ...(localRaw ? [{
+        id: "local", source: "local" as const,
+        capturedAt: localAt || capturedAtOf(localRaw),
+        label: "교체 전 상태(local 폴백)", json: localRaw,
+      }] : []),
+    ];
+    const ordered = orderSnapshotCandidates(candidates);
+    setSnapshotCandidates(ordered);
+    return ordered;
   }, []);
+  useEffect(() => {
+    // 마운트 시 기기 저장소에서 복원 후보를 읽어 온다(외부 시스템 동기화).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void refreshSnapshotCandidates();
+  }, [refreshSnapshotCandidates]);
   const fileRef = useRef<HTMLInputElement>(null);
   const csvRef = useRef<HTMLInputElement>(null);
   const [csvKind, setCsvKind] = useState<"questions" | "cards">("questions");
@@ -274,7 +303,7 @@ export default function BackupTab({
         setMessage("다운로드를 취소했습니다.");
         return;
       }
-      const { snapshotOk, changedDuringWait } = await replaceWithSnapshot(
+      const { baseSnapshot, latestSnapshot, changedDuringWait } = await replaceWithSnapshot(
         base,
         // 배치 67: 확인 시점(base)과 대조해 대기 중 편집·설정 변경까지 살린다.
         (latest) => ({
@@ -291,13 +320,16 @@ export default function BackupTab({
           json: exportState(toSyncState(remote)),
         });
       }
+      const snapshotOk = baseSnapshot.ok || Boolean(latestSnapshot?.ok);
       setMessage(
         (snapshotOk
           ? "서버 데이터를 내려받아 적용했습니다. 교체 전 상태로 되돌릴 수도 있습니다."
           : "서버 데이터를 내려받아 적용했습니다. 다만 교체 전 상태를 보관하지 못해 되돌리기는 할 수 없습니다.") +
-          (changedDuringWait
-            ? " 확인하는 사이 생긴 기록까지 합집합으로 병합해 적용했고, 교체 전 보관본도 적용 시점 기준입니다."
-            : "") +
+          (changedDuringWait && latestSnapshot?.ok
+            ? " 확인하는 사이 생긴 기록까지 합집합으로 병합해 적용했고, 교체 전 보관본도 적용 시점 기준이라 대기 중 기록이 포함됐습니다."
+            : changedDuringWait
+              ? " 확인하는 사이 생긴 기록은 합집합으로 병합해 적용했지만, 적용 시점 보관본 저장이 실패해 그 기록은 보관본에 없을 수 있습니다."
+              : "") +
           " 팩 지문은 이 기기의 최신값을 유지했으니, 법령 탭에서 '공개 자료 팩 가져오기·업데이트'를 한 번 눌러 최신 팩인지 확인하세요.",
       );
     } catch (e) {
@@ -362,37 +394,45 @@ export default function BackupTab({
    * 교체 전 상태 보관(배치 64: IndexedDB 우선, 실패 시 localStorage 폴백).
    * 배치 65: 보관 대상은 호출자가 넘긴 적용 시점 최신 상태이고,
    * JSON 직렬화는 첫 await 전에 동기적으로 끝내 캡처를 고정한다.
-   * 팩 적용 상태는 localStorage 쿼터를 넘어 폴백이 사실상 실패하므로
-   * 성공 여부를 돌려줘 안내 문구를 정직하게 만든다.
+   * 배치 74: 캡처 시각은 단일 값으로 슬롯·봉투·local -at이 공유하고,
+   * 결과는 {ok, tier, capturedAt}로 돌려준다. 슬롯 저장은 직전
+   * 재읽은 목록과 id 합집합으로 병합해 다른 탭 슬롯을 덮지 않는다.
    */
-  async function saveSnapshotOf(source: AppState, label = "교체 전 상태"): Promise<boolean> {
+  async function saveSnapshotOf(
+    source: AppState,
+    label = "교체 전 상태",
+  ): Promise<SnapshotSaveResult> {
+    const capturedAt = new Date().toISOString();
     // 배치 73: 스냅샷에도 초안을 담아 가져오기로 덮인 초안을 되돌릴 수 있게 한다.
-    const json = buildBackupEnvelope(exportState(source), collectDrafts(), new Date().toISOString());
-    const slot: SnapshotSlot = {
-      id: uid(), createdAt: new Date().toISOString(), label, json,
+    const json = buildBackupEnvelope(exportState(source), collectDrafts(), capturedAt);
+    const slot = { id: uid(), createdAt: capturedAt, label, json };
+    const clearLocalFallback = () => {
+      try {
+        localStorage.removeItem(SNAPSHOT_KEY);
+        localStorage.removeItem(SNAPSHOT_KEY + "-at");
+      } catch { /* 무시 */ }
     };
-    const slots = dedupeSnapshotSlots(pushSnapshotSlot(
+    const merged = mergeSnapshotSlotsForSave(
       parseSnapshotSlots(await loadSnapshotSlotsRaw()),
       slot,
-    ));
-    if (await saveSnapshotSlotsRaw(JSON.stringify(slots))) {
-      setSnapshotSlots(slots);
-      try { localStorage.removeItem(SNAPSHOT_KEY); } catch { /* 무시 */ }
-      setHasSnapshot(true);
-      return true;
+    );
+    if (await saveSnapshotSlotsRaw(JSON.stringify(merged))) {
+      clearLocalFallback();
+      void refreshSnapshotCandidates();
+      return { ok: true, tier: "slots", capturedAt };
     }
     if (await saveSnapshotToIdb(json)) {
-      try { localStorage.removeItem(SNAPSHOT_KEY); } catch { /* 무시 */ }
-      setHasSnapshot(true);
-      return true;
+      clearLocalFallback();
+      void refreshSnapshotCandidates();
+      return { ok: true, tier: "idb-single", capturedAt };
     }
     try {
       localStorage.setItem(SNAPSHOT_KEY, json);
-      localStorage.setItem(SNAPSHOT_KEY + "-at", new Date().toISOString());
-      setHasSnapshot(true);
-      return true;
+      localStorage.setItem(SNAPSHOT_KEY + "-at", capturedAt);
+      void refreshSnapshotCandidates();
+      return { ok: true, tier: "local", capturedAt };
     } catch {
-      return false;
+      return { ok: false, tier: null, capturedAt };
     }
   }
 
@@ -402,16 +442,22 @@ export default function BackupTab({
    * 병합·구성하고, 스냅샷도 latest 기준으로 캡처한다. update의
    * fn은 정확히 한 번 호출된다는 page.tsx 계약에 의존한다.
    * 교체 결과는 immediate로 디바운스를 건너뛰어 바로 저장한다.
+   * 배치 74: 확인 시점(base)과 적용 시점(latest) 보관 결과를
+   * 분리해 돌려준다. "대기 중 기록 포함" 안내는 latest 성공일 때만 한다.
    */
   async function replaceWithSnapshot(
     base: AppState,
     build: (latest: AppState) => AppState,
-  ): Promise<{ snapshotOk: boolean; changedDuringWait: boolean }> {
+  ): Promise<{
+    baseSnapshot: SnapshotSaveResult;
+    latestSnapshot: SnapshotSaveResult | null;
+    changedDuringWait: boolean;
+  }> {
     // 배치 70: 교체본 저장이 스냅샷보다 먼저 끝나고 종료되면
     // 되돌릴 본 없이 교체만 남는다. 확인 시점 본을 먼저 보관해
     // 최소 한 벌은 보장하고, 적용 시점 본으로 다시 덮는다.
-    const baseSnapshotOk = await saveSnapshotOf(base);
-    let snapshotPromise: Promise<boolean> | null = null;
+    const baseSnapshot = await saveSnapshotOf(base);
+    let snapshotPromise: Promise<SnapshotSaveResult> | null = null;
     let changedDuringWait = false;
     await update((latest) => {
       const plan = planReplace(base, latest, build);
@@ -420,7 +466,8 @@ export default function BackupTab({
       return plan.next;
     }, { immediate: true });
     return {
-      snapshotOk: baseSnapshotOk || (snapshotPromise ? await snapshotPromise : false),
+      baseSnapshot,
+      latestSnapshot: snapshotPromise ? await snapshotPromise : null,
       changedDuringWait,
     };
   }
@@ -452,10 +499,11 @@ export default function BackupTab({
         setMessage("가져오기를 취소했습니다.");
         return;
       }
-      const { snapshotOk, changedDuringWait } = await replaceWithSnapshot(
+      const { baseSnapshot, latestSnapshot, changedDuringWait } = await replaceWithSnapshot(
         base,
         () => imported,
       );
+      const snapshotOk = baseSnapshot.ok || Boolean(latestSnapshot?.ok);
       // 배치 70: 교체 뒤에는 옛 syncBase가 남아 충돌 경고 없이
       // 서버 최신본을 덮을 수 있어 무효화한다.
       rememberSyncBase(null);
@@ -468,9 +516,11 @@ export default function BackupTab({
         (snapshotOk
           ? "백업을 가져왔습니다. 기존 데이터는 가져온 데이터로 교체됐고, 교체 전 상태로 되돌릴 수 있습니다."
           : "백업을 가져왔습니다. 다만 교체 전 상태를 보관하지 못해(브라우저 공간 부족 등) 되돌리기는 할 수 없습니다.") +
-          (changedDuringWait && snapshotOk
+          (changedDuringWait && latestSnapshot?.ok
             ? " 확인하는 사이 생긴 기록은 교체 전 보관본에 들어 있어 되돌리기로 복구할 수 있습니다."
-            : "") +
+            : changedDuringWait
+              ? " 확인하는 사이 생긴 기록은 적용 시점 보관본 저장이 실패해 보관본에 없을 수 있습니다."
+              : "") +
           (reportText ? ` 정규화 보고: ${reportText}.` : ""),
       );
     } catch (e) {
@@ -478,29 +528,34 @@ export default function BackupTab({
     }
   }
 
-  async function restoreSnapshot(slot?: SnapshotSlot) {
-    const localRaw = localStorage.getItem(SNAPSHOT_KEY);
-    const localAt = localStorage.getItem(SNAPSHOT_KEY + "-at") ?? "";
-    const raw =
-      slot?.json ??
-      (localRaw && localAt > (snapshotSlots[0]?.createdAt ?? "")
-        ? localRaw
-        : snapshotSlots[0]?.json) ??
-      (await loadSnapshotFromIdb()) ??
-      localRaw;
-    if (!raw) return;
+  async function restoreSnapshot(chosen?: SnapshotCandidate) {
+    // 배치 74: 후보를 새로 수집해 캡처 시각순으로 보고, 파싱이
+    // 실패하면 다음 후보로 넘어간다.
+    const candidates = await refreshSnapshotCandidates();
+    const ordered = chosen
+      ? [chosen, ...candidates.filter((c) => c.id !== chosen.id || c.source !== chosen.source)]
+      : candidates;
+    const picked = pickParseableSnapshot(ordered, (json) => parseImportedState(json));
+    if (!picked) {
+      setMessage("보관된 이전 상태를 읽지 못했습니다.");
+      return;
+    }
+    const raw = picked.candidate.json;
+    const snapshot = picked.value;
     // 배치 65: 확인 기준 상태를 잡아 두고, 실제 보관·교체는 적용
     // 시점 최신 상태 기준으로 한다(기다리는 동안 생긴 기록 보존).
     const base = getState();
-    const when = slot?.createdAt ? ` (${new Date(slot.createdAt).toLocaleString("ko-KR")} 보관본)` : "";
+    const when = picked.candidate.capturedAt
+      ? ` (${new Date(picked.candidate.capturedAt).toLocaleString("ko-KR")} 보관본)`
+      : " (보관 시각을 알 수 없는 이전 보관본)";
     if (!window.confirm(`가져오기 전 상태로 되돌릴까요?${when} 지금 데이터와 작성 중 초안은 교체되며, 적용 시점 최신 상태가 다시 보관돼 또 되돌릴 수 있습니다.`)) return;
     try {
-      const snapshot = parseImportedState(raw);
       const unwrapped = unwrapBackup(raw);
-      const { snapshotOk, changedDuringWait } = await replaceWithSnapshot(
+      const { baseSnapshot, latestSnapshot, changedDuringWait } = await replaceWithSnapshot(
         base,
         () => snapshot,
       );
+      const snapshotOk = baseSnapshot.ok || Boolean(latestSnapshot?.ok);
       rememberSyncBase(null);
       // 배치 73: 봉투 스냅샷이면 초안도 캡처 시점으로 되돌린다.
       // 봉투에 없는 키는 캡처 시점에 없던 초안이므로 지운다.
@@ -517,9 +572,11 @@ export default function BackupTab({
         (snapshotOk
           ? "가져오기 전 상태로 되돌렸습니다. 다시 누르면 방금 상태로 돌아갑니다."
           : "가져오기 전 상태로 되돌렸습니다. 방금 상태는 보관하지 못해 다시 돌아갈 수 없습니다.") +
-          (changedDuringWait && snapshotOk
+          (changedDuringWait && latestSnapshot?.ok
             ? " 확인하는 사이 생긴 기록까지 포함해 방금 상태를 보관했습니다."
-            : ""),
+            : changedDuringWait
+              ? " 확인하는 사이 생긴 기록은 적용 시점 보관본 저장이 실패해 보관본에 없을 수 있습니다."
+              : ""),
       );
     } catch {
       setMessage("보관된 이전 상태를 읽지 못했습니다.");
@@ -744,24 +801,23 @@ export default function BackupTab({
           <button className="ghost" onClick={() => fileRef.current?.click()}>
             JSON 가져오기 (기존 데이터 교체)
           </button>
-          {snapshotSlots.length > 0 ? (
+          {snapshotCandidates.length > 0 && (
             <span className="muted">
-              교체 전 보관본 {snapshotSlots.length}벌 (초안 포함):{" "}
-              {snapshotSlots.map((slot, i) => (
+              교체 전 보관본 {snapshotCandidates.length}벌 (초안 포함, 최신순):{" "}
+              {snapshotCandidates.map((candidate, i) => (
                 <button
-                  key={slot.id}
+                  key={`${candidate.source}-${candidate.id}`}
                   className="ghost"
-                  onClick={() => void restoreSnapshot(slot)}
+                  onClick={() => void restoreSnapshot(candidate)}
                 >
-                  {i + 1}. {slot.createdAt ? new Date(slot.createdAt).toLocaleString("ko-KR") : slot.label}
+                  {i + 1}. {candidate.capturedAt
+                    ? new Date(candidate.capturedAt).toLocaleString("ko-KR")
+                    : "시각 없음"}
+                  {candidate.source === "idb-single" ? " (단일)" : candidate.source === "local" ? " (폴백)" : ""}
                 </button>
               ))}
             </span>
-          ) : hasSnapshot ? (
-            <button className="ghost" onClick={() => void restoreSnapshot()}>
-              가져오기 전 상태로 되돌리기
-            </button>
-          ) : null}
+          )}
           <button className="ghost" onClick={downloadTsv} disabled={state.cards.length === 0}>
             암기 카드 TSV 내보내기 (Anki용)
           </button>

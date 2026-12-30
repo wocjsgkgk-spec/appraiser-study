@@ -5,6 +5,7 @@ import {
 } from "@/lib/batch23";
 import type { AppState } from "@/lib/types";
 import { localDateKey } from "@/lib/exam";
+import { uid } from "./shared";
 
 type Update = (fn: (s: AppState) => AppState) => void;
 
@@ -45,7 +46,7 @@ export function QuickNotes({ state, update }: { state: AppState; update: Update 
     setDraft("");
     update((s) => ({
       ...s,
-      quickNotes: [{ id: `note-${Date.now()}`, text: text.slice(0, 2000), createdAt: new Date().toISOString() },
+      quickNotes: [{ id: uid(), text: text.slice(0, 2000), createdAt: new Date().toISOString() },
         ...(s.quickNotes ?? [])].slice(0, 200),
     }));
   };

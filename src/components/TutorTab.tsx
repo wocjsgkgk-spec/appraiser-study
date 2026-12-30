@@ -16,6 +16,7 @@ import {
 } from "@/lib/localLlm";
 import type { AppState } from "@/lib/types";
 import { runRagBenchmark, type RagBenchmarkResult } from "@/lib/batch44";
+import { uid } from "./shared";
 
 /**
  * AI 튜터: 등록된 조문·카드·문제를 근거로 질문에 답한다.
@@ -81,7 +82,7 @@ export default function TutorTab({
       usage: [
         ...s.usage,
         {
-          id: `usage-${Date.now()}`,
+          id: uid(),
           at: new Date().toISOString(),
           provider,
           tokensIn,

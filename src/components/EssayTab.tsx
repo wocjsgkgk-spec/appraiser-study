@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { answerVolume, ESSAY_TIME_PRESETS, formatClock } from "@/lib/training";
 import {
   draftSavedLabel,
@@ -45,7 +45,12 @@ import {
   type Updater,
 } from "./shared";
 import type { SearchTarget } from "@/lib/batch48";
-import { clearFormDraft, loadFormDraft, saveFormDraft } from "@/lib/batch73";
+import { clearFormDraft, loadFormDraft, saveFormDraftGuarded, type FormDraft } from "@/lib/batch73";
+import { useFormDraftSaver } from "./useFormDraft";
+import {
+  draftWriteDecision, modelDraftMeaningful, parseModelDraft,
+  shouldClearDraftAfterGrade,
+} from "@/lib/batch74";
 import {
   DEFAULT_ESSAY_FILTER,
   essayTopicSnippet,
@@ -93,17 +98,38 @@ export default function EssayTab({
   const [note, setNote] = useState("");
   const [restoredForm] = useState(() => loadFormDraft("essay"));
   const [showForm, setShowForm] = useState(Boolean(restoredForm));
-  const [form, setForm] = useState(() => {
-    const f = (restoredForm?.fields ?? {}) as Record<string, unknown>;
-    const s = (k: string) => (typeof f[k] === "string" ? (f[k] as string) : "");
+  const parseEssayForm = (fields: Record<string, unknown>) => {
+    const s = (k: string) => (typeof fields[k] === "string" ? (fields[k] as string) : "");
     return {
       subject: (SUBJECTS_2 as readonly string[]).includes(s("subject")) ? (s("subject") as Subject2) : ("감정평가 및 보상법규" as Subject2),
       title: s("title"), prompt: s("prompt"), modelAnswer: s("modelAnswer"),
     };
-  });
-  const [modelDraft, setModelDraft] = useState<string | null>(null);
-  const [rubricDrafts, setRubricDrafts] = useState<RubricDraft[]>(() => {
-    const rows = (restoredForm?.fields as Record<string, unknown> | undefined)?.rubricDrafts;
+  };
+  const [form, setForm] = useState(() => parseEssayForm(restoredForm?.fields ?? {}));
+  // 배치 74: 모범답안 편집 초안(batch73 "model" 종류). 현재 문항
+  // 초안이면 편집기를 열어 복원하고, 다른 문항 초안은 배너로 알린다.
+  const [initialModelDraft] = useState(() => parseModelDraft(loadFormDraft("model")));
+  const [modelDraft, setModelDraft] = useState<string | null>(
+    initialModelDraft && initialModelDraft.editingId === essayId ? initialModelDraft.text : null,
+  );
+  const [modelBase, setModelBase] = useState(
+    initialModelDraft && initialModelDraft.editingId === essayId ? initialModelDraft.base : "",
+  );
+  const [modelBaseWarning, setModelBaseWarning] = useState(
+    Boolean(initialModelDraft && initialModelDraft.editingId === essayId &&
+      initialModelDraft.base !== (state.essays.find((e) => e.id === essayId)?.modelAnswer ?? "")),
+  );
+  const [modelConflict, setModelConflict] = useState<FormDraft | null>(null);
+  const [otherModelDraftId, setOtherModelDraftId] = useState<string | null>(
+    initialModelDraft && initialModelDraft.editingId !== essayId &&
+    state.essays.some((e) => e.id === initialModelDraft.editingId)
+      ? initialModelDraft.editingId : null,
+  );
+  const modelBaseSavedAtRef = useRef(
+    initialModelDraft && initialModelDraft.editingId === essayId ? initialModelDraft.savedAt : "",
+  );
+  const parseRubricDrafts = (fields: Record<string, unknown>): RubricDraft[] => {
+    const rows = fields.rubricDrafts;
     if (Array.isArray(rows) && rows.length > 0) {
       return rows.slice(0, 30).map((r) => {
         const o = (r ?? {}) as Record<string, unknown>;
@@ -117,12 +143,22 @@ export default function EssayTab({
       });
     }
     return [{ name: "", maxScore: 10, axis: "law", keywords: "", legalBasis: "" }];
+  };
+  const [rubricDrafts, setRubricDrafts] = useState<RubricDraft[]>(
+    () => parseRubricDrafts(restoredForm?.fields ?? {}),
+  );
+  const { conflictBanner: formConflictBanner, clearDraft: clearFormDraftGuarded } = useFormDraftSaver({
+    kind: "essay",
+    fields: { ...form, rubricDrafts },
+    meaningful: Boolean(form.title.trim() || form.prompt.trim() || form.modelAnswer.trim()
+      || rubricDrafts.some((r) => r.name.trim() || r.keywords.trim() || r.legalBasis.trim())),
+    restoredSavedAt: restoredForm?.savedAt ?? "",
+    applyStored: (draft) => {
+      setForm(parseEssayForm(draft.fields));
+      setRubricDrafts(parseRubricDrafts(draft.fields));
+      setShowForm(true);
+    },
   });
-  useEffect(() => {
-    const meaningful = Boolean(form.title.trim() || form.prompt.trim() || form.modelAnswer.trim()
-      || rubricDrafts.some((r) => r.name.trim() || r.keywords.trim() || r.legalBasis.trim()));
-    saveFormDraft("essay", { ...form, rubricDrafts }, meaningful);
-  }, [form, rubricDrafts]);
 
   // 기본 흐름은 자필 답안 업로드, 컴퓨터 작성도 유지한다.
   const [inputMode, setInputMode] = useState<AnswerInputMode>("handwritten");
@@ -145,38 +181,139 @@ export default function EssayTab({
     return map[essayId]?.savedAt ?? "";
   });
   const [viewAnswerId, setViewAnswerId] = useState<string | null>(null);
+  // 배치 74: 다중 탭 답안 초안 가드. 불러온 savedAt을 기준으로
+  // 저장소가 더 새로우면 덮지 않고 배너로 선택하게 한다.
+  const answerBaseSavedAtRef = useRef(draftSavedAt);
+  const [answerConflict, setAnswerConflict] = useState<{ text: string; savedAt: string } | null>(null);
+  const pendingAnswerRef = useRef<Record<string, { text: string; conflict: { text: string; savedAt: string } }>>({});
+  // 모범답안 충돌 중 문항을 떠나도 내 입력을 잃지 않게 보관한다.
+  const pendingModelRef = useRef<Record<string, { text: string; base: string }>>({});
 
   const essay = state.essays.find((e) => e.id === essayId) ?? state.essays[0];
+
+  /** 모범답안 초안을 동기 저장한다(배치 74). 다른 탭이 더 새로우면 conflict. */
+  function persistModelDraft(text: string, base: string, forEssayId: string, force = false) {
+    const result = saveFormDraftGuarded(
+      "model", { text, base }, modelDraftMeaningful(text, base),
+      forEssayId, modelBaseSavedAtRef.current, force,
+    );
+    if (result.status === "conflict") setModelConflict(result.stored);
+    else if (result.status === "saved") {
+      modelBaseSavedAtRef.current = result.savedAt;
+      setModelConflict(null);
+    }
+    return result;
+  }
+
+  /** 대상 문항의 모범답안 초안을 복원하거나 편집기를 비운다. */
+  function restoreModelDraftFor(targetId: string) {
+    const stored = parseModelDraft(loadFormDraft("model"));
+    const pending = pendingModelRef.current[targetId];
+    if (pending) {
+      const target = state.essays.find((e) => e.id === targetId);
+      setModelDraft(pending.text);
+      setModelBase(pending.base);
+      setModelBaseWarning(pending.base !== (target?.modelAnswer ?? ""));
+      modelBaseSavedAtRef.current = "";
+      setOtherModelDraftId(null);
+      if (stored) {
+        const raw = loadFormDraft("model");
+        if (raw) setModelConflict(raw);
+      }
+      return;
+    }
+    if (stored && stored.editingId === targetId) {
+      const target = state.essays.find((e) => e.id === targetId);
+      setModelDraft(stored.text);
+      setModelBase(stored.base);
+      setModelBaseWarning(stored.base !== (target?.modelAnswer ?? ""));
+      modelBaseSavedAtRef.current = stored.savedAt;
+      setOtherModelDraftId(null);
+    } else {
+      setModelDraft(null);
+      setModelBase("");
+      setModelBaseWarning(false);
+      modelBaseSavedAtRef.current = "";
+      setOtherModelDraftId(
+        stored && state.essays.some((e) => e.id === stored.editingId)
+          ? stored.editingId : null,
+      );
+      if (stored && !state.essays.some((e) => e.id === stored.editingId)) {
+        clearFormDraft("model");
+      }
+    }
+    setModelConflict(null);
+  }
+
+  /** 문항 전환 공통: 현재 모범답안·답안 충돌 초안을 지키고 대상 초안을 복원한다. */
+  function applyEssaySwitch(id: string, opts?: { skipPersistModel?: boolean }) {
+    if (essay && modelDraft !== null && !opts?.skipPersistModel) {
+      const result = persistModelDraft(modelDraft, modelBase, essay.id);
+      if (result.status === "conflict") {
+        pendingModelRef.current[essay.id] = { text: modelDraft, base: modelBase };
+      } else {
+        delete pendingModelRef.current[essay.id];
+      }
+    }
+    if (essay && answerConflict) {
+      pendingAnswerRef.current[essay.id] = { text: answerText, conflict: answerConflict };
+    }
+    setEssayId(id);
+    setViewAnswerId(null);
+    setMemoEditing(null);
+    restoreModelDraftFor(id);
+    const pending = pendingAnswerRef.current[id];
+    if (pending) {
+      setAnswerText(pending.text);
+      setAnswerConflict(pending.conflict);
+      answerBaseSavedAtRef.current = "";
+      setDraftSavedAt(pending.conflict.savedAt);
+    } else {
+      const draft = parseEssayDraftMap(localStorage.getItem(DRAFT_KEY))[id];
+      setAnswerText(draft?.text ?? "");
+      setDraftSavedAt(draft?.savedAt ?? "");
+      answerBaseSavedAtRef.current = draft?.savedAt ?? "";
+      setAnswerConflict(null);
+    }
+    setDraftError("");
+  }
+
   // 배치 48: 검색 결과에서 오면 그 문항을 선택한다(초안 복원 포함).
+  // 배치 74: 검색 점프도 현재 초안을 저장하고 대상 초안을 복원한다(오염 차단).
   const [seenTargetNonce, setSeenTargetNonce] = useState(0);
   if (searchTarget && searchTarget.tab === "essay" && seenTargetNonce !== searchTarget.nonce) {
     setSeenTargetNonce(searchTarget.nonce);
     if (state.essays.some((e) => e.id === searchTarget.id) && essayId !== searchTarget.id) {
-      setEssayId(searchTarget.id);
-      setViewAnswerId(null);
-      setMemoEditing(null);
-      const draft = typeof window === "undefined"
-        ? undefined
-        : parseEssayDraftMap(localStorage.getItem(DRAFT_KEY))[searchTarget.id];
-      setAnswerText(draft?.text ?? "");
-      setDraftSavedAt(draft?.savedAt ?? "");
+      applyEssaySwitch(searchTarget.id);
     }
   }
 
   /** 답안 입력 + 문항별 임시저장 (탭 이동·새로고침·문항 전환에도 유지, 배치 27) */
-  function applyAnswerText(text: string) {
+  function applyAnswerText(text: string, force = false) {
     setAnswerText(text);
     if (!essay) return;
     const savedAt = new Date().toISOString();
     try {
-      const map = upsertEssayDraft(
-        parseEssayDraftMap(localStorage.getItem(DRAFT_KEY)),
-        essay.id,
-        text,
-        savedAt,
+      const map = parseEssayDraftMap(localStorage.getItem(DRAFT_KEY));
+      const stored = map[essay.id];
+      // 배치 74: 다른 탭이 더 최근에 쓴 초안은 덮지 않는다.
+      if (!force && draftWriteDecision({
+        baseSavedAt: answerBaseSavedAtRef.current,
+        storedSavedAt: stored?.savedAt ?? "",
+        storedContent: stored?.text ?? "",
+        nextContent: text,
+      }) === "conflict" && stored) {
+        setAnswerConflict({ text: stored.text, savedAt: stored.savedAt });
+        return;
+      }
+      localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify(upsertEssayDraft(map, essay.id, text, savedAt)),
       );
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(map));
+      answerBaseSavedAtRef.current = text.trim() ? savedAt : "";
       setDraftSavedAt(text.trim() ? savedAt : "");
+      setAnswerConflict(null);
+      delete pendingAnswerRef.current[essay.id];
       setDraftError("");
     } catch {
       // 저장 실패를 숨기지 않는다. 작성은 계속하되 백업을 권한다.
@@ -186,16 +323,8 @@ export default function EssayTab({
 
   /** 문항 전환 시 그 문항의 임시저장 답안을 복원한다. 다른 문항 초안은 남는다. */
   function switchEssay(id: string) {
-    setEssayId(id);
-    setViewAnswerId(null);
-    setMemoEditing(null);
-    // 배치 64: 이전 문항 모범답안 초안이 새 문항에 저장되지 않게 비운다.
-    setModelDraft(null);
     try { localStorage.setItem(LAST_ESSAY_KEY, id); } catch { /* 무시 */ }
-    const draft = parseEssayDraftMap(localStorage.getItem(DRAFT_KEY))[id];
-    setAnswerText(draft?.text ?? "");
-    setDraftSavedAt(draft?.savedAt ?? "");
-    setDraftError("");
+    applyEssaySwitch(id);
   }
   const myAnswers = essay
     ? state.answers.filter((a) => a.essayId === essay.id)
@@ -208,6 +337,12 @@ export default function EssayTab({
     if (!essay || !text.trim() || grading) return;
     setGrading(true);
     setNote("");
+    // 배치 74: 채점 중 수정한 초안을 완료 시점에 지우지 않기 위한 기준.
+    const gradedEssayId = essay.id;
+    const handwrittenDraftSavedAtAtStart = handwritten
+      ? parseHandwrittenDraftMap(localStorage.getItem(HANDWRITTEN_DRAFT_KEY))[essay.id]?.savedAt ?? ""
+      : "";
+    let keptEditedDraft = false;
     const seconds = timer.elapsedNow();
     const timed = seconds > 0;
     if (timed) timer.pause();
@@ -258,24 +393,36 @@ export default function EssayTab({
           : s.usage,
       }));
       if (!handwritten) {
+        // 배치 74: 채점 시작 텍스트와 완료 시점 초안이 같을 때만 지운다.
+        // 채점 중 고친 답안은 초안으로 남긴다.
         try {
-          const map = upsertEssayDraft(
-            parseEssayDraftMap(localStorage.getItem(DRAFT_KEY)),
-            essay.id,
-            "",
-            new Date().toISOString(),
-          );
-          localStorage.setItem(DRAFT_KEY, JSON.stringify(map));
+          const map = parseEssayDraftMap(localStorage.getItem(DRAFT_KEY));
+          const currentDraftText = map[gradedEssayId]?.text ?? "";
+          if (shouldClearDraftAfterGrade(text, currentDraftText)) {
+            localStorage.setItem(DRAFT_KEY, JSON.stringify(
+              upsertEssayDraft(map, gradedEssayId, "", new Date().toISOString()),
+            ));
+            if (essayId === gradedEssayId) {
+              answerBaseSavedAtRef.current = "";
+              setDraftSavedAt("");
+            }
+          } else {
+            keptEditedDraft = true;
+          }
         } catch { /* 채점 기록이 이미 저장됐으므로 초안 정리 실패는 무시 */ }
-        setDraftSavedAt("");
       } else {
         // 채점 기록에 전사·메모·펜 획이 저장됐으므로 자필 초안은 비운다.
+        // 단, 채점 중 전사·메모를 고쳐 초안이 새로 저장됐으면 남긴다(배치 74).
         try {
-          const map = removeHandwrittenDraft(
-            parseHandwrittenDraftMap(localStorage.getItem(HANDWRITTEN_DRAFT_KEY)),
-            essay.id,
-          );
-          localStorage.setItem(HANDWRITTEN_DRAFT_KEY, JSON.stringify(map));
+          const map = parseHandwrittenDraftMap(localStorage.getItem(HANDWRITTEN_DRAFT_KEY));
+          const current = map[gradedEssayId];
+          if (!current || current.savedAt === handwrittenDraftSavedAtAtStart) {
+            localStorage.setItem(HANDWRITTEN_DRAFT_KEY, JSON.stringify(
+              removeHandwrittenDraft(map, gradedEssayId),
+            ));
+          } else {
+            keptEditedDraft = true;
+          }
         } catch { /* 채점 기록이 이미 저장됐으므로 초안 정리 실패는 무시 */ }
         // 채점 후에도 페이지 위에서 메모·펜 획을 이어 붙여 이 기록에 저장할 수 있게 한다.
         setMemoEditing({
@@ -287,8 +434,10 @@ export default function EssayTab({
         });
       }
       setViewAnswerId(recordId);
-      if (data.note) setNote(data.note);
-      if (timed) {
+      if (keptEditedDraft) {
+        setNote("채점 중 수정한 답안은 초안으로 남겼습니다. 채점된 답안과 다릅니다.");
+      } else if (data.note) setNote(data.note);
+      if (timed && !keptEditedDraft) {
         setNote(
           `답안 훈련 기록: ${formatClock(seconds)} 소요 (제한 ${limitMinutes}분). 첨삭 채점 결과를 아래에서 확인하세요.`,
         );
@@ -348,8 +497,13 @@ export default function EssayTab({
     setEssayId(id);
     setAnswerText("");
     setDraftSavedAt("");
+    answerBaseSavedAtRef.current = "";
+    setAnswerConflict(null);
+    setModelDraft(null);
+    setModelBase("");
+    setModelBaseWarning(false);
     setMemoEditing(null);
-    clearFormDraft("essay");
+    clearFormDraftGuarded();
     setForm({ ...form, title: "", prompt: "", modelAnswer: "" });
     setRubricDrafts([{ name: "", maxScore: 10, axis: "law", keywords: "", legalBasis: "" }]);
     setShowForm(false);
@@ -358,6 +512,31 @@ export default function EssayTab({
   return (
     <section className="tab-section">
       <h2>2차 논술</h2>
+      {formConflictBanner}
+      {otherModelDraftId && (
+        <div className="banner" role="status">
+          다른 문항의 모범답안 편집 초안이 보관돼 있습니다.{" "}
+          <button type="button" className="primary" onClick={() => switchEssay(otherModelDraftId)}>
+            그 문항으로 이동해 초안 복원
+          </button>
+        </div>
+      )}
+      {answerConflict && (
+        <div className="banner" role="alert">
+          다른 탭에서 이 문항 답안 초안이 더 최근에 저장됐습니다. 지금 입력은
+          아직 초안에 덮어쓰지 않았습니다.{" "}
+          <button type="button" className="primary" onClick={() => {
+            setAnswerText(answerConflict.text);
+            answerBaseSavedAtRef.current = answerConflict.savedAt;
+            setDraftSavedAt(answerConflict.savedAt);
+            setAnswerConflict(null);
+            if (essay) delete pendingAnswerRef.current[essay.id];
+          }}>다른 탭 초안 불러오기</button>{" "}
+          <button type="button" className="ghost" onClick={() => applyAnswerText(answerText, true)}>
+            지금 입력으로 덮기
+          </button>
+        </div>
+      )}
       {/* 기본 흐름은 자필 답안 업로드다. 모의고사는 아래로 내리고
           문항 선택부터 바로 보이게 한다(배치 36). */}
       {(() => {
@@ -542,27 +721,99 @@ export default function EssayTab({
             </div>
             <p style={{ fontSize: 16 }}>{essay.prompt}</p>
             <div className="row">
-              <button className="ghost" onClick={() => setModelDraft(modelDraft === null ? (essay.modelAnswer ?? "") : null)}>
+              <button className="ghost" onClick={() => {
+                if (modelDraft !== null) { setModelDraft(null); return; }
+                const stored = parseModelDraft(loadFormDraft("model"));
+                if (stored && stored.editingId === essay.id) {
+                  restoreModelDraftFor(essay.id);
+                } else {
+                  setModelBase(essay.modelAnswer ?? "");
+                  setModelDraft(essay.modelAnswer ?? "");
+                  setModelBaseWarning(false);
+                  modelBaseSavedAtRef.current = "";
+                }
+              }}>
                 {essay.modelAnswer ? "모범답안·채점안 수정" : "모범답안·채점안 등록 (선택)"}
               </button>
               <button className="ghost" onClick={() => {
                 if (!window.confirm("이 논술 문항을 삭제할까요? 답안 기록은 남습니다.")) return;
                 const nextId = state.essays.find((e) => e.id !== essay.id)?.id ?? "";
                 update((s) => ({ ...s, essays: s.essays.filter((e) => e.id !== essay.id) }));
-                // 배치 64: 삭제한 문항 답안·초안이 다음 문항에 남지 않게 전환 절차를 재사용한다.
-                if (nextId) switchEssay(nextId);
-                else { setEssayId(""); setAnswerText(""); setModelDraft(null); setMemoEditing(null); setViewAnswerId(null); }
+                // 배치 74: 삭제한 문항의 모범답안 초안은 지운다.
+                const storedModel = parseModelDraft(loadFormDraft("model"));
+                if (storedModel && storedModel.editingId === essay.id) clearFormDraft("model");
+                delete pendingAnswerRef.current[essay.id];
+                setModelDraft(null);
+                if (nextId) {
+                  try { localStorage.setItem(LAST_ESSAY_KEY, nextId); } catch { /* 무시 */ }
+                  applyEssaySwitch(nextId, { skipPersistModel: true });
+                } else { setEssayId(""); setAnswerText(""); setMemoEditing(null); setViewAnswerId(null); }
               }}>문항 삭제</button>
             </div>
             {modelDraft !== null && (
               <div>
                 <label htmlFor="essay-model-draft">모범답안·학원 채점안 (개인 학습용으로 본인이 입력한 자료만)</label>
-                <textarea id="essay-model-draft" rows={6} value={modelDraft} onChange={(e) => setModelDraft(e.target.value)} />
-                <button className="primary" onClick={() => {
-                  update((s) => ({ ...s, essays: s.essays.map((e) => e.id === essay.id ? { ...e, modelAnswer: modelDraft.trim() || undefined } : e) }));
-                  setModelDraft(null);
-                  setNote("모범답안을 저장했습니다. 채점 결과에서 나란히 비교할 수 있습니다.");
-                }}>모범답안 저장</button>
+                {modelBaseWarning && (
+                  <div className="banner" role="alert">
+                    경고: 이 초안을 시작한 뒤 저장된 모범답안이 바뀌었습니다.
+                    초안의 기준본과 현재 저장본이 다르니, 저장하면 현재 저장본을
+                    초안 내용으로 덮습니다.
+                  </div>
+                )}
+                {modelConflict && (
+                  <div className="banner" role="alert">
+                    다른 탭에서 모범답안 초안이 더 최근에 저장됐습니다. 지금
+                    입력은 아직 초안에 덮어쓰지 않았습니다.{" "}
+                    <button type="button" className="primary" onClick={() => {
+                      const stored = parseModelDraft(modelConflict);
+                      if (stored && stored.editingId === essay.id) {
+                        setModelDraft(stored.text);
+                        setModelBase(stored.base);
+                        setModelBaseWarning(stored.base !== (essay.modelAnswer ?? ""));
+                        modelBaseSavedAtRef.current = stored.savedAt;
+                      } else if (stored) {
+                        switchEssay(stored.editingId);
+                      }
+                      delete pendingModelRef.current[essay.id];
+                      setModelConflict(null);
+                    }}>다른 탭 초안 불러오기</button>{" "}
+                    <button type="button" className="ghost" onClick={() => {
+                      persistModelDraft(modelDraft, modelBase, essay.id, true);
+                      delete pendingModelRef.current[essay.id];
+                    }}>지금 입력으로 덮기</button>
+                  </div>
+                )}
+                <textarea id="essay-model-draft" rows={6} value={modelDraft} onChange={(e) => {
+                  setModelDraft(e.target.value);
+                  // 배치 74: 입력마다 동기 저장해 탭 이동·새로고침에도 잇는다.
+                  persistModelDraft(e.target.value, modelBase, essay.id);
+                }} />
+                <p className="muted">편집 초안은 이 기기에 자동 보관됩니다. 저장하거나 버리면 초안은 지워집니다.</p>
+                <div className="row">
+                  <button className="primary" onClick={() => {
+                    if (modelConflict) {
+                      setNote("다른 탭 초안과 충돌 중입니다. 위 배너에서 불러오기나 덮기를 먼저 선택하세요.");
+                      return;
+                    }
+                    update((s) => ({ ...s, essays: s.essays.map((e) => e.id === essay.id ? { ...e, modelAnswer: modelDraft.trim() || undefined } : e) }));
+                    const storedModel = parseModelDraft(loadFormDraft("model"));
+                    if (storedModel && storedModel.editingId === essay.id) clearFormDraft("model");
+                    modelBaseSavedAtRef.current = "";
+                    setModelDraft(null);
+                    setModelBaseWarning(false);
+                    setNote("모범답안을 저장했습니다. 채점 결과에서 나란히 비교할 수 있습니다.");
+                  }}>모범답안 저장</button>
+                  <button className="ghost" onClick={() => {
+                    if (!modelConflict) {
+                      const storedModel = parseModelDraft(loadFormDraft("model"));
+                      if (storedModel && storedModel.editingId === essay.id) clearFormDraft("model");
+                      modelBaseSavedAtRef.current = "";
+                    }
+                    setModelDraft(null);
+                    setModelBaseWarning(false);
+                    setModelConflict(null);
+                  }}>초안 버리기</button>
+                </div>
               </div>
             )}
             <details>

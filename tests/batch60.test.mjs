@@ -94,5 +94,8 @@ test("배치 60: PC 전용 레이아웃 규칙과 탭 식별자, 모바일 규�
   assert.match(css, /main\[data-tab="quiz"\] \.tab-section/);
   assert.match(css, /--shell-width:1600px/);
   assert.match(css, /\.law-search-sticky\{border-bottom:1px solid var\(--line\)\}/);
-  assert.doesNotMatch(css.slice(css.indexOf("배치 60")), /@media \(max-width:720px\)/);
+  // 배치 74: 법령 고정 바 결함 수정(top:69px)만 모바일 규칙 예외로 허용한다.
+  const after60 = css.slice(css.indexOf("배치 60"), css.indexOf("배치 74: 법령 검색 고정 바"));
+  assert.doesNotMatch(after60, /@media \(max-width:720px\)/);
+  assert.match(css, /@media \(max-width:720px\)\{\s*\n\s*\.law-search-sticky\{top:69px\}/);
 });

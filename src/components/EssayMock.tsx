@@ -45,6 +45,9 @@ export default function EssayMock({
   const [results, setResults] = useState<MockResult[] | null>(null);
   const [error, setError] = useState("");
   const submitting = useRef(false);
+  // 배치 74: 채점 중 답안 수정 감지용 최신 답안.
+  const answersRef = useRef(answers);
+  useEffect(() => { answersRef.current = answers; }, [answers]);
 
   const [savedDraft, setSavedDraft] = useState<MockDraft | null>(() =>
     typeof window === "undefined" ? null : parseMockDraft(localStorage.getItem(MOCK_DRAFT_KEY)),
@@ -92,8 +95,12 @@ export default function EssayMock({
   }
 
   function start() {
+    // 배치 74: 새로 시작 전 키를 다시 읽어 다른 탭이 쓴 초안까지
+    // 확인 대상에 넣는다(낡은 savedDraft로 확인 없이 지우지 않기).
+    const freshDraft = parseMockDraft(localStorage.getItem(MOCK_DRAFT_KEY));
+    if (freshDraft) setSavedDraft(freshDraft);
     // 이어풀기 초안이 있으면 확인 없이 지우지 않는다(배치 31).
-    if (savedDraft && !window.confirm("임시저장된 모의고사 답안이 있습니다. 새로 시작하면 그 답안은 지워집니다. 계속할까요?")) return;
+    if (freshDraft && !window.confirm("임시저장된 모의고사 답안이 있습니다. 새로 시작하면 그 답안은 지워집니다. 계속할까요?")) return;
     const questions = pickEssayMock(state.essays, Date.now() % 100000);
     if (questions.length === 0) return;
     setPicked(questions);
@@ -114,6 +121,7 @@ export default function EssayMock({
     setError("");
     const seconds = timer.elapsedNow();
     timer.pause();
+    const submittedAnswers = { ...answers };
     try {
       const graded: MockResult[] = [];
       const usages: { provider: string; tokensIn: number; tokensOut: number }[] = [];
@@ -160,8 +168,18 @@ export default function EssayMock({
           },
         ],
       }));
-      localStorage.removeItem(MOCK_DRAFT_KEY);
-      setSavedDraft(null);
+      // 배치 74: 채점 중 답안을 고쳤으면 초안을 지우지 않는다.
+      // 고친 답안은 초안 effect가 이미 저장했으니 이어풀기로 남긴다.
+      const editedDuringGrading = picked.some(
+        (e) => (answersRef.current[e.id] ?? "") !== (submittedAnswers[e.id] ?? ""),
+      );
+      if (editedDuringGrading) {
+        setSavedDraft(parseMockDraft(localStorage.getItem(MOCK_DRAFT_KEY)));
+        setError("채점 중 수정한 답안은 임시저장 초안으로 남겼습니다. 채점 결과는 제출 시점 답안 기준입니다.");
+      } else {
+        localStorage.removeItem(MOCK_DRAFT_KEY);
+        setSavedDraft(null);
+      }
       setResults(graded);
       setPicked(null);
     } catch (e) {
@@ -344,6 +362,7 @@ export default function EssayMock({
 
       {results && (
         <>
+          {error && <div className="banner" role="status">{error}</div>}
           <p>
             <strong>
               모의고사 결과{" "}

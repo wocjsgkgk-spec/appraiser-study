@@ -119,3 +119,16 @@ export function parseSyncRow(data: unknown): SyncRow | null {
 export function syncStateSummary(state: AppState): string {
   return `문제 ${state.questions.length}개 · 답안 ${state.answers.length}건 · 카드 ${state.cards.length}장 · 조문 ${state.statutes.length}개`;
 }
+
+/**
+ * 업로드 쓰기 방식(배치 74).
+ * - force: 확인 후 덮어쓰기(upsert)
+ * - base 있음: updated_at 조건부 PATCH(원자적 충돌 검사, 배치 68)
+ * - base 없음(첫 업로드): insert-only. 조회와 쓰기 사이에 다른
+ *   기기가 먼저 넣으면 PK 충돌 409로 막아 덮어쓰지 않는다.
+ */
+export type SyncWriteMode = "force-upsert" | "conditional-patch" | "insert-only";
+export function syncWriteMode(force: boolean, baseUpdatedAt: string | null): SyncWriteMode {
+  if (force) return "force-upsert";
+  return baseUpdatedAt ? "conditional-patch" : "insert-only";
+}

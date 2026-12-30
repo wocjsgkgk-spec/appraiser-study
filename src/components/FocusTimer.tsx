@@ -18,7 +18,7 @@ import {
   type PomodoroDuration,
   type PomodoroState,
 } from "@/lib/cockpit";
-import { uid, type Updater } from "./shared";
+import type { Updater } from "./shared";
 import { focusPillMode } from "@/lib/batch41";
 
 const STORAGE_KEY = "appraiser-pomodoro-v1";
@@ -76,8 +76,14 @@ export default function FocusTimer({ update }: { update: Updater }) {
     loggedEndsAt.current = timer.endsAt;
     const completion = pomodoroCompletion(timer, now);
     if (completion.action === "log") {
-      const log = pomodoroStudyLog(timer, completion.logDateKey, uid());
-      update((s) => ({ ...s, studyLogs: [...(s.studyLogs ?? []), log] }));
+      // 배치 74: 로그 id를 종료 예정 시각으로 결정적으로 만들어,
+      // 여러 탭이 같은 세션 완료를 기록해도 중복이 쌓이지 않게 한다.
+      const log = pomodoroStudyLog(timer, completion.logDateKey, `pomodoro-${timer.endsAt}`);
+      update((s) =>
+        (s.studyLogs ?? []).some((l) => l.id === log.id)
+          ? s
+          : { ...s, studyLogs: [...(s.studyLogs ?? []), log] },
+      );
       setNotice(`집중 ${timer.durationMinutes}분 완료 — 공부 시간 기록에 반영했습니다. 잠깐 쉬세요.`);
       void celebrate();
     } else {

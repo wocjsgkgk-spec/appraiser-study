@@ -24,7 +24,7 @@ import { hashForAction, parseHashAction, type QuizIntentMode } from "@/lib/batch
 import { searchAll } from "@/lib/search";
 import { parseImportedState } from "@/lib/store";
 import { mergeSyncDownload } from "@/lib/batch63";
-import { createSaveSerializer, initialRawCandidates, loadStateFromIdb, saveStateToIdb } from "@/lib/idbStore";
+import { createSaveSerializer, initialRawCandidates, loadStateFromIdbResult, saveStateToIdb } from "@/lib/idbStore";
 import { celebrate } from "@/lib/celebrate";
 import { focusGoalKey, focusHeadline, normalizeFocusGoal } from "@/lib/focusGoal";
 const MobileSheet = dynamic(() => import("@/components/MobileSheet"));
@@ -181,8 +181,11 @@ export default function Home() {
   const [auth, setAuth] = useState<{
     gateEnabled: boolean;
     authed: boolean;
+    misconfigured?: boolean;
     limits: { dailyCallLimit: number; monthlyTokenLimit: number };
   } | null>(null);
+  // 배치 74: IndexedDB 읽기 오류 시 샘플을 저장하지 않고 멈춘다.
+  const [loadError, setLoadError] = useState(false);
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
@@ -346,8 +349,22 @@ export default function Home() {
     let cancelled = false;
     (async () => {
       // IndexedDB 우선, 손상됐으면 localStorage 정상본으로 폴백한다(배치 27).
-      const idbRaw = await loadStateFromIdb();
-      const localRaw = localStorage.getItem(STORAGE_KEY);
+      // 배치 74: 읽기 오류(empty와 구분)인데 폴백본도 없으면 샘플
+      // 상태를 만들거나 저장하지 않고 재시도 안내로 멈춘다. 오류를
+      // 빈 저장소로 오인해 실제 기록 위에 샘플을 쓰는 것을 막는다.
+      const idbResult = await loadStateFromIdbResult();
+      let localRaw: string | null = null;
+      let localError = false;
+      try { localRaw = localStorage.getItem(STORAGE_KEY); } catch { localError = true; }
+      if (cancelled) return;
+      if ((idbResult.status === "error" || localError) && !localRaw && idbResult.status !== "value") {
+        setLoadError(true);
+        return;
+      }
+      if (idbResult.status === "error" && localRaw) {
+        setStorageError("IndexedDB를 읽지 못해 localStorage 보관본으로 시작했습니다. 최신 기록이 아닐 수 있으니 백업이 있으면 대조하세요.");
+      }
+      const idbRaw = idbResult.status === "value" ? idbResult.raw : null;
       const candidates = initialRawCandidates(idbRaw, localRaw);
       if (cancelled) return;
       if (candidates.length === 0) {
@@ -501,12 +518,15 @@ export default function Home() {
           const capturedRevision = revisionRef.current;
           const capturedState = stateRef.current;
           let candidates: ReturnType<typeof initialRawCandidates> = [];
+          let idbReadError = false;
           try {
+            const idbResult = await loadStateFromIdbResult();
+            idbReadError = idbResult.status === "error";
             candidates = initialRawCandidates(
-              await loadStateFromIdb(),
+              idbResult.status === "value" ? idbResult.raw : null,
               localStorage.getItem(STORAGE_KEY),
             );
-          } catch { candidates = []; }
+          } catch { candidates = []; idbReadError = true; }
           const decision = reloadGuardDecision(
             capturedRevision,
             revisionRef.current,
@@ -541,8 +561,18 @@ export default function Home() {
               return;
             } catch { /* 깨진 후보면 다음 후보를 본다 */ }
           }
-          // 읽을 수 있는 후보가 없으면 로컬 상태를 그대로 두고
-          // 취소했던 저장을 다시 예약한다(배너 상태는 유지).
+          // 배치 74: IndexedDB 읽기 오류면 실제 기록을 덮지 않게
+          // 배너를 유지하고 저장하지 않는다(다음 저장·버튼에서 재시도).
+          if (idbReadError) {
+            foreignSaveRef.current = true;
+            setForeignSave(true);
+            return;
+          }
+          // 읽을 수 있는 후보가 없으면 foreign-save를 해제하고
+          // 현재 상태를 직접 저장한다. 배너를 유지한 채 저장을 예약하면
+          // flush가 reloadLatest로 되돌아 무한 재시도가 된다.
+          foreignSaveRef.current = false;
+          setForeignSave(false);
           if (stateRef.current) getSaveDebounced().schedule(stateRef.current);
           return;
         }
@@ -672,13 +702,37 @@ export default function Home() {
         setAuth((a) => (a ? { ...a, authed: true } : a));
         setAuthError("");
       } else {
-        setAuthError("비밀번호가 다릅니다.");
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        setAuthError(data?.error ?? "비밀번호가 다릅니다.");
       }
     } catch {
       setAuthError("서버에 연결하지 못했습니다. 잠시 후 다시 시도하세요.");
     } finally {
       setAuthBusy(false);
     }
+  }
+
+  if (loadError) {
+    return (
+      <>
+        <AppHeader />
+        <main id="main">
+          <div className="card" role="alert">
+            <h2 style={{ marginTop: 0 }}>저장된 학습 데이터를 읽지 못했습니다</h2>
+            <p className="muted">
+              브라우저 저장소(IndexedDB)를 읽는 중 오류가 발생해, 실제 기록을
+              덮지 않도록 샘플 데이터로 시작하지 않고 멈췄습니다. 기록이
+              지워진 것은 아닙니다. 브라우저를 다시 열거나 아래 버튼으로
+              다시 시도하세요. 계속 실패하면 백업 JSON이 있는지 확인하고,
+              브라우저 저장 공간·사이트 데이터 설정을 점검하세요.
+            </p>
+            <button type="button" className="primary" onClick={() => window.location.reload()}>
+              다시 시도
+            </button>
+          </div>
+        </main>
+      </>
+    );
   }
 
   if (!state || !auth) {
@@ -773,10 +827,17 @@ export default function Home() {
           서버 인증 상태를 확인하지 못했습니다. 학습 데이터는 이 브라우저에 그대로
           있고, AI 채점·동기화는 연결이 돌아오면 다시 시도하세요.
         </div>
+      ) : auth.misconfigured ? (
+        <div className="banner danger" role="alert">
+          서버 인증이 설정되지 않아 AI 채점·동기화 등 API가 닫혀 있습니다(503).
+          환경변수 APP_PASSWORD를 등록한 뒤 재배포하세요. 학습 데이터는 이
+          브라우저에 그대로 있습니다.
+        </div>
       ) : !auth.gateEnabled && (
         <div className="banner">
-          로컬 개발 모드: 환경변수 APP_PASSWORD가 없어 비밀번호 게이트가 꺼져
-          있습니다. 배포할 때는 반드시 설정하세요.
+          로컬 개발 모드: APP_ALLOW_NO_PASSWORD 명시 허용으로 비밀번호 게이트가
+          꺼져 있습니다. 배포 환경에서는 이 허용이 무시되고 APP_PASSWORD가
+          없으면 API가 닫힙니다.
         </div>
       )}
       <nav ref={navRef} className="tabs" aria-label="학습 메뉴" title={SHORTCUT_HINT}>

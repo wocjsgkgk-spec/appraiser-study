@@ -16,7 +16,7 @@ import { readiness } from "@/lib/readiness";
 import { dataQuality, weeklyReview } from "@/lib/review";
 import { applyAttemptToWrongNotes, choiceOrder, subjectStats } from "@/lib/quiz";
 import { isCorrectAnswer } from "@/lib/gichul";
-import { originalGrade } from "@/lib/batch71";
+import { originalGrade, originalGradeLabel } from "@/lib/batch71";
 import type { AppState, MockExamRecord, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 import {
@@ -139,9 +139,11 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
             100,
         );
 
-  function beginTimer(startedAtMs: number) {
-    startedAt.current = startedAtMs;
-    setSeconds(Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000)));
+  function beginTimer(startedAtMs: number, elapsedSeconds = 0) {
+    // 배치 74: 이어풀기는 누적 경과 초부터 다시 센다(자리 비운 시간 제외).
+    startedAt.current = Date.now() - elapsedSeconds * 1000;
+    void startedAtMs;
+    setSeconds(elapsedSeconds);
     if (timer.current) clearInterval(timer.current);
     // 숨긴 탭에서 interval이 늦어져도 실제 경과 시간을 쓴다.
     timer.current = setInterval(
@@ -166,6 +168,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     submittedRef.current = false;
     setExam(picked);
     setAnswers({});
+    examStartedAtRef.current = Date.now();
     beginTimer(Date.now());
   }
 
@@ -178,22 +181,31 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     submittedRef.current = false;
     setExam(picked);
     setAnswers(savedDraft.answers);
+    examStartedAtRef.current = savedDraft.startedAt;
     setMockLimit(savedDraft.limitMinutes);
-    beginTimer(savedDraft.startedAt);
+    // 구버전 초안은 마지막 저장 시점까지의 경과로 추정한다.
+    const legacyMs = savedDraft.savedAt ? Date.parse(savedDraft.savedAt) - savedDraft.startedAt : 0;
+    const legacyElapsed = Number.isFinite(legacyMs) ? Math.max(0, Math.floor(legacyMs / 1000)) : 0;
+    beginTimer(savedDraft.startedAt, savedDraft.elapsedSeconds ?? legacyElapsed);
   }
 
   // 진행 중 답안을 초안으로 저장한다. 제출·취소하면 지운다.
+  // 배치 74: 누적 경과 초도 함께 저장한다(5초 간격 갱신).
+  const examStartedAtRef = useRef(0);
   useEffect(() => {
     if (!exam) return;
+    if (!examStartedAtRef.current) examStartedAtRef.current = Date.now() - seconds * 1000;
+    if (seconds % 5 !== 0 && Object.keys(answers).length === 0) return;
     const draft: FirstMockDraft = {
       questionIds: exam.map((q) => q.id),
       answers,
       limitMinutes: mockLimit,
-      startedAt: startedAt.current || Date.now(),
+      startedAt: examStartedAtRef.current,
       savedAt: new Date().toISOString(),
+      elapsedSeconds: seconds,
     };
     try { localStorage.setItem(FIRST_MOCK_DRAFT_KEY, serializeFirstMockDraft(draft)); } catch { /* 무시 */ }
-  }, [exam, answers, mockLimit]);
+  }, [exam, answers, mockLimit, seconds]);
 
   function submitExam(auto = false) {
     if (!exam || submittedRef.current) return;
@@ -547,6 +559,9 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
                   <p>
                     <span className="badge">{q.subject}</span> {i + 1}. {q.stem}{" "}
                     {correct ? <span className="badge good">정답</span> : <span className="badge danger">오답</span>}
+                    {q.needsOriginal && (
+                      <> <span className="badge law">{originalGradeLabel(originalGrade(q)) || "원본확인 필요"}</span></>
+                    )}
                   </p>
                   <p className="muted" style={{ marginBottom: 0 }}>
                     내 답: {mine === undefined ? "미답" : `${displayNo(mine)}. ${q.choices[mine]}`}

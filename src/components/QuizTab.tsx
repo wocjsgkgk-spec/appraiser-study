@@ -37,7 +37,8 @@ import { explanationFilterApplies, searchTargetPool, unitOptionsForPool } from "
 import { reconcileQuizFilters } from "@/lib/batch64";
 import { applyOriginalFilter, originalGrade, originalGradeLabel, type OriginalFilter, type QuizIntentMode } from "@/lib/batch71";
 import { loadTabWorkState, saveTabWorkState } from "@/lib/batch72";
-import { clearFormDraft, loadFormDraft, saveFormDraft } from "@/lib/batch73";
+import { loadFormDraft } from "@/lib/batch73";
+import { useFormDraftSaver } from "./useFormDraft";
 
 type Mode = QuizMode;
 
@@ -65,8 +66,8 @@ export default function QuizTab({
   // 배치 73: 작성 중 폼 초안을 기기 로컬에 보관해 탭 이동·새로고침에도 잇는다.
   const [restoredForm] = useState(() => loadFormDraft("quiz"));
   const [showForm, setShowForm] = useState(Boolean(restoredForm));
-  const [form, setForm] = useState(() => {
-    const f = (restoredForm?.fields ?? {}) as Record<string, unknown>;
+  const parseQuizForm = (fields: Record<string, unknown>) => {
+    const f = fields;
     return {
       subject: (SUBJECTS_1 as readonly string[]).includes(String(f.subject)) ? (f.subject as Subject1) : ("민법" as Subject1),
       stem: typeof f.stem === "string" ? f.stem : "",
@@ -78,15 +79,25 @@ export default function QuizTab({
       difficulty: (["", "하", "중", "상"].includes(String(f.difficulty)) ? f.difficulty : "") as "" | "하" | "중" | "상",
       acceptedAnswers: Array.isArray(f.acceptedAnswers) ? f.acceptedAnswers.filter((n): n is number => typeof n === "number") : [] as number[],
     };
-  });
+  };
+  const [form, setForm] = useState(() => parseQuizForm(restoredForm?.fields ?? {}));
   const [editingId, setEditingId] = useState<string | null>(
     restoredForm?.editingId && state.questions.some((q) => q.id === restoredForm.editingId)
       ? restoredForm.editingId : null,
   );
-  useEffect(() => {
-    const meaningful = Boolean(form.stem.trim() || form.choices.some((c) => c.trim()) || form.explanation.trim() || form.unit.trim() || form.year.trim());
-    saveFormDraft("quiz", { ...form }, meaningful, editingId);
-  }, [form, editingId]);
+  // 배치 74: 마운트 첫 저장 건너뜀 + 다중 탭 초안 가드(배너).
+  const { conflictBanner: formConflictBanner, clearDraft: clearFormDraftGuarded } = useFormDraftSaver({
+    kind: "quiz",
+    fields: { ...form },
+    meaningful: Boolean(form.stem.trim() || form.choices.some((c) => c.trim()) || form.explanation.trim() || form.unit.trim() || form.year.trim()),
+    editingId,
+    restoredSavedAt: restoredForm?.savedAt ?? "",
+    applyStored: (draft) => {
+      setForm(parseQuizForm(draft.fields));
+      setEditingId(draft.editingId && state.questions.some((q) => q.id === draft.editingId) ? draft.editingId : null);
+      setShowForm(true);
+    },
+  });
   const [confidence, setConfidence] = useState<Confidence>("sure");
   const [unitFilter, setUnitFilter] = useState(restoredQuiz?.unitFilter ?? "");
   // 배치 61: 해설 메모 유무 필터(모든 모드에 똑같이 적용).
@@ -192,6 +203,8 @@ export default function QuizTab({
       setUnitFilter("");
       setYearFilter("");
       setExplanationFilter("all");
+      // 배치 74: 원본확인 필터가 남아 검색한 문제가 풀에서 빠지지 않게 한다.
+      setOriginalFilter("all");
       setIndex(target.index);
       setPicked(null);
       setPickedQuestionId(null);
@@ -313,7 +326,7 @@ export default function QuizTab({
     }));
     setForm({ ...form, stem: "", choices: ["", "", "", "", ""], explanation: "", unit: "", year: "", difficulty: "", acceptedAnswers: [] });
     setEditingId(null);
-    clearFormDraft("quiz");
+    clearFormDraftGuarded();
     setShowForm(false);
     setMessage(editingId ? "문제를 수정했습니다." : "문제를 등록했습니다.");
   }
@@ -321,6 +334,7 @@ export default function QuizTab({
   return (
     <section className="tab-section">
       <h2>1차 객관식</h2>
+      {formConflictBanner}
       <details className="today-group quiz-filters">
         <summary>
           <span>풀기 모드 · 필터</span>

@@ -33,9 +33,14 @@ export interface FirstMockDraft {
   questionIds: string[];
   answers: Record<string, number>;
   limitMinutes: number;
-  /** 시작 시각(epoch ms). 이어풀 때 경과 시간을 복원한다. */
+  /** 시작 시각(epoch ms). 초안 만료·보기 씨앗 기준. */
   startedAt: number;
   savedAt: string;
+  /**
+   * 누적 경과 초(배치 74). 이어풀 때 자리 비운 시간을 제외하고
+   * 이 값부터 다시 센다. 구버전 초안에는 없을 수 있다.
+   */
+  elapsedSeconds?: number;
 }
 
 export const FIRST_MOCK_DRAFT_KEY = "appraiser-first-mock-draft-v1";
@@ -78,6 +83,10 @@ export function parseFirstMockDraft(
     return {
       questionIds,
       answers,
+      elapsedSeconds:
+        typeof data.elapsedSeconds === "number" && Number.isFinite(data.elapsedSeconds)
+          ? Math.min(86400, Math.max(0, Math.floor(data.elapsedSeconds)))
+          : undefined,
       limitMinutes:
         typeof data.limitMinutes === "number" && data.limitMinutes > 0
           ? Math.min(600, Math.floor(data.limitMinutes))
@@ -94,15 +103,27 @@ export function serializeFirstMockDraft(draft: FirstMockDraft): string {
   return JSON.stringify(draft);
 }
 
-/** 초안의 문항 중 지금도 등록돼 있는 것만 골라 이어풀 수 있는지 본다. */
-export function resumableMockQuestions<T extends { id: string }>(
+/**
+ * 초안의 문항 중 지금도 등록돼 있는 것만 골라 이어풀 수 있는지 본다.
+ * 배치 74: 표·수식이 비어 있는 원본확인(missing) 문항은 이어풀기에서도
+ * 제외한다(신규 출제 제외 규칙과 일치). 등급 판정은 batch71과 같은
+ * 자리표시 기준을 쓴다.
+ */
+export function resumableMockQuestions<
+  T extends { id: string; needsOriginal?: boolean; stem?: string; choices?: string[] },
+>(
   draft: FirstMockDraft,
   questions: T[],
 ): T[] {
   const byId = new Map(questions.map((q) => [q.id, q]));
   return draft.questionIds
     .map((id) => byId.get(id))
-    .filter((q): q is T => q !== undefined);
+    .filter((q): q is T => {
+      if (q === undefined) return false;
+      if (!q.needsOriginal) return true;
+      const text = `${q.stem ?? ""}\n${(q.choices ?? []).join("\n")}`;
+      return !(text.includes("[원문참조]") || text.includes("[원본 확인]") || text.includes("□"));
+    });
 }
 
 /**

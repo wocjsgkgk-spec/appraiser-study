@@ -22,15 +22,33 @@ function db(): Promise<IDBPDatabase> {
   return dbPromise;
 }
 
-/** IndexedDB에서 상태 JSON을 읽는다. 미지원·실패 시 null을 돌려 localStorage 폴백으로 이어진다. */
-export async function loadStateFromIdb(): Promise<string | null> {
-  if (typeof indexedDB === "undefined") return null;
+/**
+ * 배치 74: IndexedDB 읽기 결과를 빈 저장소/오류/값으로 구분한다.
+ * 오류를 빈 저장소로 오인하면 샘플 상태를 저장해 실제 기록을 덮을
+ * 수 있다. IndexedDB 미지원 환경은 localStorage 폴백이 저장소이므로
+ * empty로 본다(오류와 구분).
+ */
+export type IdbReadResult =
+  | { status: "empty" }
+  | { status: "error" }
+  | { status: "value"; raw: string };
+
+export async function loadStateFromIdbResult(): Promise<IdbReadResult> {
+  if (typeof indexedDB === "undefined") return { status: "empty" };
   try {
     const value = await (await db()).get(STORE, KEY);
-    return typeof value === "string" ? value : null;
+    return typeof value === "string" && value
+      ? { status: "value", raw: value }
+      : { status: "empty" };
   } catch {
-    return null;
+    return { status: "error" };
   }
+}
+
+/** IndexedDB에서 상태 JSON을 읽는다. 미지원·실패 시 null을 돌려 localStorage 폴백으로 이어진다. */
+export async function loadStateFromIdb(): Promise<string | null> {
+  const result = await loadStateFromIdbResult();
+  return result.status === "value" ? result.raw : null;
 }
 
 /** IndexedDB에 상태 JSON을 저장한다. 성공 여부를 돌려준다. */

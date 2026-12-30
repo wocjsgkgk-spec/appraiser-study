@@ -36,7 +36,7 @@ npm run build
 
 ## 인증과 저장
 
-- 단일 사용자 비밀번호 게이트: 환경변수 `APP_PASSWORD`를 설정하면 비밀번호를 묻고, 없으면 로컬 개발 모드로 표시하고 게이트 없이 동작한다. 배포할 때는 반드시 설정할 것. (게이트는 화면과 API 라우트를 막는 수준이며, 데이터 자체는 브라우저에 있다.)
+- 단일 사용자 비밀번호 게이트: 환경변수 `APP_PASSWORD`를 설정하면 비밀번호를 묻고, 없으면 API가 503으로 닫힌다(fail-closed). 로컬 개발에서만 `APP_ALLOW_NO_PASSWORD=1`로 명시 허용할 수 있으며 프로덕션/Vercel에서는 무시된다. 배포할 때는 반드시 설정할 것. (게이트는 화면과 API 라우트를 막는 수준이며, 데이터 자체는 브라우저에 있다.)
 - 데이터는 브라우저 IndexedDB(idb)에 저장되며 기존 localStorage 데이터는 첫 실행 때 자동 이전된다. 백업·사용량 탭에서 JSON 내보내기/가져오기로 백업·복원한다. 브라우저를 바꾸거나 기록을 지우면 사라지므로 주기적으로 내보낼 것.
 - **기기 간 동기화(Supabase, 선택)**: 설정하면 백업·사용량 탭에서 전체 데이터를 서버에 업로드/다운로드할 수 있다(자동 동기화 아님). 테이블은 `appraiser_state(id='main', state jsonb, updated_at)` 하나이며 RLS를 켜고 anon 정책을 만들지 않아, 접근은 서버 라우트(`/api/sync`, 비밀번호 게이트 인증 + 서비스롤 키)로만 된다. 다른 기기가 먼저 올렸으면 충돌을 알리고 서버 시각을 보여준다. 설정 순서는 아래 "연결 설정 순서"와 `docs/supabase-schema.sql` 참조.
 
@@ -46,7 +46,7 @@ npm run build
 
 | 변수 | 용도 |
 |---|---|
-| `APP_PASSWORD` | 단일 사용자 비밀번호. 비우면 로컬 개발 모드 |
+| `APP_PASSWORD` | 단일 사용자 비밀번호. 비우면 API 503(fail-closed). 로컬 전용 허용은 `APP_ALLOW_NO_PASSWORD=1` |
 | `LOCAL_AI_BASE_URL` / `LOCAL_AI_MODEL` | 로컬 AI(Magnitude 등 OpenAI 호환) 주소·모델, AI 1순위. 자체 호스팅·터널에서 동작(Vercel은 내 PC localhost 도달 불가) |
 | `LOCAL_AI_API_KEY` | 로컬 AI 키(선택) |
 | `GEMINI_API_KEY` | AI 채점 2순위(무료 우선) |

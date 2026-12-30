@@ -3,6 +3,7 @@ import { localDateKey } from "./exam.ts";
 import { finalGradeTotal } from "./score.ts";
 import { isValidDateKey } from "./batch30.ts";
 import { coreAttempts } from "./quiz.ts";
+import { isSuspendedCard } from "./cards.ts";
 
 /** 배치 24: 7일 학습 계획표·복습 예보·주간 페이스. 합격 예측이 아닌 계획 보조다. */
 
@@ -24,6 +25,7 @@ export function reviewForecast(state: AppState, today: string, days = 7): { date
   const out = Array.from({ length: days }, (_, i) => ({ date: addDaysKey(today, i), count: 0 }));
   const index = new Map(out.map((d, i) => [d.date, i]));
   for (const card of state.cards) {
+    if (isSuspendedCard(card)) continue; // 배치 74: 유예 카드는 예보에서 제외
     if (card.dueDate <= today) out[0].count += 1;
     else if (index.has(card.dueDate)) out[index.get(card.dueDate)!].count += 1;
   }

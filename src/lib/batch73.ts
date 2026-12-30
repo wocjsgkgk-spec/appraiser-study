@@ -91,6 +91,49 @@ export function loadFormDraft(kind: FormDraftKind): FormDraft | null {
   }
 }
 
+export type FormDraftSaveResult =
+  | { status: "saved"; savedAt: string }
+  | { status: "conflict"; savedAt: string; stored: FormDraft }
+  | { status: "error"; savedAt: string };
+
+/**
+ * 배치 74: 다중 탭 폼 초안 쓰기 가드. 불러온 시점(baseSavedAt)보다
+ * 저장소 항목이 새롭고 내용이 다르면 덮지 않고 conflict와 저장본을
+ * 돌려준다(호출부가 불러오기/덮기 배너를 띄운다). force면 덮는다.
+ */
+export function saveFormDraftGuarded(
+  kind: FormDraftKind,
+  fields: Record<string, unknown>,
+  meaningful: boolean,
+  editingId: string | null | undefined,
+  baseSavedAt: string,
+  force = false,
+): FormDraftSaveResult {
+  const savedAt = new Date().toISOString();
+  if (typeof window === "undefined") return { status: "saved", savedAt };
+  try {
+    const map = parseFormDraftMap(localStorage.getItem(FORM_DRAFT_KEY));
+    const stored = map[kind];
+    if (!force && stored && stored.savedAt > baseSavedAt) {
+      const nextContent = meaningful
+        ? JSON.stringify({ fields, editingId: editingId ?? null })
+        : "";
+      const storedContent = JSON.stringify({
+        fields: stored.fields,
+        editingId: stored.editingId ?? null,
+      });
+      if (storedContent !== nextContent) {
+        return { status: "conflict", savedAt: baseSavedAt, stored };
+      }
+    }
+    const next = upsertFormDraft(map, kind, fields, savedAt, meaningful, editingId);
+    localStorage.setItem(FORM_DRAFT_KEY, JSON.stringify(next));
+    return { status: "saved", savedAt: meaningful ? savedAt : "" };
+  } catch {
+    return { status: "error", savedAt: baseSavedAt };
+  }
+}
+
 /** 폼 초안을 기기 로컬에 저장한다. 실패하면 false(호출부가 안내). */
 export function saveFormDraft(
   kind: FormDraftKind,

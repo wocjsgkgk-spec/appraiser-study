@@ -385,7 +385,13 @@ export default function HandwrittenPanel({
         ? `경고: 보관된 원본(${displayName})이 초안 기준 파일(${expectedName ?? "알 수 없음"})과 다를 수 있어 전사·메모·펜 획을 지우지 않고 유지했습니다. 같은 답안인지 확인하고, 다르면 새 파일을 직접 올려 주세요. `
         : `경고: 올린 파일(${displayName})이 기존 파일(${expectedName ?? "알 수 없음"})과 다를 수 있습니다. 메모·펜 획 위치가 이 파일과 맞지 않을 수 있으니 확인하세요. `;
     }
-    const keepTranscript = decision !== "reset" && Boolean(expectedName || expectedHash) && transcript.trim().length > 0;
+    // 배치 74: 자동 복원이 도는 동안 입력한 전사를 지우지 않는다.
+    // 클로저의 transcript가 아니라 최신 전사 ref로 판정한다.
+    const latestTranscript = latestDraftRef.current.transcript;
+    const typedDuringAccept = latestTranscript.trim().length > 0 && latestTranscript !== transcript;
+    const keepTranscript =
+      typedDuringAccept ||
+      (decision !== "reset" && Boolean(expectedName || expectedHash) && latestTranscript.trim().length > 0);
     if (!keepTranscript) setTranscript("");
     suppressDraftRef.current = false; // 새 파일부터는 새 작업 초안을 보관한다.
     setDraftFileName(displayName);
@@ -419,10 +425,16 @@ export default function HandwrittenPanel({
           hash: actualHash || undefined,
           files: files.map((f) => ({ name: f.name, type: f.type, blob: f })),
         });
+        // 배치 74: 초기화·파일 교체 뒤 늦게 끝난 저장이 원본을
+        // 되살리면 세대 검사로 다시 지운다.
+        if (gen !== fileGenRef.current) {
+          if (ok) await deleteHandwrittenFiles(essayId);
+          return;
+        }
         setStoredOriginal(ok);
         // 배치 73: 저장 실패를 숨기지 않는다. 새로고침하면 다시 올려야 한다.
         setOriginalError(ok ? "" : "자필 원본을 이 기기에 보관하지 못했습니다(브라우저 공간 부족 등). 새로고침하면 파일을 다시 올려야 하니, 전사·메모를 복사해 따로 보관하세요.");
-        if (ok) {
+        if (ok && gen === fileGenRef.current) {
           // 총 용량 예산 초과 시 오래된 원본부터 정리한다(지금 문항 제외).
           const entries = await listHandwrittenEntries();
           for (const id of planHandwrittenPrune(entries, HANDWRITTEN_BUDGET_BYTES, essayId)) {
@@ -460,6 +472,10 @@ export default function HandwrittenPanel({
           notice +
             "같은 파일을 다시 올려 기존 전사 초안을 유지했습니다. 추출 결과로 덮어쓰지 않았으니 필요하면 직접 수정하세요.",
         );
+      } else if (result.found && latestDraftRef.current.transcript.trim().length > 0) {
+        // 배치 74: 추출 중 입력한 전사를 추출 결과로 덮지 않는다.
+        setExtractState("found");
+        setMessage(notice + "추출이 끝났지만 입력 중인 전사를 유지했습니다. 필요하면 직접 수정하세요.");
       } else if (result.found) {
         setTranscript(result.text);
         setExtractState("found");

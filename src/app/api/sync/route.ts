@@ -1,11 +1,12 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { AUTH_COOKIE, isAuthed } from "@/lib/auth";
+import { AUTH_COOKIE, authBlock } from "@/lib/auth";
 import {
   MAX_SYNC_BYTES,
   hasSyncConflict,
   normalizeSupabaseUrl,
   parseSyncRow,
+  syncWriteMode,
   validateSyncPayload,
 } from "@/lib/sync";
 
@@ -58,8 +59,9 @@ async function fetchRow(cfg: { url: string; key: string }) {
 
 export async function GET() {
   const store = await cookies();
-  if (!isAuthed(store.get(AUTH_COOKIE)?.value)) {
-    return json({ error: "인증이 필요합니다." }, 401);
+  const block = authBlock(store.get(AUTH_COOKIE)?.value);
+  if (block) {
+    return json({ error: block.error }, block.status);
   }
   const cfg = supabaseConfig();
   if (!cfg) return json({ error: SETUP_HINT }, 501);
@@ -77,8 +79,9 @@ export async function GET() {
 
 export async function PUT(req: Request) {
   const store = await cookies();
-  if (!isAuthed(store.get(AUTH_COOKIE)?.value)) {
-    return json({ error: "인증이 필요합니다." }, 401);
+  const block = authBlock(store.get(AUTH_COOKIE)?.value);
+  if (block) {
+    return json({ error: block.error }, block.status);
   }
   const cfg = supabaseConfig();
   if (!cfg) return json({ error: SETUP_HINT }, 501);
@@ -115,7 +118,11 @@ export async function PUT(req: Request) {
     const now = new Date().toISOString();
     // 배치 68: base가 있으면 조건부 PATCH로 원자적으로 검사한다.
     // 조회 후 무조건 upsert하면 동시 업로드 둘 다 검사를 통과한다.
-    const conditional = !force && Boolean(baseUpdatedAt);
+    // 배치 74: base가 없는 첫 업로드는 insert-only로 쓴다. 조회와
+    // 쓰기 사이에 다른 기기가 먼저 넣으면 PK 충돌(409)이 나고,
+    // 그 행을 덮지 않고 충돌로 답한다.
+    const mode = syncWriteMode(force, baseUpdatedAt);
+    const conditional = mode === "conditional-patch";
     const res = conditional
       ? await fetch(
           `${cfg.url}/rest/v1/appraiser_state?id=eq.main&updated_at=eq.${encodeURIComponent(baseUpdatedAt as string)}`,
@@ -126,15 +133,34 @@ export async function PUT(req: Request) {
             cache: "no-store",
           },
         )
-      : await fetch(`${cfg.url}/rest/v1/appraiser_state?on_conflict=id`, {
-          method: "POST",
-          headers: {
-            ...headers(cfg.key),
-            Prefer: "resolution=merge-duplicates,return=representation",
-          },
-          body: JSON.stringify({ id: "main", state, updated_at: now }),
-          cache: "no-store",
-        });
+      : mode === "insert-only"
+        ? await fetch(`${cfg.url}/rest/v1/appraiser_state`, {
+            method: "POST",
+            headers: { ...headers(cfg.key), Prefer: "return=representation" },
+            body: JSON.stringify({ id: "main", state, updated_at: now }),
+            cache: "no-store",
+          })
+        : await fetch(`${cfg.url}/rest/v1/appraiser_state?on_conflict=id`, {
+            method: "POST",
+            headers: {
+              ...headers(cfg.key),
+              Prefer: "resolution=merge-duplicates,return=representation",
+            },
+            body: JSON.stringify({ id: "main", state, updated_at: now }),
+            cache: "no-store",
+          });
+    if (mode === "insert-only" && res.status === 409) {
+      const current = await fetchRow(cfg).catch(() => null);
+      return json(
+        {
+          error:
+            "다른 기기가 먼저 업로드했습니다. 서버 데이터를 먼저 다운로드하거나, 확인 후 덮어쓰세요.",
+          conflict: true,
+          serverUpdatedAt: current?.updatedAt ?? null,
+        },
+        409,
+      );
+    }
     if (conditional && res.ok) {
       const rows = await res.json().catch(() => null);
       if (!Array.isArray(rows) || rows.length === 0) {

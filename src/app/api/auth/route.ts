@@ -2,8 +2,10 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
   AUTH_COOKIE,
+  authMisconfigured,
   checkPassword,
   gateEnabled,
+  gateState,
   isAuthed,
   sessionToken,
   usageLimits,
@@ -12,16 +14,34 @@ import { pruneThrottle, throttleCheck, throttleFail, type ThrottleEntry } from "
 
 export async function GET() {
   const store = await cookies();
-  return NextResponse.json({
-    gateEnabled: gateEnabled(),
-    authed: isAuthed(store.get(AUTH_COOKIE)?.value),
-    limits: usageLimits(),
-  });
+  // 배치 74: APP_PASSWORD 누락 시 fail-open하지 않는다. 화면이
+  // 설정 오류를 표시할 수 있게 본문은 주되 상태는 503으로 닫는다.
+  const misconfigured = authMisconfigured();
+  return NextResponse.json(
+    {
+      gateEnabled: gateEnabled(),
+      gateState: gateState(),
+      misconfigured,
+      authed: isAuthed(store.get(AUTH_COOKIE)?.value),
+      limits: usageLimits(),
+      ...(misconfigured
+        ? { error: "서버 인증이 설정되지 않았습니다. 환경변수 APP_PASSWORD를 등록한 뒤 재배포하세요." }
+        : {}),
+    },
+    { status: misconfigured ? 503 : 200 },
+  );
 }
 
 const throttle = new Map<string, ThrottleEntry>();
 
 export async function POST(req: Request) {
+  // 배치 74: 설정 오류 상태에서는 로그인 자체를 503으로 닫는다.
+  if (authMisconfigured()) {
+    return NextResponse.json(
+      { ok: false, error: "서버 인증이 설정되지 않았습니다. 환경변수 APP_PASSWORD를 등록한 뒤 재배포하세요." },
+      { status: 503 },
+    );
+  }
   const key = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const now = Date.now();
   pruneThrottle(throttle, now);

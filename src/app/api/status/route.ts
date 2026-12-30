@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { AUTH_COOKIE, isAuthed } from "@/lib/auth";
+import { AUTH_COOKIE, authBlock } from "@/lib/auth";
 import { connectionStatus } from "@/lib/status";
 
 /**
@@ -9,10 +9,11 @@ import { connectionStatus } from "@/lib/status";
  */
 export async function GET() {
   const store = await cookies();
-  if (!isAuthed(store.get(AUTH_COOKIE)?.value)) {
+  const block = authBlock(store.get(AUTH_COOKIE)?.value);
+  if (block) {
     return NextResponse.json(
-      { error: "인증이 필요합니다." },
-      { status: 401, headers: { "Cache-Control": "no-store" } },
+      { error: block.error },
+      { status: block.status, headers: { "Cache-Control": "no-store" } },
     );
   }
   return NextResponse.json(connectionStatus(process.env), {

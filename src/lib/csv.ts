@@ -30,8 +30,10 @@ export function questionsToCsv(questions: Question[]): string {
       acceptedAnswers: (q.acceptedAnswers?.length ? q.acceptedAnswers : [q.answerIndex]).map((a) => a + 1).join("|"),
       explanation: q.explanation,
       unit: q.unit ?? "", year: q.year ? String(q.year) : "", difficulty: q.difficulty ?? "",
+      // 배치 74: 원본확인 표시가 CSV 왕복에서 사라지지 않게 한다.
+      needsOriginal: q.needsOriginal ? "1" : "",
     })),
-    ["subject", "stem", "choice1", "choice2", "choice3", "choice4", "choice5", "answer", "acceptedAnswers", "explanation", "unit", "year", "difficulty"],
+    ["subject", "stem", "choice1", "choice2", "choice3", "choice4", "choice5", "answer", "acceptedAnswers", "explanation", "unit", "year", "difficulty", "needsOriginal"],
   );
 }
 
@@ -74,6 +76,7 @@ export function parseQuestionsCsv(csv: string, makeId: () => string, now: string
       unit: cap(row.unit, 50) || undefined,
       year: Number(row.year) >= 1990 && Number(row.year) <= 2100 ? Math.floor(Number(row.year)) : undefined,
       difficulty: (["하", "중", "상"].includes(row.difficulty) ? row.difficulty : undefined) as Question["difficulty"],
+      needsOriginal: ["1", "true", "Y", "예"].includes((row.needsOriginal ?? "").trim()) || undefined,
     });
   }
   return { items, skipped };

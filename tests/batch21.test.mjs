@@ -55,7 +55,9 @@ test("집중 과제: 약한 과목·약점 항목·오답·카드를 짚는다",
     id: `at${i}`, questionId: "q1", subject: "민법", selected: 0,
     correct: i === 0, at: "2026-12-20T00:00:00.000Z",
   }));
-  state.wrongNotes = [{ questionId: "q1", wrongCount: 2, lastWrongAt: "2026-12-20T00:00:00.000Z", graduated: false }];
+  // 배치 74: 집중 과제 오답 수는 activeWrongQuestions 기준이라
+  // 실제 존재하는 문항 id를 써야 한다(삭제·관련 자격 문항 제외).
+  state.wrongNotes = [{ questionId: state.questions[0].id, wrongCount: 2, lastWrongAt: "2026-12-20T00:00:00.000Z", graduated: false }];
   state.answers = [gradedAnswer(), gradedAnswer({ id: "a2" })];
   state.essays = [{ id: "e1", subject: "감정평가실무", title: "t", prompt: "", rubric: [], source: "user", createdAt: "" }];
   state.cards = [{ id: "c1", front: "앞", back: "뒤", kind: "기타", intervalDays: 1, dueDate: "2026-12-21", reviews: 0, createdAt: "" }];

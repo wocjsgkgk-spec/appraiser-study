@@ -126,7 +126,10 @@ export function resolveAcceptedAnswers(
 export const WRONG_INTERVAL_LADDER = [1, 3, 7] as const;
 
 function wrongDue(at: string, intervalDays: number): string {
-  const day = /^\d{4}-\d{2}-\d{2}/.test(at) ? at.slice(0, 10) : todayKey(new Date(at));
+  // 배치 74: ISO 시각(UTC)의 날짜 부분을 그대로 쓰면 한국시간
+  // 자정 직후 풀이가 전날 기준으로 밀린다. 현지 날짜로 환산한다.
+  // 날짜만 있는 값은 그 날짜 그대로 쓴다.
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(at) ? at : todayKey(new Date(at));
   return addDays(day, intervalDays);
 }
 
