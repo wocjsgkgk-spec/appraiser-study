@@ -16,6 +16,7 @@ import { readiness } from "@/lib/readiness";
 import { dataQuality, weeklyReview } from "@/lib/review";
 import { applyAttemptToWrongNotes, choiceOrder, subjectStats } from "@/lib/quiz";
 import { isCorrectAnswer } from "@/lib/gichul";
+import { originalGrade } from "@/lib/batch71";
 import type { AppState, MockExamRecord, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 import {
@@ -98,9 +99,11 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
   // 실제 출제 풀 구성(배치 70): pickMockQuestions는 관련 자격(related)만 제외하고
   // 공식 기출·직접 작성 연습·직접 등록을 모두 포함한다. 안내 문구를 이 구성과 맞춘다.
   const mockPool = useMemo(() => {
-    const pool = { total: 0, official: 0, sample: 0, user: 0, related: 0 };
+    const pool = { total: 0, official: 0, sample: 0, user: 0, related: 0, missing: 0 };
     for (const q of state.questions) {
       if (q.source === "related") pool.related += 1;
+      // 배치 71: 표·수식 누락 원본확인 문항은 모의 출제에서 제외한다.
+      else if (originalGrade(q) === "missing") pool.missing += 1;
       else { pool.total += 1; pool[q.source] += 1; }
     }
     return pool;
@@ -564,7 +567,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
           <>
             <p className="muted">
               출제 풀 {mockPool.total}문항(공식 기출 {mockPool.official} · 직접 작성 연습 {mockPool.sample} · 직접 등록 {mockPool.user})에서
-              과목 균형으로 최대 20문항을 냅니다. 관련 자격 기출 {mockPool.related}문항은 출제에서 제외합니다.
+              과목 균형으로 최대 20문항을 냅니다. 관련 자격 기출 {mockPool.related}문항과 표·수식이 비어 있는 원본확인 {mockPool.missing}문항은 출제에서 제외합니다.
               제출하면 오답 노트와 성적에 반영됩니다. 과목 40점 미만은 과락, 평균 60점 이상이 합격선 기준입니다(응시 연도 공고 확인).
             </p>
             {savedDraft && resumableMockQuestions(savedDraft, state.questions).length > 0 && (

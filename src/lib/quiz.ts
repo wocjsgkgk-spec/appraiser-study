@@ -1,5 +1,6 @@
 import type { Attempt, Confidence, Question, Subject1, WrongNote } from "./types.ts";
 import { SUBJECTS_1 } from "./types.ts";
+import { addDays, todayKey } from "./cards.ts";
 
 export interface SubjectStat {
   subject: Subject1;
@@ -117,9 +118,23 @@ export function resolveAcceptedAnswers(
 }
 
 /**
- * 풀이 결과를 오답 노트에 반영한다 (PRD 6.3).
- * 틀리면 수집, 애매·찍음으로 맞혀도 수집(uncertain), 확실히 맞히면 졸업.
- * 확신도를 안 넘기면 확실로 취급해 기존 동작을 유지한다.
+ * 오답 간격 복습 사다리(배치 71). 확실 정답을 간격을 두고
+ * 1일→3일→7일 뒤에 다시 확인하고, 마지막 단계를 넘기면 졸업한다.
+ * 같은 세션에서 방금 틀린 문항을 맞혀 바로 졸업하던 단기 기억
+ * 졸업을 막는다. 틀리면 처음(내일)으로, 애매 정답은 2일 뒤로 둔다.
+ */
+export const WRONG_INTERVAL_LADDER = [1, 3, 7] as const;
+
+function wrongDue(at: string, intervalDays: number): string {
+  const day = /^\d{4}-\d{2}-\d{2}/.test(at) ? at.slice(0, 10) : todayKey(new Date(at));
+  return addDays(day, intervalDays);
+}
+
+/**
+ * 풀이 결과를 오답 노트에 반영한다 (PRD 6.3, 배치 71 간격 복습).
+ * 틀리면 수집+내일, 애매·찍음 정답은 수집+2일 뒤,
+ * 확실 정답은 사다리를 한 칸 오르고 마지막 칸을 넘기면 졸업.
+ * 확신도를 안 넘기면 확실로 취급한다.
  */
 export function applyAttemptToWrongNotes(
   notes: WrongNote[],
@@ -130,30 +145,42 @@ export function applyAttemptToWrongNotes(
 ): WrongNote[] {
   const existing = notes.find((n) => n.questionId === questionId);
   if (!correct) {
+    const schedule = { dueDate: wrongDue(at, 1), intervalDays: 1, lastReviewedAt: at };
     if (existing) {
       return notes.map((n) =>
         n.questionId === questionId
-          ? { ...n, wrongCount: n.wrongCount + 1, lastWrongAt: at, graduated: false, uncertain: false, correctStreak: 0 }
+          ? { ...n, wrongCount: n.wrongCount + 1, lastWrongAt: at, graduated: false, uncertain: false, correctStreak: 0, ...schedule }
           : n,
       );
     }
-    return [...notes, { questionId, wrongCount: 1, lastWrongAt: at, graduated: false, correctStreak: 0 }];
+    return [...notes, { questionId, wrongCount: 1, lastWrongAt: at, graduated: false, correctStreak: 0, ...schedule }];
   }
   const uncertain = confidence === "vague" || confidence === "guess";
   if (uncertain) {
+    const schedule = { dueDate: wrongDue(at, 2), intervalDays: 2, lastReviewedAt: at };
     if (existing) {
       return notes.map((n) =>
         n.questionId === questionId
-          ? { ...n, graduated: false, uncertain: true, correctStreak: (n.correctStreak ?? 0) + 1 }
+          ? { ...n, graduated: false, uncertain: true, correctStreak: (n.correctStreak ?? 0) + 1, ...schedule }
           : n,
       );
     }
-    return [...notes, { questionId, wrongCount: 0, lastWrongAt: at, graduated: false, uncertain: true, correctStreak: 1 }];
+    return [...notes, { questionId, wrongCount: 0, lastWrongAt: at, graduated: false, uncertain: true, correctStreak: 1, ...schedule }];
   }
   if (existing && !existing.graduated) {
+    // 사다리: 현재 간격보다 큰 다음 칸으로. 마지막 칸(7일)을 이미
+    // 거쳤으면 졸업한다. 구버전 노트(간격 없음)는 첫 칸부터.
+    const current = existing.intervalDays ?? 0;
+    const next = WRONG_INTERVAL_LADDER.find((d) => d > current);
     return notes.map((n) =>
       n.questionId === questionId
-        ? { ...n, graduated: true, uncertain: false, correctStreak: (n.correctStreak ?? 0) + 1 }
+        ? next === undefined
+          ? { ...n, graduated: true, uncertain: false, correctStreak: (n.correctStreak ?? 0) + 1, lastReviewedAt: at }
+          : {
+              ...n, graduated: false, uncertain: false,
+              correctStreak: (n.correctStreak ?? 0) + 1,
+              dueDate: wrongDue(at, next), intervalDays: next, lastReviewedAt: at,
+            }
         : n,
     );
   }
@@ -255,8 +282,33 @@ export function activeWrongQuestions(
   questions: Question[],
   notes: WrongNote[],
 ): Question[] {
-  const active = new Set(
-    notes.filter((n) => !n.graduated).map((n) => n.questionId),
+  const byId = new Map(
+    notes.filter((n) => !n.graduated).map((n) => [n.questionId, n]),
   );
-  return questions.filter((q) => q.source !== "related" && active.has(q.id));
+  // 기한이 이른 순, 같으면 많이 틀린 순(배치 71). 기한 없는
+  // 구버전 노트는 오늘 기한으로 취급해 맨 앞에 둔다.
+  return questions
+    .filter((q) => q.source !== "related" && byId.has(q.id))
+    .sort((a, b) => {
+      const na = byId.get(a.id)!;
+      const nb = byId.get(b.id)!;
+      const dueA = na.dueDate ?? "";
+      const dueB = nb.dueDate ?? "";
+      if (dueA !== dueB) return dueA < dueB ? -1 : 1;
+      return nb.wrongCount - na.wrongCount;
+    });
+}
+
+/** 오늘 복습 기한이 된 오답(배치 71). 오늘 큐·콕핏 카운트용. */
+export function dueWrongQuestions(
+  questions: Question[],
+  notes: WrongNote[],
+  today: string,
+): Question[] {
+  const due = new Set(
+    notes
+      .filter((n) => !n.graduated && (!n.dueDate || n.dueDate <= today))
+      .map((n) => n.questionId),
+  );
+  return activeWrongQuestions(questions, notes).filter((q) => due.has(q.id));
 }

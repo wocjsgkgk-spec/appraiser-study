@@ -6,6 +6,7 @@ import { normalizePlanChecks } from "./batch24.ts";
 import { checkBackupShape } from "./batch25.ts";
 import { isValidDateKey } from "./batch30.ts";
 import { clampNumber } from "./batch31.ts";
+import { unwrapBackup } from "./batch71.ts";
 import {
   SUBJECTS_1,
   SUBJECTS_2,
@@ -141,9 +142,12 @@ function normalizeGrade(v: unknown): AppState["answers"][number]["grade"] {
 }
 
 export function parseImportedState(json: string): AppState {
+  // 배치 71: 초안 포함 봉투 백업이면 상태 본문만 꺼내 읽는다.
+  // 구버전 백업(상태만 있는 JSON)은 그대로 통과한다.
+  const { stateJson } = unwrapBackup(json);
   let data: unknown;
   try {
-    data = JSON.parse(json);
+    data = JSON.parse(stateJson);
   } catch {
     throw new Error("JSON 형식이 아닙니다.");
   }
@@ -213,7 +217,17 @@ export function parseImportedState(json: string): AppState {
         back: str(c.back).slice(0, 10000),
         kind: str(c.kind).slice(0, 50) || "일반",
         intervalDays: Math.floor(clampNumber(c.intervalDays, 1, 3650, 1)),
-        dueDate: isValidDateKey(c.dueDate) ? (c.dueDate as string) : "1970-01-01",
+        // 배치 71: 구버전 유예 센티넬(9999-12-31)은 suspended 필드로 옮기고
+        // 기한은 오늘 이전 날짜로 되돌려 해제 시 바로 큐에 오게 한다.
+        dueDate:
+          typeof c.dueDate === "string" && c.dueDate >= "9999-12-31"
+            ? "1970-01-01"
+            : isValidDateKey(c.dueDate) ? (c.dueDate as string) : "1970-01-01",
+        suspended:
+          c.suspended === true ||
+          (typeof c.dueDate === "string" && c.dueDate >= "9999-12-31")
+            ? true
+            : undefined,
         reviews: Math.floor(clampNumber(c.reviews, 0, 100000, 0)),
         lastRating: (["unknown", "vague", "known"].includes(String(c.lastRating)) ? c.lastRating : undefined) as AppState["cards"][number]["lastRating"],
         createdAt: str(c.createdAt),
@@ -337,6 +351,13 @@ export function parseImportedState(json: string): AppState {
           reason: WRONG_REASONS.includes(n.reason as WrongReason) ? (n.reason as WrongReason) : undefined,
           uncertain: n.uncertain === true,
           correctStreak: Math.floor(clampNumber(n.correctStreak, 0, 100000, 0)),
+          // 배치 71 간격 복습 필드. 깨진 값은 버려 오늘 기한으로 취급한다.
+          dueDate: isValidDateKey(n.dueDate) ? (n.dueDate as string) : undefined,
+          intervalDays:
+            typeof n.intervalDays === "number" && n.intervalDays > 0
+              ? Math.floor(clampNumber(n.intervalDays, 1, 365, 1))
+              : undefined,
+          lastReviewedAt: typeof n.lastReviewedAt === "string" ? n.lastReviewedAt.slice(0, 40) : undefined,
         };
         const prev = byQuestion.get(note.questionId);
         // 배치 70: 중복 오답은 졸업한 최신 기록이 옛 미졸업 기록에
@@ -480,6 +501,7 @@ export function exportState(state: AppState): string {
     cards: state.cards.map((c) => ({
       id: c.id, front: c.front, back: c.back, kind: c.kind,
       intervalDays: c.intervalDays, dueDate: c.dueDate, reviews: c.reviews,
+      suspended: c.suspended,
       lastRating: c.lastRating, createdAt: c.createdAt, fsrs: c.fsrs,
     })),
     answers: state.answers.map((a) =>

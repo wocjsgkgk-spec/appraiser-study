@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  SUSPENDED_DUE_DATE,
   dueCards,
   editCard,
   isSuspendedCard,
@@ -30,7 +29,9 @@ test("배치 70c: 유예 카드는 복습 큐에서 빠지고 해제하면 오�
   const today = "2026-12-30";
   const suspended = suspendCard(card());
   assert.equal(isSuspendedCard(suspended), true);
-  assert.equal(suspended.dueDate, SUSPENDED_DUE_DATE);
+  // 배치 71: 정식 suspended 필드로 표시하고 기한은 건드리지 않는다
+  assert.equal(suspended.suspended, true);
+  assert.equal(suspended.dueDate, "2026-12-30");
   // 간격·FSRS·복습 횟수는 유예해도 그대로다
   assert.equal(suspended.intervalDays, 7);
   assert.deepEqual(suspended.fsrs, card().fsrs);
@@ -85,7 +86,7 @@ test("배치 70c: 1차 모의 리뷰·네비게이터·미답 경고·풀 안내
   assert.match(stats, /submitExam\(true\)/);
   assert.match(stats, /onClick=\{\(\) => submitExam\(\)\}/);
   // 풀 안내가 실제 구성(관련 제외, 연습 포함)과 일치
-  assert.match(stats, /관련 자격 기출 \{mockPool\.related\}문항은 출제에서 제외/);
+  assert.match(stats, /관련 자격 기출 \{mockPool\.related\}문항과 표·수식이 비어 있는 원본확인 \{mockPool\.missing\}문항은 출제에서 제외/);
   assert.match(stats, /직접 작성 연습 \{mockPool\.sample\}/);
   assert.match(stats, /disabled=\{mockPool\.total === 0\}/);
   // 네이티브 Fullscreen API, 미지원 시 버튼 숨김

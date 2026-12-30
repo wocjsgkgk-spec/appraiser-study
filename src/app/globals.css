@@ -2388,3 +2388,13 @@ nav.tabs button svg,.theme-toggle svg,.palette-trigger svg,.drag-handle svg{flex
   .study-ring span{font-size:17px}
   .section-head{margin-top:10px}
 }
+
+/* 배치 71: PC 좌우 분할(react-resizable-panels). 모바일은 스택 유지. */
+@media (min-width:1180px){
+  .pc-split{display:flex;align-items:stretch;gap:0}
+  .pc-split-pane{height:100%;overflow:auto;padding-right:4px}
+  .pc-split-separator{flex:0 0 10px;cursor:col-resize;border-radius:6px;background:transparent;position:relative}
+  .pc-split-separator::after{content:"";position:absolute;inset:8px 4px;border-radius:4px;background:var(--border,#d8d2c4)}
+  .pc-split-separator:hover::after,.pc-split-separator:focus-visible::after{background:var(--accent,#8a5f0a)}
+  .pc-split-separator:focus-visible{outline:2px solid var(--accent,#8a5f0a);outline-offset:2px}
+}

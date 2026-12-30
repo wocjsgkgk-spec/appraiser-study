@@ -34,7 +34,13 @@ test("오답 자동 수집과 졸업", () => {
   assert.equal(notes[0].wrongCount, 1);
   notes = applyAttemptToWrongNotes(notes, "q1", false, "2026-12-18T00:00:00Z");
   assert.equal(notes[0].wrongCount, 2);
+  // 배치 71 간격 복습: 확실 정답 1회로는 졸업하지 않고 사다리를 오른다
   notes = applyAttemptToWrongNotes(notes, "q1", true, "2026-12-19T00:00:00Z");
+  assert.equal(notes[0].graduated, false);
+  assert.equal(notes[0].dueDate, "2026-12-22");
+  notes = applyAttemptToWrongNotes(notes, "q1", true, "2026-12-22T00:00:00Z");
+  assert.equal(notes[0].dueDate, "2026-12-29");
+  notes = applyAttemptToWrongNotes(notes, "q1", true, "2026-12-29T00:00:00Z");
   assert.equal(notes[0].graduated, true);
   const questions = [{ id: "q1" }, { id: "q2" }];
   assert.equal(activeWrongQuestions(questions, notes).length, 0);

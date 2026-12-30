@@ -266,3 +266,25 @@ MIT이나 무결점이라고 단정하지 않으며, 도입 시 설치 패키지
   Fullscreen API 자체 구현으로 이번 배치에 반영해 보류.
 - react-textarea-autosize(MIT, 의존성 3개, 유지 정체): CSS
   field-sizing·자체 측정으로 대체 가능해 보류.
+
+## 배치 71 (2026-12-30) — react-resizable-panels 벤더링
+
+기존 벤더링·보류 후보와 겹치지 않는 7곳을 GitHub 순차 조회로
+검사했다(429 없음). LICENSE 원문·package.json·최신 커밋을 확인했고,
+설치·빌드·테스트는 도입 후 이 앱에서 실행했다. 무결점이라고
+단정하지 않으며 검사 범위만 기록한다.
+
+- **가져온 것: react-resizable-panels 4.28.2**
+  (https://github.com/bvaughn/react-resizable-panels): MIT(LICENSE
+  원문 확인), 런타임 의존성 0, sideEffects false, React 19 peer
+  명시, 최신 커밋 2026-12-28. 정확 버전 고정(-E)으로 설치했고
+  PC(≥1180px) 튜터 답변/근거 좌우 분할에만 쓴다. 모바일은 기존
+  세로 스택 유지. 구분선 키보드 조작은 라이브러리 기본 동작을 쓴다.
+- cmdk(MIT, 의존성 4): 자체 팔레트·fuse 검색과 겹쳐 조건부 보류.
+- yet-another-react-lightbox(MIT, 의존성 0): 자필 첨삭 오버레이와
+  제스처 충돌 확인 선행, 릴리스 버전 미확정으로 조건부 보류.
+- react-day-picker(MIT, 의존성 2): 네이티브 날짜 입력으로 충분해
+  달력 UI 계획이 설 때 재검토.
+- flexsearch(Apache-2.0): fuse 병목 측정 후 재검토.
+- react-activity-calendar(MIT, 의존성 2): 자체 SVG로 대체 가능해 보류.
+- @serwist/next(MIT): 서비스워커 캐시 무효화 설계 선행으로 보류.

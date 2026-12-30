@@ -9,6 +9,8 @@ export interface QueueTask {
   title: string;
   detail: string;
   tab: "today" | "quiz" | "essay" | "calc" | "cards" | "law" | "stats" | "backup";
+  /** 목적지 액션(배치 71): 퀴즈 모드까지 지정해 바로 그 풀로 간다 */
+  quizMode?: string;
   done: boolean;
   /** 예상 소요 시간(분) */
   minutes: number;
@@ -33,8 +35,9 @@ export function buildTodayQueue(
     tasks.push({
       id: "wrong-review",
       title: "1차 오답 복습",
-      detail: `졸업하지 않은 오답 ${counts.wrongCount}문항 다시 풀기`,
+      detail: `오늘 복습 기한이 된 오답 ${counts.wrongCount}문항 다시 풀기`,
       tab: "quiz",
+      quizMode: "wrong",
       done: done.has("wrong-review"),
       minutes: Math.min(40, Math.max(5, counts.wrongCount * 2)),
     });
@@ -71,6 +74,7 @@ export function buildTodayQueue(
       ? `감정평가사 문제 ${state.questions.filter((q) => q.source !== "related").length}개 · 가장 약한 ${weakest.subject}(${weakest.accuracy}%)부터 풀기`
       : `감정평가사 문제 ${state.questions.filter((q) => q.source !== "related").length}개 중 과목 골라 풀기 (과락 위험 과목 우선)`,
     tab: "quiz",
+    quizMode: weakest ? weakest.subject : undefined,
     done: done.has("quiz-10"),
     minutes: 20,
   });

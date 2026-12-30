@@ -78,25 +78,27 @@ export function reviewCard(card: Card, rating: CardRating, today: string): Card 
 }
 
 /**
- * 카드 유예(suspend, 배치 70).
- * Card 타입(types.ts)에 suspended 필드가 아직 없어, 저장 정규화(허용 필드만
- * 유지·백업 내보내기)를 통과하는 기존 필드인 dueDate에 먼 미래 날짜를 넣어
- * 표시한다. 복습 간격·FSRS 상태·복습 횟수는 그대로 두고, 유예 해제하면
- * 오늘 바로 복습 큐에 돌아온다(원래 기한은 복원하지 않는다).
- * types.ts에 suspended 필드가 생기면 이 인코딩을 그쪽으로 옮긴다.
+ * 카드 유예(suspend, 배치 70 센티넬 → 배치 71 정식 필드).
+ * 구버전 데이터는 dueDate=9999-12-31 센티넬로 표시됐고, 저장 정규화가
+ * suspended:true로 옮긴다. 복습 간격·FSRS 상태·복습 횟수는 그대로
+ * 두고, 유예 해제하면 오늘 바로 복습 큐에 돌아온다.
  */
 export const SUSPENDED_DUE_DATE = "9999-12-31";
 
-export function isSuspendedCard(card: Pick<Card, "dueDate">): boolean {
-  return card.dueDate >= SUSPENDED_DUE_DATE;
+export function isSuspendedCard(card: Pick<Card, "dueDate" | "suspended">): boolean {
+  return card.suspended === true || card.dueDate >= SUSPENDED_DUE_DATE;
 }
 
 export function suspendCard(card: Card): Card {
-  return isSuspendedCard(card) ? card : { ...card, dueDate: SUSPENDED_DUE_DATE };
+  return isSuspendedCard(card) && card.suspended
+    ? card
+    : { ...card, suspended: true };
 }
 
 export function unsuspendCard(card: Card, today: string): Card {
-  return isSuspendedCard(card) ? { ...card, dueDate: today } : card;
+  return isSuspendedCard(card)
+    ? { ...card, suspended: false, dueDate: today }
+    : card;
 }
 
 /**

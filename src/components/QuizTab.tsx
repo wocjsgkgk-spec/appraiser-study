@@ -35,6 +35,7 @@ import {
 import { explanationQuality } from "@/lib/batch62";
 import { explanationFilterApplies, searchTargetPool, unitOptionsForPool } from "@/lib/batch63";
 import { reconcileQuizFilters } from "@/lib/batch64";
+import { applyOriginalFilter, originalGrade, originalGradeLabel, type OriginalFilter, type QuizIntentMode } from "@/lib/batch71";
 
 type Mode = QuizMode;
 
@@ -42,10 +43,12 @@ export default function QuizTab({
   state,
   update,
   searchTarget,
+  intent,
 }: {
   state: AppState;
   update: Updater;
   searchTarget?: SearchTarget | null;
+  intent?: { mode: QuizIntentMode; nonce: number } | null;
 }) {
   const [mode, setMode] = useState<Mode>("all");
   const [index, setIndex] = useState(0);
@@ -69,6 +72,8 @@ export default function QuizTab({
   const [unitFilter, setUnitFilter] = useState("");
   // 배치 61: 해설 메모 유무 필터(모든 모드에 똑같이 적용).
   const [explanationFilter, setExplanationFilter] = useState<ExplanationFilter>("all");
+  // 배치 71: 원본확인 문항 필터(표·수식 누락만/전부/제외).
+  const [originalFilter, setOriginalFilter] = useState<OriginalFilter>("all");
   const [yearFilter, setYearFilter] = useState("");
   const [shuffleSeed, setShuffleSeed] = useState(1);
   // 보기 순서 섞기(배치 37): 세션마다 씨앗이 바뀌어 정답 위치를 외우지 못하게 한다.
@@ -114,7 +119,7 @@ export default function QuizTab({
     setIndex(0);
   }
   // 배치 39: 단원·연도 필터를 모든 모드에 똑같이 적용한다.
-  const pool: Question[] = applyExplanationFilter(
+  const pool: Question[] = applyOriginalFilter(applyExplanationFilter(
     quizPool({
       mode,
       questions: state.questions,
@@ -127,7 +132,7 @@ export default function QuizTab({
     }),
     // 배치 63: 해설 메모는 공식 기출 기준이라 관련 자격 모드에서는 적용하지 않는다.
     explanationFilterApplies(mode) ? explanationFilter : "all",
-  );
+  ), originalFilter);
   // 배치 68: 오답 졸업·북마크 해제 등으로 현재 문제가 풀에서 빠져도
   // 정답·해설을 볼 때까지는 풀에 남긴다(다음 문제로 넘어가면 자연히 빠진다).
   if (pickedQuestionId && !pool.some((q) => q.id === pickedQuestionId)) {
@@ -162,6 +167,20 @@ export default function QuizTab({
       setPickedQuestionId(null);
       setMessage("검색한 문제를 열었습니다.");
     }
+  }
+  // 배치 71: 오늘 큐·해시 딥링크가 지정한 모드로 바로 연다.
+  const [seenIntentNonce, setSeenIntentNonce] = useState(0);
+  if (intent && seenIntentNonce !== intent.nonce) {
+    setSeenIntentNonce(intent.nonce);
+    setMode(intent.mode);
+    setUnitFilter("");
+    setYearFilter("");
+    setExplanationFilter("all");
+    setOriginalFilter("all");
+    setIndex(0);
+    setPicked(null);
+    setPickedQuestionId(null);
+    setMessage(intent.mode === "wrong" ? "오늘 복습 기한이 된 오답부터 풉니다. 기한 순으로 정렬돼 있습니다." : "");
   }
   useEffect(() => { startedAtRef.current = Date.now(); }, [currentId, mode]);
   const stats = subjectStats(state.attempts, state.questions);
@@ -323,6 +342,14 @@ export default function QuizTab({
             <option value="thin">해설 보강 필요만</option>
           </select>
         </label>
+        <label style={{ margin: 0 }}>원본확인{" "}
+          <select style={{ width: "auto" }} value={originalFilter} onChange={(e) => { setOriginalFilter(e.target.value as OriginalFilter); setIndex(0); setPicked(null); }} aria-label="원본확인 필터">
+            <option value="all">전체</option>
+            <option value="exclude">원본확인 제외</option>
+            <option value="only">원본확인만</option>
+            <option value="missingOnly">표·수식 누락만</option>
+          </select>
+        </label>
         <label style={{ margin: 0, flex: "0 1 auto" }}>
           <input type="checkbox" checked={shuffleChoices}
             onChange={(e) => { setShuffleChoices(e.target.checked); setPicked(null); setPickedQuestionId(null); }} />{" "}
@@ -458,9 +485,9 @@ export default function QuizTab({
             <span style={{ width: `${quizProgressPercent(index, pool.length)}%` }} />
           </div>
           {current.source === "official" ? (
-            <p className="muted"><span className="badge law">공식 기출</span> {current.year}년 제{current.examRound}회 {current.subject} {current.examNumber}번 · 최종정답 기준{current.needsOriginal ? " · 표·그림은 Q-Net 원본 확인" : ""}</p>
+            <p className="muted"><span className="badge law">공식 기출</span> {current.year}년 제{current.examRound}회 {current.subject} {current.examNumber}번 · 최종정답 기준{current.needsOriginal ? ` · ${originalGradeLabel(originalGrade(current))}` : ""}</p>
           ) : current.source === "related" ? (
-            <p className="muted"><span className="badge law">관련 자격 기출</span> {current.unit} {current.examNumber}번 · 감정평가사 기출이 아닙니다 · 최종정답 기준{current.needsOriginal ? " · 표·그림은 Q-Net 원본 확인" : ""}</p>
+            <p className="muted"><span className="badge law">관련 자격 기출</span> {current.unit} {current.examNumber}번 · 감정평가사 기출이 아닙니다 · 최종정답 기준{current.needsOriginal ? ` · ${originalGradeLabel(originalGrade(current))}` : ""}</p>
           ) : current.source === "sample" ? (
             <p className="muted"><span className="badge">연습용</span> 직접 작성한 연습 문제입니다.</p>
           ) : null}

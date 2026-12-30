@@ -1,4 +1,5 @@
 import { parseImportedState } from "./store.ts";
+import { unwrapBackup } from "./batch71.ts";
 import type { AppState } from "./types.ts";
 
 /**
@@ -62,7 +63,7 @@ export function parseImportedStateWithReport(json: string): ImportReport {
   const state = parseImportedState(json);
   let raw: Record<string, unknown> = {};
   try {
-    const parsed: unknown = JSON.parse(json);
+    const parsed: unknown = JSON.parse(unwrapBackup(json).stateJson);
     if (parsed && typeof parsed === "object") {
       raw = parsed as Record<string, unknown>;
     }

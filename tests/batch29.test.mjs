@@ -94,7 +94,7 @@ test("조정 점수 반영 통일: 최근 활동·7일 계획 약점·요약 날
 
 test("화면 연결: 해시 라우팅·자정 롤오버·카드 키보드/미리보기 존재, 첫 화면 카드 추가 없음", () => {
   const page = readFileSync(new URL("../src/app/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /tabFromHash\(window\.location\.hash\)/);
+  assert.match(page, /parseHashAction\(window\.location\.hash\)/); // 배치 71 액션 딥링크
   assert.match(page, /hashchange/);
   assert.match(page, /msUntilNextMidnight/);
   assert.match(page, /tabDocumentTitle\(tab\)/);

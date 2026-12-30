@@ -71,6 +71,11 @@ export interface WrongNote {
   /** 애매·찍음으로 맞혀 수집된 경우 true (확실히 맞히면 졸업) */
   uncertain?: boolean;
   correctStreak?: number;
+  /** 다음 복습 기한 yyyy-mm-dd (배치 71 간격 복습). 없으면 오늘 기한으로 본다 */
+  dueDate?: string;
+  /** 현재 복습 간격(일). 확실 정답마다 사다리를 오른다 */
+  intervalDays?: number;
+  lastReviewedAt?: string;
 }
 
 export type Axis = "law" | "ai"; // 법령 근거 / AI 판단
@@ -229,6 +234,8 @@ export interface Card {
   intervalDays: number;
   dueDate: string; // yyyy-mm-dd
   reviews: number;
+  /** 유예 중이면 복습 큐에서 제외한다 (배치 71 정식 필드) */
+  suspended?: boolean;
   lastRating?: CardRating;
   createdAt: string;
   /** FSRS 상태 (ts-fsrs). 없으면 첫 복습 때 초기화된다. */

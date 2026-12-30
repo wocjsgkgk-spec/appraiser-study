@@ -226,7 +226,20 @@ function mergeWrongDownload(local: WrongNote, remote: WrongNote): WrongNote {
           ? remote.graduated
           : local.graduated || remote.graduated,
     reason: local.reason ?? remote.reason,
-    uncertain: local.uncertain ?? remote.uncertain,
+    // 배치 71: 애매 표시는 OR 병합(false가 상대 true를 버리지 않게).
+    uncertain: Boolean(local.uncertain || remote.uncertain),
+    // 간격 복습: 기한이 이른 쪽(더 급한 복습)을 남긴다.
+    dueDate:
+      local.dueDate && remote.dueDate
+        ? (local.dueDate < remote.dueDate ? local.dueDate : remote.dueDate)
+        : (local.dueDate ?? remote.dueDate),
+    intervalDays: Math.min(local.intervalDays ?? 999, remote.intervalDays ?? 999) === 999
+      ? undefined
+      : Math.min(local.intervalDays ?? 999, remote.intervalDays ?? 999),
+    lastReviewedAt:
+      (local.lastReviewedAt ?? "") > (remote.lastReviewedAt ?? "")
+        ? local.lastReviewedAt
+        : remote.lastReviewedAt,
     correctStreak: streak,
   };
 }
@@ -236,13 +249,21 @@ function mergeWrongDownload(local: WrongNote, remote: WrongNote): WrongNote {
  * 보존하고, 복습 진행은 reviews가 더 많은 쪽을 남긴다.
  */
 function mergeCardDownload(local: Card, remote: Card): Card {
-  if (local.reviews >= remote.reviews) return local;
+  // 배치 71: 유예는 어느 쪽에든 있으면 유지한다(상대 기기 복습이
+  // 더 많다는 이유로 조용히 풀리지 않게).
+  const suspended =
+    local.suspended || remote.suspended ||
+    local.dueDate >= "9999-12-31" || remote.dueDate >= "9999-12-31"
+      ? true
+      : undefined;
+  if (local.reviews >= remote.reviews) return { ...local, suspended };
   return {
     ...remote,
     front: local.front,
     back: local.back,
     kind: local.kind,
     createdAt: local.createdAt,
+    suspended,
   };
 }
 
@@ -337,7 +358,13 @@ export function mergeSyncDownload(
   const isEmptySetting = (v: unknown): boolean =>
     v === undefined || v === null ||
     (Array.isArray(v) && v.length === 0) ||
-    (typeof v === "object" && Object.keys(v as object).length === 0);
+    // 배치 71: 정규화가 만든 "키만 있고 전부 undefined"인 설정 객체도
+    // 빈 것으로 본다. 안 그러면 새 기기에서도 로컬 빈 설정이 이겨
+    // 서버 설정이 영원히 내려오지 않는다.
+    (typeof v === "object" &&
+      Object.values(v as object).every(
+        (x) => x === undefined || x === null || (Array.isArray(x) && x.length === 0),
+      ));
   const setting = <K extends keyof AppState>(key: K): AppState[K] =>
     (!propagate &&
       !isEmptySetting(local[key]) &&

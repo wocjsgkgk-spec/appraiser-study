@@ -5,13 +5,17 @@ import { finalGradeTotal } from "./score.ts";
 import { isValidDateKey } from "./batch30.ts";
 import { isCorrectAnswer } from "./gichul.ts";
 import { coreAttempts } from "./quiz.ts";
+import { excludeMissingOriginal } from "./batch71.ts";
 
 /** 결정적 셔플(seed 고정 가능) 후 모의고사 문항을 고른다. 과목 균형을 맞춘다. */
 export function pickMockQuestions(questions: Question[], count: number, seed = 1): Question[] {
   let s = seed >>> 0 || 1;
   const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  // 배치 71: 표·수식이 비어 있는 원본확인 문항은 원본 없이 풀 수
+  // 없어 모의 출제에서 뺀다. 전사 확인 필요 문항은 포함한다.
+  const eligible = excludeMissingOriginal(questions);
   const bySubject = SUBJECTS_1.map((subject) =>
-    questions.filter((q) => q.subject === subject && q.source !== "related").map((q) => ({ q, r: rand() })).sort((a,b)=>a.r-b.r).map((x)=>x.q));
+    eligible.filter((q) => q.subject === subject && q.source !== "related").map((q) => ({ q, r: rand() })).sort((a,b)=>a.r-b.r).map((x)=>x.q));
   const picked: Question[] = [];
   let round = 0;
   while (picked.length < Math.min(count, questions.length)) {

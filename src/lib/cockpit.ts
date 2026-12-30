@@ -7,7 +7,7 @@ import { essaySubjectRates } from "./analysis.ts";
 import { dueCards } from "./cards.ts";
 import { localDateKey, studyStreak } from "./exam.ts";
 import { weeklyBalance } from "./planner.ts";
-import { activeWrongQuestions, coreAttempts, subjectStats } from "./quiz.ts";
+import { coreAttempts, dueWrongQuestions, subjectStats } from "./quiz.ts";
 import { nextMilestone, type Milestone } from "./schedule.ts";
 import type { AppState, StudyLog } from "./types.ts";
 
@@ -61,7 +61,8 @@ export function cockpitSummary(state: AppState, today: string): CockpitSummary {
     next: nextMilestone(state.examDates, today),
     streak: studyStreak(state, today),
     balance: balanceGauge(state, today),
-    wrongCount: activeWrongQuestions(state.questions, state.wrongNotes).length,
+    // 배치 71: 오늘 기한이 된 오답만 센다(간격 복습).
+    wrongCount: dueWrongQuestions(state.questions, state.wrongNotes, today).length,
     dueCardCount: dueCards(state.cards, today).length,
     riskSubjects: subjectStats(state.attempts, state.questions)
       .filter((s) => s.failRisk)
@@ -99,7 +100,7 @@ function countToday(items: { at?: string; createdAt?: string }[], today: string)
  */
 export function buildDailyMissions(state: AppState, today: string): DailyMission[] {
   const checked = new Set(state.missionCompletions?.[today] ?? []);
-  const wrongCount = activeWrongQuestions(state.questions, state.wrongNotes).length;
+  const wrongCount = dueWrongQuestions(state.questions, state.wrongNotes, today).length;
   const dueCount = dueCards(state.cards, today).length;
   const attemptsToday = countToday(coreAttempts(state.attempts, state.questions), today);
   const answersToday = countToday(state.answers, today);
@@ -115,7 +116,7 @@ export function buildDailyMissions(state: AppState, today: string): DailyMission
       id: "mission-wrong",
       side: "1차",
       title: `오답 ${Math.min(wrongCount, 10)}문항 복습`,
-      detail: `졸업 전 오답 ${wrongCount}문항 중 오늘 분량부터 다시 풀기`,
+      detail: `오늘 복습 기한이 된 오답 ${wrongCount}문항부터 다시 풀기`,
       tab: "quiz",
       minutes: Math.min(40, Math.max(10, Math.min(wrongCount, 10) * 2)),
     });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cardsToTsv, exportState, parseImportedState } from "@/lib/store";
 import { answersToCsv, cardsToCsv, parseCardsCsv, parseQuestionsCsv, questionsToCsv, studyLogsToCsv, wrongNotesToCsv } from "@/lib/csv";
 import { todayKey } from "@/lib/cards";
@@ -18,6 +18,7 @@ import { uid } from "./shared";
 // qrcode.react 4.2.0 (ISC, https://github.com/zpao/qrcode.react) 버전 고정
 import { QRCodeSVG } from "qrcode.react";
 import { appQrValue } from "@/lib/batch25";
+import { buildBackupEnvelope, DRAFT_BACKUP_KEYS, unwrapBackup } from "@/lib/batch71";
 import type { AppState } from "@/lib/types";
 import type { Updater } from "./shared";
 
@@ -85,6 +86,11 @@ export default function BackupTab({
     () => (typeof window !== "undefined" ? localStorage.getItem(SYNC_BASE_KEY) : null),
   );
 
+  // 배치 71: 동기화 페이로드 크기 미리보기(상한 도달 전 경고).
+  const syncBytes = useMemo(
+    () => new Blob([exportState(toSyncState(state))]).size,
+    [state],
+  );
   const loadStatus = useCallback(async () => {
     try {
       const res = await fetch("/api/status", { cache: "no-store" });
@@ -258,8 +264,17 @@ export default function BackupTab({
     setMessage("자비스 요약(읽기 전용)을 내려받았습니다. 복원용 백업이 아닙니다.");
   }
 
+  // 배치 71: 백업 JSON에 작성 중 초안(논술·자필·모의·계산)을 함께 담는다.
+  function backupJson(): string {
+    const drafts: Record<string, string | null> = {};
+    for (const key of DRAFT_BACKUP_KEYS) {
+      try { drafts[key] = localStorage.getItem(key); } catch { drafts[key] = null; }
+    }
+    return buildBackupEnvelope(exportState(getState()), drafts, new Date().toISOString());
+  }
+
   function download() {
-    const blob = new Blob([exportState(getState())], { type: "application/json" });
+    const blob = new Blob([backupJson()], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -267,7 +282,7 @@ export default function BackupTab({
     a.click();
     URL.revokeObjectURL(url);
     update((s) => ({ ...s, lastBackupAt: new Date().toISOString() }));
-    setMessage("백업 파일을 내려받았습니다. 안전한 곳에 보관하세요.");
+    setMessage("백업 파일을 내려받았습니다. 작성 중 초안도 함께 담겼습니다. 안전한 곳에 보관하세요.");
   }
 
   /**
@@ -329,6 +344,9 @@ export default function BackupTab({
         return;
       }
       const text = await file.text();
+      // 배치 71: 봉투 백업이면 초안도 함께 복원한다(구버전은 초안 없음).
+      const { drafts: importedDrafts } = unwrapBackup(text);
+      const draftCount = Object.keys(importedDrafts).length;
       // 배치 66: 정규화에서 버린 항목·자른 필드를 함께 보고한다.
       const report = parseImportedStateWithReport(text);
       const imported = report.state;
@@ -340,7 +358,7 @@ export default function BackupTab({
       const base = getState();
       if (
         !window.confirm(
-          `가져올 백업: ${summary}${reportText ? `\n정규화 보고: ${reportText}` : ""}\n기존 데이터는 이 백업으로 교체됩니다. 교체 전 상태는 적용 시점 최신 상태 기준으로 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
+          `가져올 백업: ${summary}${draftCount ? ` · 초안 ${draftCount}종` : ""}${reportText ? `\n정규화 보고: ${reportText}` : ""}\n기존 데이터는 이 백업으로 교체됩니다. 교체 전 상태는 적용 시점 최신 상태 기준으로 따로 보관해 되돌릴 수 있습니다. 계속할까요?`,
         )
       ) {
         setMessage("가져오기를 취소했습니다.");
@@ -353,6 +371,11 @@ export default function BackupTab({
       // 배치 70: 교체 뒤에는 옛 syncBase가 남아 충돌 경고 없이
       // 서버 최신본을 덮을 수 있어 무효화한다.
       rememberSyncBase(null);
+      // 초안은 상태 교체가 끝난 뒤에 덮어쓴다. 봉투에 없는 초안 종류는
+      // 이 기기 것을 지우지 않는다(구버전 백업으로 초안이 사라지지 않게).
+      for (const [key, value] of Object.entries(importedDrafts)) {
+        try { localStorage.setItem(key, value); } catch { /* 공간 부족 시 무시 */ }
+      }
       setMessage(
         (snapshotOk
           ? "백업을 가져왔습니다. 기존 데이터는 가져온 데이터로 교체됐고, 교체 전 상태로 되돌릴 수 있습니다."
@@ -435,7 +458,7 @@ export default function BackupTab({
   function downloadZip() {
     const day = todayKey();
     const zip = buildZipBundle([
-      { name: `backup-${day}.json`, text: exportState(getState()) },
+      { name: `backup-${day}.json`, text: backupJson() },
       { name: `questions-${day}.csv`, text: questionsToCsv(state.questions) },
       { name: `cards-${day}.csv`, text: cardsToCsv(state.cards) },
       { name: `cards-${day}.tsv`, text: cardsToTsv(state.cards) },
@@ -448,7 +471,7 @@ export default function BackupTab({
       { name: `summary-${day}.md`, text: summaryText("md") },
       {
         name: "README.txt",
-        text: "복원은 backup-*.json을 앱의 JSON 가져오기로 하세요. CSV·요약은 열람용입니다.\n자필 답안 파일 본문은 포함되지 않습니다.\n",
+        text: "복원은 backup-*.json을 앱의 JSON 가져오기로 하세요. CSV·요약은 열람용입니다.\n작성 중 초안은 backup JSON에 함께 담깁니다. 자필 답안 파일 본문은 포함되지 않습니다.\n",
       },
     ]);
     saveBlob(new Blob([zip as BlobPart], { type: "application/zip" }), `appraiser-study-backup-${day}.zip`);
@@ -580,9 +603,9 @@ export default function BackupTab({
           자필 답안 파일(PDF·이미지) 본문은 저장되지 않으므로 이 백업에도
           포함되지 않습니다. 파일 메타데이터·페이지 첨삭 메모·채점 텍스트만
           백업되며, 원본 파일은 따로 보관하세요. 작성 중인 논술·자필 전사·
-          계산·모의 초안과 오늘 목표·테마 같은 기기 설정도 이 브라우저에만
-          있어 백업·동기화에 포함되지 않으니, 기기 교체 전에는 초안을
-          답안으로 저장해 두세요.
+          계산·모의 초안은 백업 JSON·ZIP에 함께 담겨 가져오기로 복원됩니다.
+          다만 동기화에는 초안이 포함되지 않고, 오늘 목표·테마 같은 기기
+          설정도 이 브라우저에만 있습니다.
         </p>
         <div className="row">
           <button className="primary" onClick={downloadZip}>백업 ZIP 한 번에 내보내기</button>
@@ -727,6 +750,12 @@ export default function BackupTab({
             : " 이 기기에서는 아직 동기화한 적이 없습니다."}{" "}
           다른 기기가 먼저 올렸으면 업로드 전에 충돌을 알리고 서버 시각을
           보여줍니다. 자필 답안 파일 본문은 동기화에도 포함되지 않습니다.
+        </p>
+        <p className="muted">
+          지금 업로드하면 약 {(syncBytes / 1_000_000).toFixed(2)}MB가 올라갑니다(상한 4MB).
+          {syncBytes > 3_000_000
+            ? " 상한에 가까워지고 있어, 오래된 기록이 쌓이면 업로드가 막힐 수 있습니다. 백업 JSON을 따로 보관하세요."
+            : ""}
         </p>
         <div className="row">
           <button className="primary" disabled={syncBusy} onClick={() => void syncUpload()}>

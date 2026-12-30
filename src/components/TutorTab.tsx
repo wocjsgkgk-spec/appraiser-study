@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Markdown from "@/components/Markdown";
+import PcSplit from "@/components/PcSplit";
 import LocalLlmPanel from "@/components/LocalLlmPanel";
 import { buildTutorPrompt, citationWarning, verifyCitations } from "@/lib/tutor";
 import {
@@ -252,17 +253,24 @@ export default function TutorTab({
       />
       </details>
       {result && (
-        <div className="card" aria-live="polite">
-          <h3>
-            답변{" "}
-            <span className="badge">
-              {PROVIDER_LABEL[result.usage.provider] ?? result.usage.provider}
-            </span>
-          </h3>
-          {result.note && <p className="muted">{result.note}</p>}
-          <Markdown text={result.answer} />
-          {result.citations.length > 0 && (
-            <>
+        <PcSplit
+          storageKey="tutor-answer"
+          leftLabel="튜터 답변"
+          rightLabel="근거 자료"
+          left={(
+            <div className="card" aria-live="polite">
+              <h3>
+                답변{" "}
+                <span className="badge">
+                  {PROVIDER_LABEL[result.usage.provider] ?? result.usage.provider}
+                </span>
+              </h3>
+              {result.note && <p className="muted">{result.note}</p>}
+              <Markdown text={result.answer} />
+            </div>
+          )}
+          right={result.citations.length > 0 ? (
+            <div className="card">
               <h4>근거 자료</h4>
               <ul className="citation-list">
                 {result.citations.map((c) => (
@@ -287,9 +295,9 @@ export default function TutorTab({
                   </li>
                 ))}
               </ul>
-            </>
-          )}
-        </div>
+            </div>
+          ) : null}
+        />
       )}
     </section>
   );

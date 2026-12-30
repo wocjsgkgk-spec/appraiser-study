@@ -17,7 +17,8 @@ const StatsTab = dynamic(() => import("@/components/StatsTab"), { loading: TabLo
 const TutorTab = dynamic(() => import("@/components/TutorTab"), { loading: TabLoading });
 import { dueCards, todayKey } from "@/lib/cards";
 import { buildTodayQueue, daysUntil, ddayLabel } from "@/lib/queue";
-import { activeWrongQuestions } from "@/lib/quiz";
+import { dueWrongQuestions } from "@/lib/quiz";
+import { hashForAction, parseHashAction, type QuizIntentMode } from "@/lib/batch71";
 // 배치 67: 시드(공개 자료 본문 포함)는 첫 실행·손상 복구 때만 필요해
 // 동적 import로 첫 로드 번들에서 뺀다(감사 실측 약 592KB 청크).
 import { searchAll } from "@/lib/search";
@@ -53,7 +54,7 @@ import Batch26Panel from "@/components/Batch26Panel";
 // sonner 2.0.8 (MIT, https://github.com/emilkowalski/sonner) 버전 고정
 import { Toaster, toast } from "sonner";
 import { densityLabel, nextDensity, normalizeDensity, toastMessage, type Density } from "@/lib/batch26";
-import { hashForTab, msUntilNextMidnight, tabDocumentTitle, tabFromHash, type TabId } from "@/lib/batch29";
+import { hashForTab, msUntilNextMidnight, tabDocumentTitle, type TabId } from "@/lib/batch29";
 import { SAVE_PING_KEY, dockScrollLeft, foreignSaveAction, isForeignSavePing, serializeSavePing } from "@/lib/batch31";
 import { studyStages } from "@/lib/batch40";
 // lucide-react 1.96.0 (ISC, Feather 유래 아이콘 일부 MIT, https://github.com/lucide-icons/lucide) 버전 고정.
@@ -243,6 +244,8 @@ export default function Home() {
   // 배치 70: flushSave가 정의 순서상 reloadLatest를 직접 못 봐서 ref로 잇는다.
   const reloadLatestRef = useRef<(() => Promise<void>) | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
+  // 배치 71: 큐·해시에서 퀴즈 모드까지 지정해 이동하는 의도.
+  const [quizIntent, setQuizIntent] = useState<{ mode: QuizIntentMode; nonce: number } | null>(null);
   // 다중 탭 안전(배치 31): 탭마다 고유 id를 갖고 저장 성공 시 신호를 남긴다.
   const stateRef = useRef<AppState | null>(null);
   const [queueRef] = useAutoAnimate<HTMLDivElement>();
@@ -266,6 +269,17 @@ export default function Home() {
     });
   }, []);
 
+  const goTask = useCallback((task: QueueTask) => {
+    if (task.tab === "quiz" && task.quizMode) {
+      setQuizIntent({ mode: task.quizMode as QuizIntentMode, nonce: Date.now() });
+      setTab("quiz");
+      window.scrollTo({ top: 0, behavior: "auto" });
+      window.history.pushState(null, "", hashForAction({ tab: "quiz", mode: task.quizMode as QuizIntentMode }));
+      return;
+    }
+    goTab(task.tab);
+  }, [goTab]);
+
   const goSearchHit = useCallback((hit: { tab: string; id: string; kind: string }) => {
     setSearchTarget({ tab: hit.tab, id: hit.id, kind: hit.kind, nonce: Date.now() });
     goTab(hit.tab as Tab);
@@ -273,7 +287,11 @@ export default function Home() {
 
   // 처음 열 때 해시 탭 복원 + 뒤로/앞으로 가기 동기화 + 탭별 문서 제목
   useEffect(() => {
-    const syncFromHash = () => setTab(tabFromHash(window.location.hash));
+    const syncFromHash = () => {
+      const action = parseHashAction(window.location.hash);
+      setTab(action.tab);
+      if (action.mode) setQuizIntent({ mode: action.mode, nonce: Date.now() });
+    };
     syncFromHash();
     window.addEventListener("hashchange", syncFromHash);
     window.addEventListener("popstate", syncFromHash);
@@ -604,7 +622,7 @@ export default function Home() {
   const queue = useMemo(() => {
     if (!state) return [];
     return buildTodayQueue(state, today, {
-      wrongCount: activeWrongQuestions(state.questions, state.wrongNotes).length,
+      wrongCount: dueWrongQuestions(state.questions, state.wrongNotes, today).length,
       dueCardCount: dueCards(state.cards, today).length,
     });
   }, [state, today]);
@@ -790,7 +808,7 @@ export default function Home() {
                   placeholder="예: 민법 오답 20개와 논술 1문항 첨삭"
                   onChange={(e) => { const v = normalizeFocusGoal(e.target.value); setFocusGoalState({ date: today, value: e.target.value }); try { localStorage.setItem(focusGoalKey(today), v); } catch { /* 무시 */ } }} />
                 {nextUndoneTask(queue) ? (
-                  <button type="button" className="hero-next" onClick={() => goTab(nextUndoneTask(queue)!.tab)}>
+                  <button type="button" className="hero-next" onClick={() => goTask(nextUndoneTask(queue)!)}>
                     다음 할 일 바로 시작: {nextUndoneTask(queue)!.title} →
                   </button>
                 ) : queue.length > 0 ? (
@@ -862,7 +880,7 @@ export default function Home() {
               <div ref={queueRef} className="queue-list">
                 {queue.map((task) => (
                   <SortableQueueItem key={task.id} task={task}
-                    onGo={() => goTab(task.tab)}
+                    onGo={() => goTask(task)}
                     onToggle={(checked) => update((s) => {
                       const done = new Set(s.completions[today] ?? []);
                       if (checked) done.add(task.id); else done.delete(task.id);
@@ -959,7 +977,7 @@ export default function Home() {
           </p>
         </section>
       )}
-      {tab === "quiz" && <QuizTab state={state} update={update} searchTarget={searchTarget} />}
+      {tab === "quiz" && <QuizTab state={state} update={update} searchTarget={searchTarget} intent={quizIntent} />}
       {tab === "essay" && <EssayTab state={state} update={update} searchTarget={searchTarget} />}
       {tab === "calc" && <CalcTab state={state} update={update} />}
       {tab === "cards" && <CardsTab state={state} update={update} searchTarget={searchTarget} />}
