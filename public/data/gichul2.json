@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-25",
+  "checkedAt": "2026-12-30",
   "source": "한국산업인력공단 Q-Net 기출문제 자료실(공공누리 제1유형·AI유형, 출처표시, 2014년 자료부터 적용)",
   "essays": [
     {
@@ -6133,7 +6133,13 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 18.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "토지보상법 제91조",
+            "환매권",
+            "사업 폐지",
+            "수용재결",
+            "불가쟁력"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6141,7 +6147,12 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 4.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "보상금 상당액",
+            "공탁",
+            "환매금액",
+            "현저한 가격변동"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6149,21 +6160,34 @@
           "name": "쟁점 도출",
           "maxScore": 10.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "법적 성질",
+            "형성권",
+            "증액청구소송",
+            "동시이행 항변"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 4.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "성질 특정",
+            "항변 검토",
+            "결론"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 4.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6184,7 +6208,12 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 13.5,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "부동산 가격공시에 관한 법률 제12조",
+            "명백한 오류",
+            "행정소송법 제19조",
+            "처분성"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6192,7 +6221,10 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 3.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "정정결정",
+            "증여세부과처분"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6200,21 +6232,33 @@
           "name": "쟁점 도출",
           "maxScore": 7.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "정정불가 결정",
+            "취소소송 대상",
+            "정정 효력"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "요건",
+            "적용",
+            "결론"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6235,7 +6279,12 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 9.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "타당성조사",
+            "업무정지",
+            "성실의무",
+            "과징금"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6243,7 +6292,11 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 2.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "분양전환가격",
+            "부적정",
+            "고의"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6251,21 +6304,32 @@
           "name": "쟁점 도출",
           "maxScore": 5.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "감경 판결",
+            "재량행위",
+            "일부취소"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 2.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "재량 심사",
+            "비례원칙"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 2.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6286,7 +6350,12 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 4.5,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "감정평가 및 감정평가사에 관한 법률 제28조",
+            "보험 가입",
+            "공제사업",
+            "한국감정평가사협회"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6294,7 +6363,10 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 1.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "손해배상책임",
+            "선의의 제3자"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6302,21 +6374,33 @@
           "name": "쟁점 도출",
           "maxScore": 2.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "필요한 조치",
+            "행정상 제재",
+            "인가취소",
+            "업무정지"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 1.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "요건",
+            "결론"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 1.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6337,7 +6421,13 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 8.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "토지보상법",
+            "비교표준지",
+            "공시기준일",
+            "사업인정고시일",
+            "공익사업과 관계없는 인근"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6345,7 +6435,13 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 16.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "지가변동률",
+            "시점수정",
+            "그 밖의 요인",
+            "재조달원가",
+            "감가수정"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6353,21 +6449,34 @@
           "name": "쟁점 도출",
           "maxScore": 6.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "적정 비교표준지",
+            "적용 지가변동률",
+            "보상평가액",
+            "지장물"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 6.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "선정 근거",
+            "산정 과정",
+            "결론"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 4.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6388,7 +6497,13 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 6.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "감정평가에 관한 규칙",
+            "시산가액 조정",
+            "시장가치",
+            "수익방식",
+            "원가방식"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6396,7 +6511,12 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 12.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "순영업소득",
+            "환원율",
+            "유효잔존내용연수",
+            "투자수익률"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6404,21 +6524,33 @@
           "name": "쟁점 도출",
           "maxScore": 4.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "조정기준",
+            "평균액 결정",
+            "환원율 부적정"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 4.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "기준 제시",
+            "자료 검토",
+            "결론"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6439,7 +6571,11 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 4.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "환지",
+            "청산금",
+            "사정면적"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6447,7 +6583,12 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 8.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "과도면적",
+            "부족면적",
+            "정산",
+            "미정산"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6455,21 +6596,32 @@
           "name": "쟁점 도출",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "과도·부족 판정",
+            "현재가격",
+            "면적 차이"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "전제 구분",
+            "산정"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 2.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6490,7 +6642,11 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 2.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "영업권",
+            "초과수익",
+            "무형자산"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6498,7 +6654,12 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 4.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "현재수익",
+            "정상수익",
+            "정상수익률",
+            "동종업계"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6506,21 +6667,32 @@
           "name": "쟁점 도출",
           "maxScore": 1.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "초과수익 요건",
+            "지속가능성",
+            "정상수익 산정방법"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 1.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "정의",
+            "산정방법"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 1.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6541,7 +6713,12 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 8.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "원가법",
+            "비용성",
+            "재조달원가",
+            "감정평가에 관한 규칙"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6549,7 +6726,12 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 4.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "재생산원가",
+            "직접비",
+            "간접비",
+            "일반관리비"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6557,21 +6739,35 @@
           "name": "쟁점 도출",
           "maxScore": 14.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "감가수정",
+            "감가상각",
+            "물리적 감가",
+            "기능적 감가",
+            "경제적 감가"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 10.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "정의",
+            "비교",
+            "요인 분석"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 4.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6592,7 +6788,11 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 6.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "개별물건기준",
+            "일괄평가",
+            "집합건물"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6600,7 +6800,11 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 3.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "구조상 독립성",
+            "이용상 독립성",
+            "토지 지분"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6608,21 +6812,33 @@
           "name": "쟁점 도출",
           "maxScore": 10.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "개별평가 근거",
+            "일괄평가 근거",
+            "용도상 불가분"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 7.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "자료 분석",
+            "대조",
+            "결론"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6643,7 +6859,11 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 4.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "탁상자문",
+            "감정평가서",
+            "실지조사"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6651,7 +6871,10 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 2.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "가격 수준",
+            "자료 검토"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6659,21 +6882,32 @@
           "name": "쟁점 도출",
           "maxScore": 7.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "개념",
+            "방식",
+            "정식 감정평가와의 차이"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 5.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "개념 정리",
+            "비교"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 2.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6694,7 +6928,13 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 2.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "ESG",
+            "환경",
+            "사회",
+            "지배구조",
+            "친환경인증"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문(직접 작성 예시 기준)"
         },
         {
@@ -6702,7 +6942,10 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 1.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "에너지 효율",
+            "운영비용"
+          ],
           "legalBasis": "문제 자료와 산식(직접 작성 예시 기준)"
         },
         {
@@ -6710,21 +6953,32 @@
           "name": "쟁점 도출",
           "maxScore": 3.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "구성요소",
+            "친환경 건축물",
+            "가치 반영"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 2.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "요소 설명",
+            "평가 적용"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 1.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6745,7 +6999,13 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 18.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "토지보상법 제20조",
+            "사업인정",
+            "보상에 관한 협의",
+            "협의취득",
+            "영업손실 보상"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -6753,7 +7013,11 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 4.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "보호구역",
+            "국가지정문화유산",
+            "공장 운영"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -6761,21 +7025,34 @@
           "name": "쟁점 도출",
           "maxScore": 10.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "법적 성격",
+            "수용권한",
+            "공익성",
+            "영업손실 요건"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 4.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "성격 규명",
+            "주장 검토",
+            "요건 적용"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 4.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6796,7 +7073,12 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 13.5,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "표준지공시지가",
+            "개별공시지가",
+            "토지보상법 제85조",
+            "행정소송법 제20조"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -6804,7 +7086,11 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 3.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "수용재결",
+            "결정·공시일",
+            "90일"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -6812,21 +7098,33 @@
           "name": "쟁점 도출",
           "maxScore": 7.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "하자 승계",
+            "보상금증액청구소송",
+            "제소기간 준수"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "처분 특정",
+            "기간 계산",
+            "결론"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6847,7 +7145,12 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 9.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "감정평가서",
+            "업무정지처분",
+            "행정심판 재결",
+            "변경처분"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -6855,7 +7158,11 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 2.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "3월",
+            "2월",
+            "납부의무 불이행"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -6863,21 +7170,32 @@
           "name": "쟁점 도출",
           "maxScore": 5.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "취소소송 대상",
+            "원처분",
+            "과징금 갈음"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 2.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "대상 특정",
+            "요건 검토"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 2.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6898,7 +7216,12 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 4.5,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "감정평가법인",
+            "설립인가",
+            "사원 요건",
+            "인가행위"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -6906,7 +7229,11 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 1.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "설립행위 하자",
+            "인가 하자",
+            "원고적격"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -6914,21 +7241,32 @@
           "name": "쟁점 도출",
           "maxScore": 2.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "기본행위",
+            "보충행위",
+            "다툴 수 있는 하자"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 1.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "관계 규명",
+            "소송 검토"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 1.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -6949,7 +7287,11 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 8.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "시장가치",
+            "기준시점",
+            "공사중단 건물"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -6957,7 +7299,14 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 16.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "기성공사비",
+            "잔여공사비",
+            "순영업소득",
+            "수익성지수",
+            "내부수익률",
+            "순현재가치"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -6965,21 +7314,34 @@
           "name": "쟁점 도출",
           "maxScore": 6.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "현재 상태",
+            "개발완료",
+            "시장동향",
+            "투자지표"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 6.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "자료 선정",
+            "산정 과정",
+            "동향 분석"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 4.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -7000,7 +7362,11 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 6.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "영업권",
+            "기업가치",
+            "무형자산"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -7008,7 +7374,13 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 12.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "현금흐름",
+            "가중평균자본비용",
+            "할인율",
+            "영업투하자본",
+            "추가운전자본"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -7016,21 +7388,34 @@
           "name": "쟁점 도출",
           "maxScore": 4.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "영업관련 기업가치",
+            "영업권 가치",
+            "비영업용 자산",
+            "자가 노력비"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 4.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "추정 가정",
+            "현재가치",
+            "차감"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -7051,7 +7436,11 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 4.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "환매권",
+            "공시지가기준법",
+            "비교표준지"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -7059,7 +7448,13 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 8.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "환매권 상실일",
+            "지가변동률",
+            "시점수정",
+            "개별요인",
+            "그 밖의 요인"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -7067,21 +7462,32 @@
           "name": "쟁점 도출",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "목적물 감정평가액",
+            "인근 유사 토지",
+            "가격변동 배제"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "표준지 선정",
+            "변동률 산정"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 2.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -7102,7 +7508,11 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 2.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "분묘기지권",
+            "유연분묘",
+            "경매평가"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -7110,7 +7520,11 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 4.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "봉분",
+            "사용제한",
+            "가치 감액"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -7118,21 +7532,32 @@
           "name": "쟁점 도출",
           "maxScore": 1.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "성립 요건",
+            "승낙",
+            "시효취득"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 1.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "요건 검토",
+            "영향 분석"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 1.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -7153,7 +7578,12 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 8.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "일단지",
+            "최유효이용",
+            "담보평가",
+            "건축허가"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -7161,7 +7591,11 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 4.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "대지면적",
+            "수목",
+            "지가수준"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -7169,21 +7603,33 @@
           "name": "쟁점 도출",
           "maxScore": 14.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "일단지 성립 근거",
+            "경제적 타당성",
+            "거래사례 검토"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 10.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "근거 분석",
+            "판정기준",
+            "검토사항"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 4.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -7204,7 +7650,14 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 6.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "경제적 가치",
+            "판정",
+            "복수 감정평가",
+            "공시지가평가",
+            "보상평가",
+            "종전자산평가"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -7212,7 +7665,11 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 3.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "표준지공시지가",
+            "손실보상",
+            "관리처분계획"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -7220,21 +7677,33 @@
           "name": "쟁점 도출",
           "maxScore": 10.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "유의점",
+            "평가목적",
+            "협의·조정"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 7.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "정의 해석",
+            "목적별 대조",
+            "결론"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 3.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -7255,7 +7724,10 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 4.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "프로젝트 파이낸싱",
+            "거래사례비교법"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -7263,7 +7735,11 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 2.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "사정보정",
+            "시점수정",
+            "요인비교"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -7271,21 +7747,33 @@
           "name": "쟁점 도출",
           "maxScore": 7.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "PF 특징",
+            "부실위험",
+            "침체기 문제점",
+            "대응방안"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 5.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "개념",
+            "대응"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 2.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
@@ -7306,7 +7794,11 @@
           "name": "법령·기준 근거 정확성",
           "maxScore": 2.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "토지거래허가제",
+            "허가구역",
+            "국토의 계획 및 이용에 관한 법률"
+          ],
           "legalBasis": "관련 법령·감정평가에 관한 규칙 조문을 근거로 제시해야 하며, 근거 없는 감점은 하지 않음"
         },
         {
@@ -7314,7 +7806,11 @@
           "name": "자료 활용·계산 정확성",
           "maxScore": 1.0,
           "axis": "law",
-          "keywords": [],
+          "keywords": [
+            "거래량",
+            "지가",
+            "투기 수요"
+          ],
           "legalBasis": "제시 자료와 산식·도출 과정 확인"
         },
         {
@@ -7322,21 +7818,32 @@
           "name": "쟁점 도출",
           "maxScore": 3.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "부동산시장 영향",
+            "거래 위축",
+            "가격 안정"
+          ]
         },
         {
           "id": "logic",
           "name": "논리 전개",
           "maxScore": 2.5,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "제도 취지",
+            "영향 분석"
+          ]
         },
         {
           "id": "structure",
           "name": "목차 구성·표현",
           "maxScore": 1.0,
           "axis": "ai",
-          "keywords": []
+          "keywords": [
+            "서론",
+            "본론",
+            "결론"
+          ]
         }
       ],
       "source": "official",
