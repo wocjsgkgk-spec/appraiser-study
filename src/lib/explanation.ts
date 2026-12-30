@@ -29,14 +29,17 @@ export function isThinExplanationMemo(q: Pick<Question, "explanation">): boolean
   );
 }
 
-export function applyExplanationFilter<T extends Pick<Question, "explanation">>(
+export function applyExplanationFilter<T extends Pick<Question, "explanation" | "source">>(
   list: T[],
   filter: ExplanationFilter,
 ): T[] {
-  if (filter === "with") return list.filter(hasExplanationMemo);
-  if (filter === "without") return list.filter((q) => !hasExplanationMemo(q));
-  if (filter === "thin") return list.filter(isThinExplanationMemo);
-  return list;
+  if (filter === "all") return list;
+  // 배치 69: 라벨이 "기출" 기준이므로 연습·사용자·관련 자격 문제는
+  // 해설 유무 필터에서 제외한다(전부 "해설 없음"으로 분류되던 문제).
+  const official = list.filter((q) => q.source === undefined || q.source === "official");
+  if (filter === "with") return official.filter(hasExplanationMemo);
+  if (filter === "without") return official.filter((q) => !hasExplanationMemo(q));
+  return official.filter(isThinExplanationMemo);
 }
 
 export function explanationFilterLabel(filter: ExplanationFilter): string {

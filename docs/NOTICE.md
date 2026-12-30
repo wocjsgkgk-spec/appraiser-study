@@ -229,3 +229,20 @@ GitHub 순차 조회로 LICENSE 원문을 직접 확인했다. 무결점이라�
 - axe-core(MPL-2.0): dev 전용이면 가능하나 DOM 실행 하네스가 없어 보류.
 - remark-gfm(MIT): 전이 의존성이 많고, 실제 빈틈인 marked 표 토큰
   폐기는 의존성 0 자체 수정으로 해결해 자체구현 권고.
+
+## 배치 69 (2026-12-30) — 후보 검사 5곳, 새 벤더링 없음
+
+GitHub 순차 조회로 LICENSE 원문을 직접 확인했다. 무결점이라고
+단정하지 않으며 검사 범위만 기록한다.
+
+- react-zoom-pan-pinch(https://github.com/BetterTyped/react-zoom-pan-pinch):
+  MIT, 런타임 의존성 0, 유지 중(4.4.0). 자필 답안 줌·팬에 적합하나
+  그리기 모드와 팬 모드 토글, 핀치·펜 입력 충돌의 실기기 확인이
+  선행돼야 해 조건부 보류(다음 후보). 가져올 경우 src와 LICENSE만
+  가져오고 저장소의 에이전트 지시 파일은 따르지 않는다.
+- MiniSearch(MIT): fuse.js+es-hangul 초성 검색과 중복이고 기본
+  토크나이저가 한국어 조사·초성에 맞지 않아 보류.
+- browser-image-compression(MIT): 2023-03 이후 정체, 웹워커 기본
+  CDN 로딩이 CSP와 충돌하고 답안 파일 미저장 구조라 이득이 없어 보류.
+- DOMPurify(Apache-2.0 OR MPL-2.0): 원시 HTML 주입 지점이 없어 보류.
+- decimal.js(MIT): 만원 단위 정수 반올림 계산이라 실익이 작아 보류.

@@ -135,7 +135,7 @@ export default function CardsTab({
             className="flip-card"
             onClick={() => setFlipped((v) => !v)}
             aria-pressed={flipped}
-            aria-label={flipped ? "카드 뒷면, 누르면 앞면" : "카드 앞면, 누르면 뒷면"}
+            aria-label={`${flipped ? "카드 뒷면" : "카드 앞면"}: ${flipped ? current.back : current.front}. 누르면 ${flipped ? "앞면" : "뒷면"}`}
           >
             {flipped ? current.back : current.front}
           </button>

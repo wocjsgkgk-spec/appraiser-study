@@ -27,8 +27,8 @@ test("배치 66 데이터: 해설 메모 2,245·보강 필요 68·실질 2,177(�
   );
   assert.equal(d1.questions.length, 2520);
   assert.equal(memo.length, 2245);
-  assert.equal(thin.length, 68);
-  assert.equal(memo.length - thin.length, 2177);
+  assert.equal(thin.length, 0); // 배치 69 청산
+  assert.equal(memo.length - thin.length, 2245);
   const none = d1.questions.filter((q) => !q.explanation.includes("직접 작성 해설 메모"));
   assert.equal(none.length, 275);
   assert.ok(none.every((q) => q.needsOriginal), "해설 없는 문항은 전부 원본확인");

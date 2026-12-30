@@ -145,7 +145,7 @@ test("배치 67 화면 배선: 시드 동적 import, 통계 분리, 병합 base 
   assert.match(page, /await import\("@\/lib\/seed"\)/);
   assert.doesNotMatch(page, /import \{ seedState \} from "@\/lib\/seed"/);
   const backup = read("../src/components/BackupTab.tsx");
-  assert.match(backup, /mergeSyncDownload\(latest, remote, base\)/);
+  assert.match(backup, /mergeSyncDownload\(latest, remote, base, \{ propagateDeletions: false \}\)/);
   const quiz = read("../src/components/QuizTab.tsx");
   assert.match(quiz, /등록 분포\(감정평가사 문제 기준, 관련 자격 제외\)/);
   const batch39 = read("../src/lib/batch39.ts");

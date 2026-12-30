@@ -70,7 +70,7 @@ test("배치 61: 해설 유무 필터와 커버리지 계산", () => {
     { subject: "회계학", source: "sample", explanation: "직접 작성 해설 메모(공식 해설 아님): 근거" },
   ];
   assert.equal(b61.applyExplanationFilter(qs, "all").length, 3);
-  assert.equal(b61.applyExplanationFilter(qs, "with").length, 2);
+  assert.equal(b61.applyExplanationFilter(qs, "with").length, 1); // 배치 69: 연습 문제 제외, 공식 기출만
   assert.equal(b61.applyExplanationFilter(qs, "without").length, 1);
   assert.equal(b61.explanationFilterLabel("with"), "해설 있는 기출만");
   const cov = b61.explanationCoverage(qs);

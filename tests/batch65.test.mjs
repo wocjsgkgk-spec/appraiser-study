@@ -149,7 +149,7 @@ test("배치 65: page·BackupTab 배선(디바운스 flush·취소·재병합·�
   assert.match(page, /createDebouncedSaver/);
   assert.match(page, /visibilitychange", flushOnHidden/);
   assert.match(page, /pagehide", flushOnPageHide/);
-  assert.match(page, /mergeSyncDownload\(local, parsed, baseStateRef/); // 배치 68: 취소 대신 3방향 병합
+  assert.match(page, /mergeSyncDownload\(local, parsed, baseStateRef\.current/);
   assert.match(page, /reloadGuardDecision/);
   assert.match(page, /getState=\{getState\}/);
   // 세대 확정은 flush 콜백 안에서 한다(applyUpdate에서 세지 않는다)
@@ -162,7 +162,7 @@ test("배치 65: page·BackupTab 배선(디바운스 flush·취소·재병합·�
   const backup = readFileSync("src/components/BackupTab.tsx", "utf8");
   assert.match(backup, /replaceWithSnapshot/);
   assert.match(backup, /planReplace\(base, latest, build\)/);
-  assert.match(backup, /mergeSyncDownload\(latest, remote, base\)/); // 적용 시점 재병합
+  assert.match(backup, /mergeSyncDownload\(latest, remote, base, \{ propagateDeletions: false \}\)/); // 적용 시점 재병합(배치 69: 삭제 전파 끔)
   assert.doesNotMatch(backup, /mergeSyncDownload\(state,/); // 클릭 시점 병합 제거
   assert.match(backup, /위 건수는 확인 시점 기준입니다/);
   assert.match(backup, /공개 자료 팩 가져오기·업데이트/); // 다운로드 후 팩 재적용 안내

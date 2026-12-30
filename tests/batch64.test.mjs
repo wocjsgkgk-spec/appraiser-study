@@ -20,7 +20,7 @@ test("배치 64: 해설 메모 120문항 추가·40문항 보강, 총 2,245문�
   assert.equal(d1.questions.length - memo.length, 275);
   // 보강 필요(일반 안내 문구) 391 → 170(배치66·67·68 반영)
   const thin = memo.filter((q) => isThinExplanationMemo(q));
-  assert.equal(thin.length, 68);
+  assert.equal(thin.length, 0); // 배치 69 청산
   for (const q of memo) {
     if (q.acceptedAnswers.length !== 1) continue;
     const body = q.explanation.split("직접 작성 해설 메모(공식 해설 아님): ")[1] ?? "";

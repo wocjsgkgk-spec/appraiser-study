@@ -17,7 +17,9 @@ const questionContent = (q: Question) => ({
   answerIndex: q.answerIndex, acceptedAnswers: q.acceptedAnswers,
   explanation: q.explanation, unit: q.unit, year: q.year,
   examRound: q.examRound, examNumber: q.examNumber,
-  needsOriginal: q.needsOriginal, sourceMemo: q.sourceMemo,
+  // 배치 69: 저장 정규화가 needsOriginal:false를 undefined로 바꿔
+  // 재로드 뒤 지문이 어긋나던 문제(P0). boolean으로 통일한다.
+  needsOriginal: q.needsOriginal === true, sourceMemo: q.sourceMemo,
 });
 const essayContent = (e: EssayQuestion) => ({
   subject: e.subject, title: e.title, prompt: e.prompt,
@@ -84,13 +86,14 @@ function unionById<T extends { id: string }>(
   local: T[] | undefined,
   preferLocal?: (localItem: T, remoteItem: T) => boolean,
   base?: T[] | undefined,
+  propagateDeletions = true,
 ): T[] {
   const baseById = new Map((base ?? []).map((i) => [i.id, i]));
   // 배치 68: 삭제 전파. base에 있던 항목이 한쪽에서 사라졌고 다른 쪽이
   // base와 같으면 삭제된 것으로 보고 되살리지 않는다. 양쪽 다 고쳤거나
   // 한쪽만 고친 채 다른 쪽에서 지웠으면 편집을 살린다.
   const deleted = new Set<string>();
-  if (base !== undefined) {
+  if (base !== undefined && propagateDeletions) {
     const remoteById = new Map((remote ?? []).map((i) => [i.id, i]));
     const localById = new Map((local ?? []).map((i) => [i.id, i]));
     for (const b of base) {
@@ -128,6 +131,7 @@ function unionDateLists(
   remote: Record<string, string[]> | undefined,
   local: Record<string, string[]> | undefined,
   base?: Record<string, string[]> | undefined,
+  propagateDeletions = true,
 ): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const [date, ids] of Object.entries(remote ?? {})) out[date] = [...ids];
@@ -135,7 +139,7 @@ function unionDateLists(
     out[date] = [...new Set([...(out[date] ?? []), ...ids])];
   }
   // 배치 68: base에 있던 체크를 한쪽에서 해제했으면 되살리지 않는다.
-  if (base !== undefined) {
+  if (base !== undefined && propagateDeletions) {
     for (const [date, ids] of Object.entries(base)) {
       const inRemote = new Set(remote?.[date] ?? []);
       const inLocal = new Set(local?.[date] ?? []);
@@ -153,9 +157,16 @@ export function mergeSyncDownload(
   local: AppState,
   remote: AppState,
   base?: AppState,
+  opts?: { propagateDeletions?: boolean },
 ): AppState {
-  const questions = unionById(remote.questions, local.questions, undefined, base?.questions);
-  const essays = unionById(remote.essays, local.essays, undefined, base?.essays);
+  // 배치 69(P0): 동기화 다운로드의 base는 확인 시점 로컬 상태일 뿐
+  // 서버와의 공통 조상이 아니다. 삭제 전파를 켜면 아직 업로드하지
+  // 않은 로컬 기록이 "서버에서 지워진 것"으로 오판돼 사라진다.
+  // 다운로드는 propagateDeletions:false로 합집합만 적용하고, 다중 탭
+  // 재로딩처럼 base가 공통 조상 근사인 경우에만 전파를 유지한다.
+  const propagate = opts?.propagateDeletions ?? true;
+  const questions = unionById(remote.questions, local.questions, undefined, base?.questions, propagate);
+  const essays = unionById(remote.essays, local.essays, undefined, base?.essays, propagate);
   const baseWrong = new Map((base?.wrongNotes ?? []).map((n) => [n.questionId, n]));
   const wrongByQuestion = new Map(
     remote.wrongNotes.map((n) => [n.questionId, n]),
@@ -179,7 +190,7 @@ export function mergeSyncDownload(
       wrongByQuestion.set(note.questionId, note);
     }
   }
-  if (base !== undefined) {
+  if (base !== undefined && propagate) {
     const localWrongIds = new Set(local.wrongNotes.map((n) => n.questionId));
     const remoteWrongById = new Map(remote.wrongNotes.map((n) => [n.questionId, n]));
     for (const b of base.wrongNotes) {
@@ -196,8 +207,14 @@ export function mergeSyncDownload(
   // 배치 67: 시험 일정·목표·계획·영어 성적·큐 순서 같은 단일 설정도
   // 확인 대기 중 이 기기에서 바꿨으면 그 값을 살린다. 대기 전부터
   // 달랐던 설정은 다운로드 의미대로 서버본을 따른다.
+  const isEmptySetting = (v: unknown): boolean =>
+    v === undefined || v === null ||
+    (Array.isArray(v) && v.length === 0) ||
+    (typeof v === "object" && Object.keys(v as object).length === 0);
   const setting = <K extends keyof AppState>(key: K): AppState[K] =>
-    base !== undefined && !sameJson(local[key], base[key]) && sameJson(remote[key], base[key])
+    (base !== undefined && !sameJson(local[key], base[key]) && sameJson(remote[key], base[key])) ||
+    // 배치 69: 서버 설정이 비어 있는데 이 기기에 값이 있으면 지우지 않는다.
+    (isEmptySetting(remote[key]) && !isEmptySetting(local[key]))
       ? local[key]
       : remote[key];
   const laterIso = (a?: string, b?: string): string | undefined =>
@@ -212,25 +229,26 @@ export function mergeSyncDownload(
     lastBackupAt: laterIso(local.lastBackupAt, remote.lastBackupAt),
     questions,
     essays,
-    attempts: unionById(remote.attempts, local.attempts, undefined, base?.attempts),
+    attempts: unionById(remote.attempts, local.attempts, undefined, base?.attempts, propagate),
     wrongNotes: [...wrongByQuestion.values()],
-    answers: unionById(remote.answers, local.answers, undefined, base?.answers),
-    cards: unionById(remote.cards, local.cards, (l, r) => l.reviews > r.reviews, base?.cards),
-    statutes: unionById(remote.statutes, local.statutes, undefined, base?.statutes),
-    usage: unionById(remote.usage, local.usage, undefined, base?.usage),
-    completions: unionDateLists(remote.completions, local.completions, base?.completions),
+    answers: unionById(remote.answers, local.answers, undefined, base?.answers, propagate),
+    cards: unionById(remote.cards, local.cards, (l, r) => l.reviews > r.reviews, base?.cards, propagate),
+    statutes: unionById(remote.statutes, local.statutes, undefined, base?.statutes, propagate),
+    usage: unionById(remote.usage, local.usage, undefined, base?.usage, propagate),
+    completions: unionDateLists(remote.completions, local.completions, base?.completions, propagate),
     missionCompletions: unionDateLists(
       remote.missionCompletions,
       local.missionCompletions,
       base?.missionCompletions,
+      propagate,
     ),
-    mockExams: unionById(remote.mockExams, local.mockExams, undefined, base?.mockExams),
-    essayMocks: unionById(remote.essayMocks, local.essayMocks, undefined, base?.essayMocks),
-    calcAttempts: unionById(remote.calcAttempts, local.calcAttempts, undefined, base?.calcAttempts),
-    clozeAttempts: unionById(remote.clozeAttempts, local.clozeAttempts, undefined, base?.clozeAttempts),
-    studyLogs: unionById(remote.studyLogs, local.studyLogs, undefined, base?.studyLogs),
-    quickNotes: unionById(remote.quickNotes, local.quickNotes, undefined, base?.quickNotes),
-    planChecks: unionDateLists(remote.planChecks, local.planChecks, base?.planChecks),
+    mockExams: unionById(remote.mockExams, local.mockExams, undefined, base?.mockExams, propagate),
+    essayMocks: unionById(remote.essayMocks, local.essayMocks, undefined, base?.essayMocks, propagate),
+    calcAttempts: unionById(remote.calcAttempts, local.calcAttempts, undefined, base?.calcAttempts, propagate),
+    clozeAttempts: unionById(remote.clozeAttempts, local.clozeAttempts, undefined, base?.clozeAttempts, propagate),
+    studyLogs: unionById(remote.studyLogs, local.studyLogs, undefined, base?.studyLogs, propagate),
+    quickNotes: unionById(remote.quickNotes, local.quickNotes, undefined, base?.quickNotes, propagate),
+    planChecks: unionDateLists(remote.planChecks, local.planChecks, base?.planChecks, propagate),
     // 배치 65: 지문은 이 기기(로컬) 우선. 옛 원격 지문이 로컬 최신
     // 지문을 덮으면 팩 갱신 판정이 어긋난다(batch65.mergePackFingerprints).
     packFingerprints: mergePackFingerprints(

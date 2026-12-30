@@ -25,10 +25,13 @@ export function questionsToCsv(questions: Question[]): string {
       subject: q.subject, stem: q.stem,
       choice1: q.choices[0] ?? "", choice2: q.choices[1] ?? "", choice3: q.choices[2] ?? "",
       choice4: q.choices[3] ?? "", choice5: q.choices[4] ?? "",
-      answer: String(q.answerIndex + 1), explanation: q.explanation,
+      answer: String(q.answerIndex + 1),
+      // 배치 69: 복수·전원 정답이 CSV 왕복에서 단수 정답으로 바뀌던 문제.
+      acceptedAnswers: (q.acceptedAnswers?.length ? q.acceptedAnswers : [q.answerIndex]).map((a) => a + 1).join("|"),
+      explanation: q.explanation,
       unit: q.unit ?? "", year: q.year ? String(q.year) : "", difficulty: q.difficulty ?? "",
     })),
-    ["subject", "stem", "choice1", "choice2", "choice3", "choice4", "choice5", "answer", "explanation", "unit", "year", "difficulty"],
+    ["subject", "stem", "choice1", "choice2", "choice3", "choice4", "choice5", "answer", "acceptedAnswers", "explanation", "unit", "year", "difficulty"],
   );
 }
 
@@ -62,9 +65,11 @@ export function parseQuestionsCsv(csv: string, makeId: () => string, now: string
     const subject = SUBJECTS_1.includes(row.subject as Subject1) ? (row.subject as Subject1) : null;
     const choices = [row.choice1, row.choice2, row.choice3, row.choice4, row.choice5].map((c) => cap(c, 2000));
     const answer = Number(row.answer);
-    if (!subject || !row.stem || choices.some((c) => !c) || !(answer >= 1 && answer <= 5)) { skipped++; continue; }
+    if (!subject || !row.stem || choices.some((c) => !c) || !Number.isInteger(answer) || answer < 1 || answer > 5) { skipped++; continue; }
+    const accepted = [...new Set((row.acceptedAnswers ?? "").split("|").map((v) => Number(v.trim()) - 1).filter((a) => Number.isInteger(a) && a >= 0 && a <= 4))].sort((x, y) => x - y);
     items.push({
       id: makeId(), subject, stem: cap(row.stem, 10000), choices, answerIndex: answer - 1,
+      acceptedAnswers: accepted.length ? accepted : undefined,
       explanation: cap(row.explanation, 10000), source: "user", createdAt: now,
       unit: cap(row.unit, 50) || undefined,
       year: Number(row.year) >= 1990 && Number(row.year) <= 2100 ? Math.floor(Number(row.year)) : undefined,

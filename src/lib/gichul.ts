@@ -56,7 +56,9 @@ const questionContent = (q: Question) => ({
   answerIndex: q.answerIndex, acceptedAnswers: q.acceptedAnswers,
   explanation: q.explanation, unit: q.unit, year: q.year,
   examRound: q.examRound, examNumber: q.examNumber,
-  needsOriginal: q.needsOriginal, sourceMemo: q.sourceMemo,
+  // 배치 69: 저장 정규화가 needsOriginal:false를 undefined로 바꿔
+  // 재로드 뒤 지문이 어긋나던 문제(P0). boolean으로 통일한다.
+  needsOriginal: q.needsOriginal === true, sourceMemo: q.sourceMemo,
 });
 const essayContent = (e: EssayQuestion) => ({
   subject: e.subject, title: e.title, prompt: e.prompt,

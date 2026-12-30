@@ -383,8 +383,9 @@ export default function LawTab({
             <ul>
               {gichulIndex.map((it) => (
                 <li key={`${it.board}-${it.seq}`}>
-                  <a href={it.url} target="_blank" rel="noreferrer">{it.title}</a>
-                  <span className="muted"> · {it.board === "answer" ? "최종정답" : "기출문제"} · {it.date} · 첨부 {it.files.join(", ")}</span>
+                  {/* 배치 69: 목록 주소가 아니라 seq로 개별 게시글 주소를 만든다. */}
+                  <a href={`https://www.q-net.or.kr/cst003.do?id=cst00302&gSite=L&gId=60&artlSeq=${it.seq}&boardId=Q004&menuType=${it.board === "answer" ? "cst00310" : "cst00309"}`} target="_blank" rel="noreferrer">{it.title}</a>
+                  <span className="muted"> · {it.board === "answer" ? "최종정답" : "기출문제"} · Q-Net 등록일 {it.date} · 첨부 {it.files.length ? it.files.join(", ") : "파일명 미확인"}</span>
                 </li>
               ))}
             </ul>

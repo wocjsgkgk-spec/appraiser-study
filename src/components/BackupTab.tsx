@@ -212,7 +212,7 @@ export default function BackupTab({
       const { snapshotOk, changedDuringWait } = await replaceWithSnapshot(
         base,
         // 배치 67: 확인 시점(base)과 대조해 대기 중 편집·설정 변경까지 살린다.
-        (latest) => ({ ...mergeSyncDownload(latest, remote, base), lastSyncAt: new Date().toISOString() }),
+        (latest) => ({ ...mergeSyncDownload(latest, remote, base, { propagateDeletions: false }), lastSyncAt: new Date().toISOString() }),
       );
       rememberSyncBase(data.updatedAt ?? null);
       setMessage(
