@@ -83,6 +83,7 @@ export default function GradeView({
           <div className="row no-print" style={{ marginTop: 6 }}>
             <input
               style={{ flex: 1, minWidth: 140 }}
+              maxLength={500}
               placeholder="수용·반박 사유 (선택)"
               aria-label="첨삭 수용·반박 사유"
               value={reasonDraft[`v${idx}`] ?? ""}
@@ -235,7 +236,7 @@ export default function GradeView({
                             onChange={(e) => setAdjustDraft({ ...adjustDraft, [i.rubricId]: e.target.value })}
                           />
                           <input
-                            style={{ width: 130 }} placeholder="조정 사유"
+                            style={{ width: 130 }} maxLength={500} placeholder="조정 사유"
                             aria-label={`${i.name} 조정 사유`}
                             value={reasonDraft[i.rubricId] ?? ""}
                             onChange={(e) => setReasonDraft({ ...reasonDraft, [i.rubricId]: e.target.value })}

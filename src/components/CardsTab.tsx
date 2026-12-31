@@ -243,9 +243,9 @@ export default function CardsTab({
           ))}
         </select>
         <label htmlFor="card-form-front">앞면 (질문)</label>
-        <textarea id="card-form-front" rows={2} value={form.front} onChange={(e) => setForm({ ...form, front: e.target.value })} />
+        <textarea id="card-form-front" rows={2} maxLength={5000} value={form.front} onChange={(e) => setForm({ ...form, front: e.target.value })} />
         <label htmlFor="card-form-back">뒷면 (답)</label>
-        <textarea id="card-form-back" rows={2} value={form.back} onChange={(e) => setForm({ ...form, back: e.target.value })} />
+        <textarea id="card-form-back" rows={2} maxLength={10000} value={form.back} onChange={(e) => setForm({ ...form, back: e.target.value })} />
         <p><button className="primary" onClick={addCard}>등록</button></p>
       </div>
       </details>
@@ -357,10 +357,10 @@ export default function CardsTab({
                         ))}
                       </select>
                       <label htmlFor={`card-edit-front-${c.id}`}>앞면 (질문)</label>
-                      <textarea id={`card-edit-front-${c.id}`} rows={2} value={editForm.front}
+                      <textarea id={`card-edit-front-${c.id}`} rows={2} maxLength={5000} value={editForm.front}
                         onChange={(e) => setEditForm({ ...editForm, front: e.target.value })} />
                       <label htmlFor={`card-edit-back-${c.id}`}>뒷면 (답)</label>
-                      <textarea id={`card-edit-back-${c.id}`} rows={2} value={editForm.back}
+                      <textarea id={`card-edit-back-${c.id}`} rows={2} maxLength={10000} value={editForm.back}
                         onChange={(e) => setEditForm({ ...editForm, back: e.target.value })} />
                       <p className="muted">내용만 바꾸고 복습 간격·FSRS 상태는 그대로 유지합니다.</p>
                       <div className="row">

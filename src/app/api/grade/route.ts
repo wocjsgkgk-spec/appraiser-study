@@ -5,7 +5,7 @@ import { serverAiGuard, serverAiRecordTokens, serverAiRefundCall } from "@/lib/a
 import { normalizeAiGrade, ruleBasedGrade } from "@/lib/grading";
 import { buildGradePrompt, normalizePromptVariant } from "@/lib/promptLab";
 import type { EssayQuestion } from "@/lib/types";
-import { callAi, hasAiProvider, hasPaidAiProvider } from "@/lib/aiCall";
+import { AiCallError, callAi, hasAiProvider, hasPaidAiProvider } from "@/lib/aiCall";
 
 /**
  * AI 채점 라우트.
@@ -89,6 +89,12 @@ export async function POST(req: Request) {
       },
     });
   } catch (e) {
+    // 배치 80(P2): 실패해도 시도한 유료 토큰은 가드에 기록하고,
+    // 로컬만 시도했으면 예약한 호출 수를 돌려준다(성공 경로와 동일).
+    if (e instanceof AiCallError) {
+      if (!e.paidAttempted) serverAiRefundCall();
+      serverAiRecordTokens(e.attemptedTokensIn + e.attemptedTokensOut);
+    }
     return NextResponse.json({
       grade: ruleBasedGrade(essay, answerText),
       usage: { provider: "rule-based", tokensIn: 0, tokensOut: 0 },

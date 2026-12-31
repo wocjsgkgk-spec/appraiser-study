@@ -687,11 +687,11 @@ export default function LawTab({
       <div className="card" ref={formRef}>
         <h3>조문 직접 등록</h3>
         <label htmlFor="law-form-name">법령명</label>
-        <input id="law-form-name" value={form.lawName} onChange={(e) => setForm({ ...form, lawName: e.target.value })} />
+        <input id="law-form-name" maxLength={200} value={form.lawName} onChange={(e) => setForm({ ...form, lawName: e.target.value })} />
         <label htmlFor="law-form-article">조문 (예: 제2조(정의))</label>
-        <input id="law-form-article" value={form.article} onChange={(e) => setForm({ ...form, article: e.target.value })} />
+        <input id="law-form-article" maxLength={200} value={form.article} onChange={(e) => setForm({ ...form, article: e.target.value })} />
         <label htmlFor="law-form-body">본문</label>
-        <textarea id="law-form-body" rows={4} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
+        <textarea id="law-form-body" rows={4} maxLength={50000} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
         <div className="row">
           <div style={{ flex: 1 }}>
             <label htmlFor="law-form-promulgated">공포일</label>
@@ -707,7 +707,7 @@ export default function LawTab({
           </div>
         </div>
         <label htmlFor="law-form-source">출처 URL</label>
-        <input id="law-form-source" type="url" inputMode="url" value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} />
+        <input id="law-form-source" type="url" inputMode="url" maxLength={500} value={form.sourceUrl} onChange={(e) => setForm({ ...form, sourceUrl: e.target.value })} />
         <p><button className="primary" onClick={addStatute}>조문 등록</button></p>
       </div>
       </details>

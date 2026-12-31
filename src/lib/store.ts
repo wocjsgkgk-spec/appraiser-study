@@ -9,6 +9,7 @@ import { clampNumber } from "./batch31.ts";
 import { unwrapBackup } from "./batch71.ts";
 import {
   isLegacyPackCardId,
+  isPackItemId,
   MAX_PACK_TOMBSTONES,
   stablePackCardId,
 } from "./batch48.ts";
@@ -507,11 +508,14 @@ export function parseImportedState(json: string): AppState {
         )
       : undefined,
     // 배치 79: 삭제한 팩 항목 툼스톤. 팩 항목 id 모양만 남긴다.
+    // 배치 80(P1): 판정은 batch48.isPackItemId 단일 정의를 쓴다.
+    // public-만 남기면 공식 기출·관련 자격 툼스톤이 정규화에서
+    // 사라져 삭제한 문항이 재적용 때 되살아났다.
     packTombstones: Array.isArray(data.packTombstones)
       ? [...new Set(
           data.packTombstones.filter(
             (v): v is string =>
-              typeof v === "string" && v.startsWith("public-") && v.length <= 100,
+              typeof v === "string" && isPackItemId(v) && v.length <= 100,
           ),
         )].slice(-MAX_PACK_TOMBSTONES)
       : undefined,

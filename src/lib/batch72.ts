@@ -113,26 +113,40 @@ export function pushSnapshotSlot(
   return [slot, ...slots.filter((s) => s.id !== slot.id)].slice(0, cap);
 }
 
+/**
+ * 슬롯 배열을 상한 없이 검증한다(배치 80). 유효 슬롯과 깨진 항목
+ * 수를 함께 돌려줘, 엄격 판정이 상한 절단과 손상을 구분할 수 있게 한다.
+ */
+function collectSnapshotSlots(v: unknown[]): { slots: SnapshotSlot[]; invalid: number } {
+  const slots: SnapshotSlot[] = [];
+  let invalid = 0;
+  for (const s of v) {
+    if (
+      typeof s === "object" && s !== null &&
+      typeof (s as SnapshotSlot).id === "string" &&
+      typeof (s as SnapshotSlot).json === "string" &&
+      (s as SnapshotSlot).json.length > 0
+    ) {
+      const slot = s as SnapshotSlot;
+      slots.push({
+        id: slot.id.slice(0, 100),
+        createdAt: typeof slot.createdAt === "string" ? slot.createdAt : "",
+        label: typeof slot.label === "string" ? slot.label.slice(0, 120) : "교체 전 상태",
+        json: slot.json,
+      });
+    } else {
+      invalid += 1;
+    }
+  }
+  return { slots, invalid };
+}
+
 export function parseSnapshotSlots(raw: string | null): SnapshotSlot[] {
   if (!raw) return [];
   try {
     const v = JSON.parse(raw) as unknown;
     if (!Array.isArray(v)) return [];
-    return v
-      .filter(
-        (s): s is SnapshotSlot =>
-          typeof s === "object" && s !== null &&
-          typeof (s as SnapshotSlot).id === "string" &&
-          typeof (s as SnapshotSlot).json === "string" &&
-          (s as SnapshotSlot).json.length > 0,
-      )
-      .map((s) => ({
-        id: s.id.slice(0, 100),
-        createdAt: typeof s.createdAt === "string" ? s.createdAt : "",
-        label: typeof s.label === "string" ? s.label.slice(0, 120) : "교체 전 상태",
-        json: s.json,
-      }))
-      .slice(0, MAX_SNAPSHOTS);
+    return collectSnapshotSlots(v).slots.slice(0, MAX_SNAPSHOTS);
   } catch {
     return [];
   }
@@ -163,8 +177,13 @@ export function parseSnapshotSlotsStrict(raw: unknown): SnapshotSlotsParse {
     return { status: "corrupt", slots: [] };
   }
   if (!Array.isArray(v)) return { status: "corrupt", slots: [] };
-  const slots = parseSnapshotSlots(raw);
-  if (slots.length !== v.length) return { status: "corrupt", slots };
+  // 배치 80(P2): 상한(5개)을 넘는 유효 슬롯이 있어도 손상이 아니다.
+  // 예전에는 절단된 개수와 원본 개수를 비교해 6개 이상이면 전부
+  // corrupt로 오판했고, 저장 경로가 덮어쓰기를 중단해 슬롯이 굳었다.
+  // 전 항목을 검증한 뒤에만 상한으로 자른다(최신 우선 순서 유지).
+  const { slots: valid, invalid } = collectSnapshotSlots(v);
+  const slots = valid.slice(0, MAX_SNAPSHOTS);
+  if (invalid > 0) return { status: "corrupt", slots };
   return { status: slots.length === 0 ? "empty" : "ok", slots };
 }
 

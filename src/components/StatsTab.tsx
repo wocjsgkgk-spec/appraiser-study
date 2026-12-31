@@ -397,7 +397,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
               ))}
             </div>
             <div className="row">
-              <label>시험 <input style={{ width: 120 }} placeholder="TOEIC 등" value={state.englishScore?.test ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, test: e.target.value || undefined } }))} /></label>
+              <label>시험 <input style={{ width: 120 }} maxLength={50} placeholder="TOEIC 등" value={state.englishScore?.test ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, test: e.target.value || undefined } }))} /></label>
               <label>점수 <input type="number" style={{ width: 90 }} value={state.englishScore?.score ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, score: Number(e.target.value) || undefined } }))} /></label>
               <label>기준 점수 <input type="number" style={{ width: 90 }} value={state.englishScore?.target ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, target: Number(e.target.value) || undefined } }))} /></label>
               <label>유효기간 <input type="date" style={{ width: "auto" }} value={state.englishScore?.expiresAt ?? ""} onChange={(e) => update((s) => ({ ...s, englishScore: { ...s.englishScore, expiresAt: e.target.value || undefined } }))} /></label>
@@ -429,7 +429,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
                 </select>
               </label>
               <label>분 <input type="number" min={1} max={1440} style={{ width: 80 }} value={logForm.minutes} onChange={(e) => setLogForm({ ...logForm, minutes: e.target.value })} /></label>
-              <label>메모 <input style={{ width: 160 }} value={logForm.memo} onChange={(e) => setLogForm({ ...logForm, memo: e.target.value })} /></label>
+              <label>메모 <input style={{ width: 160 }} maxLength={200} value={logForm.memo} onChange={(e) => setLogForm({ ...logForm, memo: e.target.value })} /></label>
               <button className="primary" onClick={() => {
                 const minutes = Math.min(1440, Math.max(0, Math.floor(Number(logForm.minutes) || 0)));
                 if (!minutes) return;

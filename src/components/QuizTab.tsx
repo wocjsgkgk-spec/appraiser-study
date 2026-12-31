@@ -430,11 +430,12 @@ export default function QuizTab({
             ))}
           </select>
           <label htmlFor="quiz-form-stem">지문</label>
-          <textarea id="quiz-form-stem" rows={3} value={form.stem} onChange={(e) => setForm({ ...form, stem: e.target.value })} />
+          <textarea id="quiz-form-stem" rows={3} maxLength={10000} value={form.stem} onChange={(e) => setForm({ ...form, stem: e.target.value })} />
           {form.choices.map((c, i) => (
             <div key={i}>
               <label htmlFor={`quiz-form-choice-${i}`}>보기 {i + 1}</label>
               <input id={`quiz-form-choice-${i}`}
+                maxLength={2000}
                 value={c}
                 onChange={(e) => {
                   const choices = [...form.choices];
@@ -470,9 +471,9 @@ export default function QuizTab({
             </div>
           ) : null}
           <label htmlFor="quiz-form-explanation">해설</label>
-          <textarea id="quiz-form-explanation" rows={2} value={form.explanation} onChange={(e) => setForm({ ...form, explanation: e.target.value })} />
+          <textarea id="quiz-form-explanation" rows={2} maxLength={10000} value={form.explanation} onChange={(e) => setForm({ ...form, explanation: e.target.value })} />
           <div className="row">
-            <label style={{ flex: 1 }}>단원<input value={form.unit} placeholder="예: 물권 변동" onChange={(e) => setForm({ ...form, unit: e.target.value })} /></label>
+            <label style={{ flex: 1 }}>단원<input maxLength={50} value={form.unit} placeholder="예: 물권 변동" onChange={(e) => setForm({ ...form, unit: e.target.value })} /></label>
             <label style={{ flex: 1 }}>출제 연도<input type="number" value={form.year} placeholder="예: 2025" onChange={(e) => setForm({ ...form, year: e.target.value })} /></label>
             <label style={{ flex: 1 }}>난이도
               <select value={form.difficulty} onChange={(e) => setForm({ ...form, difficulty: e.target.value as typeof form.difficulty })}>
@@ -634,7 +635,9 @@ export default function QuizTab({
         </summary>
       <h3>과목별 정답률 (연습 포함 · 공식 기출 기준 분리)</h3>
       <div className="card">
-        <table>
+        <p className="muted table-scroll-hint">표가 화면보다 넓으면 좌우로 밀어 나머지 열을 볼 수 있습니다.</p>
+        <div className="table-scroll quiz-table-scroll" tabIndex={0} role="region" aria-label="과목별 정답률 표">
+        <table className="quiz-stats-table">
           <thead>
             <tr><th>과목</th><th>연습 포함 풀이</th><th>연습 포함 정답률</th><th>공식 기출 기준</th><th>상태(연습 포함)</th></tr>
           </thead>
@@ -658,6 +661,7 @@ export default function QuizTab({
             ))}
           </tbody>
         </table>
+        </div>
         <p className="muted">연습 포함은 연습용 샘플·직접 등록·공식 기출 합산이고, 공식 기출 기준은 공식 기출 풀이만 셉니다. 관련 자격 풀이는 양쪽 모두 제외합니다. 합격 기준 수치는 응시 연도 공고(Q-Net)로 확인이 필요합니다.</p>
       </div>
 
@@ -668,7 +672,10 @@ export default function QuizTab({
             .filter((u) => u.unit !== "(단원 미지정)" || u.total > 0)
             .sort((a, b) => (a.accuracy ?? 101) - (b.accuracy ?? 101));
           return rows.length === 0 ? <p className="muted">문제에 단원을 넣으면 단원별 약점이 표시됩니다.</p> : (
-            <table>
+            <>
+            <p className="muted table-scroll-hint">표가 화면보다 넓으면 좌우로 밀어 나머지 열을 볼 수 있습니다.</p>
+            <div className="table-scroll quiz-table-scroll" tabIndex={0} role="region" aria-label="단원별 정답률 표">
+            <table className="quiz-stats-table">
               <thead><tr><th>과목·단원</th><th>등록</th><th>연습 포함 풀이</th><th>연습 포함 정답률</th><th>공식 기출 기준</th></tr></thead>
               <tbody>
                 {rows.slice(0, 12).map((u) => (
@@ -681,6 +688,8 @@ export default function QuizTab({
                 ))}
               </tbody>
             </table>
+            </div>
+            </>
           );
         })()}
       </div>

@@ -241,6 +241,39 @@ export function upsertHandwrittenDraft(
   return next;
 }
 
+/** 컴퓨터 작성 초안을 보관함에서 지운 새 보관함(문항 삭제 때). 원본 불변. */
+export function removeEssayDraft(
+  map: EssayDraftMap,
+  essayId: string,
+): EssayDraftMap {
+  if (!(essayId in map)) return map;
+  const next = { ...map };
+  delete next[essayId];
+  return next;
+}
+
+/**
+ * 삭제된 문항의 초안 재저장 차단(배치 80).
+ * 문항을 지우면 자필 패널이 언마운트되면서 모아 둔 초안을 즉시
+ * 저장하고, 진행 중이던 원본 Blob 저장도 늦게 끝날 수 있어 방금
+ * 지운 초안·파일이 고아로 되살아났다. 삭제 시점에 표시해 두면
+ * 패널의 늦은 저장이 이를 보고 건너뛴다. 같은 문항이 팩 재적용
+ * 등으로 다시 생겨 패널이 새로 열리면 표시를 푼다.
+ */
+const discardedEssayDrafts = new Set<string>();
+
+export function markEssayDraftDiscarded(essayId: string): void {
+  if (essayId) discardedEssayDrafts.add(essayId);
+}
+
+export function isEssayDraftDiscarded(essayId: string): boolean {
+  return discardedEssayDrafts.has(essayId);
+}
+
+export function clearEssayDraftDiscarded(essayId: string): void {
+  discardedEssayDrafts.delete(essayId);
+}
+
 /** 보관함에서 문항 초안을 지운 새 보관함 (채점 완료·초기화 때). 원본 불변. */
 export function removeHandwrittenDraft(
   map: HandwrittenDraftMap,

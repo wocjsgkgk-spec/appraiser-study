@@ -188,9 +188,21 @@ export function isLegacyPackCardId(id: string): boolean {
   return /^public-card-\d+$/.test(id);
 }
 
-/** 팩에서 온 항목 ID인지(툼스톤 대상). 사용자 항목은 해당 없다. */
+/**
+ * 팩에서 온 항목 ID인지(툼스톤 대상). 사용자 항목은 해당 없다.
+ * 배치 80(P1): 공개 자료 팩(public-)만 인정하면 공식 1·2차 기출
+ * (gichul1-/gichul2-)과 관련 자격 기출(related-) 삭제가 툼스톤에
+ * 남지 않아 팩 재적용·동기화 때 되살아났다. 팩 접두사를 전부 인정한다.
+ */
+export const PACK_ITEM_ID_PREFIXES = [
+  "public-",
+  "gichul1-",
+  "gichul2-",
+  "related-",
+] as const;
+
 export function isPackItemId(id: string): boolean {
-  return id.startsWith("public-");
+  return PACK_ITEM_ID_PREFIXES.some((prefix) => id.startsWith(prefix));
 }
 
 export const MAX_PACK_TOMBSTONES = 5000;

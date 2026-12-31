@@ -6,10 +6,10 @@ const d2 = JSON.parse(readFileSync(new URL("../public/data/gichul2.json", import
 const RUBRIC_IDS = ["law-basis", "calc", "issue", "logic", "structure"];
 const SUBJECTS = ["감정평가 및 보상법규", "감정평가실무", "감정평가이론"];
 const done = d2.essays.filter((e) => e.year >= 2024 && e.year <= 2026);
-const rest = d2.essays.filter((e) => e.year < 2024);
+const rest = d2.essays.filter((e) => e.year < 2022); // 배치80: 2022·2023 작성 완료
 
 test("배치79 2차 rubric 키워드: 2024~2026 36문항 전 항목 작성", () => {
-  assert.equal(d2.checkedAt, "2026-12-30");
+  assert.equal(d2.checkedAt, "2026-12-31"); // 배치80 갱신
   assert.equal(d2.essays.length, 156);
   assert.equal(new Set(d2.essays.map((e) => e.id)).size, 156);
   assert.equal(done.length, 36);
@@ -44,8 +44,8 @@ test("배치79 2차 rubric 키워드: 2024~2026 36문항 전 항목 작성", () 
   }
 });
 
-test("배치79 잔여 2014~2023년 120문항은 빈 배열 유지", () => {
-  assert.equal(rest.length, 120);
+test("배치79 잔여 2014~2021년 96문항은 빈 배열 유지(배치80 반영)", () => {
+  assert.equal(rest.length, 96);
   for (const e of rest) {
     assert.deepEqual(e.rubric.map((r) => r.id), RUBRIC_IDS, e.id);
     assert.ok(e.rubric.every((r) => Array.isArray(r.keywords) && r.keywords.length === 0), e.id);

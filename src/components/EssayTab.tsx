@@ -5,11 +5,14 @@ import { answerVolume, ESSAY_TIME_PRESETS, formatClock } from "@/lib/training";
 import {
   draftSavedLabel,
   HANDWRITTEN_DRAFT_KEY,
+  markEssayDraftDiscarded,
   parseEssayDraftMap,
   parseHandwrittenDraftMap,
+  removeEssayDraft,
   removeHandwrittenDraft,
   upsertEssayDraft,
 } from "@/lib/draft";
+import { deleteHandwrittenFiles } from "@/lib/idbStore";
 
 const DRAFT_KEY = "appraiser-study-essay-draft-v1";
 const LAST_ESSAY_KEY = "appraiser-study-last-essay-v1";
@@ -625,17 +628,18 @@ export default function EssayTab({
             ))}
           </select>
           <label htmlFor="essay-form-title">제목</label>
-          <input id="essay-form-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          <input id="essay-form-title" maxLength={500} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
           <label htmlFor="essay-form-prompt">문제 지문</label>
-          <textarea id="essay-form-prompt" rows={3} value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
+          <textarea id="essay-form-prompt" rows={3} maxLength={20000} value={form.prompt} onChange={(e) => setForm({ ...form, prompt: e.target.value })} />
           <label htmlFor="essay-form-model">모범답안·학원 채점안 (선택, 보정 자료)</label>
-          <textarea id="essay-form-model" rows={4} value={form.modelAnswer} placeholder="있으면 채점 결과에서 내 답안과 나란히 비교할 수 있습니다." onChange={(e) => setForm({ ...form, modelAnswer: e.target.value })} />
+          <textarea id="essay-form-model" rows={4} maxLength={50000} value={form.modelAnswer} placeholder="있으면 채점 결과에서 내 답안과 나란히 비교할 수 있습니다." onChange={(e) => setForm({ ...form, modelAnswer: e.target.value })} />
           <h3>채점기준표 항목</h3>
           {rubricDrafts.map((r, i) => (
             <div key={i} className="card">
               <label htmlFor={`rubric-name-${i}`}>항목명</label>
               <input
                 id={`rubric-name-${i}`}
+                maxLength={100}
                 value={r.name}
                 onChange={(e) => {
                   const next = [...rubricDrafts];
@@ -676,6 +680,7 @@ export default function EssayTab({
               <label htmlFor={`rubric-keywords-${i}`}>필수 키워드 (쉼표 구분)</label>
               <input
                 id={`rubric-keywords-${i}`}
+                maxLength={5049}
                 value={r.keywords}
                 onChange={(e) => {
                   const next = [...rubricDrafts];
@@ -686,6 +691,7 @@ export default function EssayTab({
               <label htmlFor={`rubric-basis-${i}`}>근거 법령·조문 (법령 근거 항목)</label>
               <input
                 id={`rubric-basis-${i}`}
+                maxLength={500}
                 value={r.legalBasis}
                 onChange={(e) => {
                   const next = [...rubricDrafts];
@@ -736,22 +742,49 @@ export default function EssayTab({
                 {essay.modelAnswer ? "모범답안·채점안 수정" : "모범답안·채점안 등록 (선택)"}
               </button>
               <button className="danger" onClick={() => {
-                if (!window.confirm("이 논술 문항을 삭제할까요? 답안 기록은 남습니다.")) return;
-                const nextId = state.essays.find((e) => e.id !== essay.id)?.id ?? "";
+                if (!window.confirm("이 논술 문항을 삭제할까요? 답안 기록은 남지만, 작성 중이던 답안·자필 초안과 이 기기에 보관된 자필 원본 파일은 함께 지워집니다.")) return;
+                const deletedId = essay.id;
+                const nextId = state.essays.find((e) => e.id !== deletedId)?.id ?? "";
+                // 배치 80(P2): 패널 언마운트·늦은 Blob 저장이 지운 초안과
+                // 원본을 되살리지 않게 먼저 삭제 표시를 남긴다.
+                markEssayDraftDiscarded(deletedId);
                 // 배치 79: 팩 논술은 툼스톤을 남겨 재적용 때 되살아나지 않게 한다.
                 update((s) => ({
                   ...s,
-                  essays: s.essays.filter((e) => e.id !== essay.id),
-                  packTombstones: addPackTombstone(s.packTombstones, essay.id),
+                  essays: s.essays.filter((e) => e.id !== deletedId),
+                  packTombstones: addPackTombstone(s.packTombstones, deletedId),
                 }));
                 // 배치 74: 삭제한 문항의 모범답안 초안은 지운다.
                 const storedModel = parseModelDraft(loadFormDraft("model"));
-                if (storedModel && storedModel.editingId === essay.id) clearFormDraft("model");
-                delete pendingAnswerRef.current[essay.id];
+                if (storedModel && storedModel.editingId === deletedId) clearFormDraft("model");
+                // 배치 80(P2): 컴퓨터 작성·자필 초안과 자필 원본 Blob도
+                // 함께 지워 고아로 남지 않게 한다. 채점된 답안 기록은 남는다.
+                try {
+                  localStorage.setItem(
+                    DRAFT_KEY,
+                    JSON.stringify(removeEssayDraft(
+                      parseEssayDraftMap(localStorage.getItem(DRAFT_KEY)), deletedId,
+                    )),
+                  );
+                  localStorage.setItem(
+                    HANDWRITTEN_DRAFT_KEY,
+                    JSON.stringify(removeHandwrittenDraft(
+                      parseHandwrittenDraftMap(localStorage.getItem(HANDWRITTEN_DRAFT_KEY)),
+                      deletedId,
+                    )),
+                  );
+                } catch { /* 초안 정리 실패가 문항 삭제를 막지는 않는다 */ }
+                void deleteHandwrittenFiles(deletedId);
+                delete pendingAnswerRef.current[deletedId];
+                delete pendingModelRef.current[deletedId];
                 setModelDraft(null);
                 if (nextId) {
                   try { localStorage.setItem(LAST_ESSAY_KEY, nextId); } catch { /* 무시 */ }
                   applyEssaySwitch(nextId, { skipPersistModel: true });
+                  // 전환 과정에서 충돌 초안이 삭제 문항 몫으로 다시
+                  // 보관됐을 수 있어 전환 뒤에 한 번 더 비운다.
+                  delete pendingAnswerRef.current[deletedId];
+                  delete pendingModelRef.current[deletedId];
                 } else { setEssayId(""); setAnswerText(""); setMemoEditing(null); setViewAnswerId(null); }
               }}>문항 삭제</button>
             </div>
@@ -788,7 +821,7 @@ export default function EssayTab({
                     }}>지금 입력으로 덮기</button>
                   </div>
                 )}
-                <textarea id="essay-model-draft" rows={6} value={modelDraft} onChange={(e) => {
+                <textarea id="essay-model-draft" rows={6} maxLength={50000} value={modelDraft} onChange={(e) => {
                   setModelDraft(e.target.value);
                   // 배치 74: 입력마다 동기 저장해 탭 이동·새로고침에도 잇는다.
                   persistModelDraft(e.target.value, modelBase, essay.id);
@@ -924,6 +957,7 @@ export default function EssayTab({
             </div>
             <textarea
               rows={12}
+              maxLength={100000}
               aria-label="논술 답안"
               value={answerText}
               onChange={(e) => applyAnswerText(e.target.value)}

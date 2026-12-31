@@ -49,6 +49,8 @@ export default function DailyMissions({
         <ul className="mission-list">
           {missions.map((m) => (
             <li key={m.id} className={`mission-item${m.done ? " done" : ""}`}>
+              {/* 배치 80: 체크박스 시각 크기는 유지하고 히트 영역만 40px로 넓힌다. */}
+              <label className="mission-check">
               <input
                 type="checkbox"
                 aria-label={`${m.title} 완료`}
@@ -67,6 +69,7 @@ export default function DailyMissions({
                   }))
                 }
               />
+              </label>
               <div className="mission-body">
                 <strong className={m.done ? "done-title" : ""}>{m.title}</strong>{" "}
                 <span className="badge accent">{m.side}</span>{" "}

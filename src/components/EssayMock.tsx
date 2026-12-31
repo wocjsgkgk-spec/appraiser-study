@@ -349,6 +349,7 @@ export default function EssayMock({
           </p>
           <textarea
             rows={14}
+            maxLength={100000}
             value={answers[essay.id] ?? ""}
             onChange={(e) =>
               setAnswers((a) => ({ ...a, [essay.id]: e.target.value }))

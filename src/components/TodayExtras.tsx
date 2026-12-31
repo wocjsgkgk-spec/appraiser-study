@@ -54,7 +54,7 @@ export function QuickNotes({ state, update }: { state: AppState; update: Update 
     <div className="card" aria-label="빠른 메모">
       <h3>빠른 메모</h3>
       <div className="row">
-        <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="떠오른 쟁점·암기 포인트"
+        <input value={draft} maxLength={2000} onChange={(e) => setDraft(e.target.value)} placeholder="떠오른 쟁점·암기 포인트"
           aria-label="새 메모" style={{ flex: 1 }}
           onKeyDown={(e) => e.key === "Enter" && add()} />
         <button type="button" className="primary" onClick={add} disabled={!draft.trim()}>추가</button>

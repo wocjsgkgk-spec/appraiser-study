@@ -52,13 +52,13 @@ test("배치 68: 추세 정답률에 관련 자격 풀이가 섞이지 않는다
   assert.equal(series[0].accuracy, null);
 });
 
-test("배치 68 데이터: 보강 필요 0(배치 69 청산)·실질 2,245·색인 62건(배치 69 중복 정리)", () => {
+test("배치 68 데이터: 보강 필요 0(배치 69 청산)·실질 2,285·색인 62건(배치 69 중복 정리)", () => {
   const d1 = JSON.parse(readFileSync(new URL("../public/data/gichul1.json", import.meta.url), "utf8"));
   const memo = d1.questions.filter((q) => q.explanation?.includes("직접 작성 해설 메모"));
   const thin = memo.filter((q) => q.explanation.includes("관련 문항입니다. 법령 탭 조문 원문에서 요건을 확인") || q.explanation.includes("요건을 확인하고 각 보기와 대조하세요"));
-  assert.equal(memo.length, 2245);
+  assert.equal(memo.length, 2285);
   assert.equal(thin.length, 0);
-  assert.equal(memo.length - thin.length, 2245);
+  assert.equal(memo.length - thin.length, 2285);
   const idx = JSON.parse(readFileSync(new URL("../public/data/gichul-index.json", import.meta.url), "utf8"));
   assert.equal(idx.items.length, 62);
   assert.ok(idx.items.some((i) => i.year === 2023 && i.board === "gichul" && i.seq === "5211789"));

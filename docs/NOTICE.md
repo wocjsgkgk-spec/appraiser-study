@@ -421,3 +421,22 @@ peer·최근 커밋을 확인했다(429 없음). 설치·소스 전수 감사는
   자체구현 권고로 보류. docx 9.22.0(MIT): 수요 확인 전 보류.
 - @markmap 계열(MIT): 전이 의존성 과다로 보류.
   knip 6.59.0(ISC, dev 전용): Playwright 다음 순서로 보류.
+
+## 배치 80 (2026-12-31) — 새 벤더링 없음
+후보를 npm 레지스트리 순차 조회로 재검사했다(버전·라이선스
+메타·의존성·peer·engines·수정일). GitHub API는 rate limit
+응답을 받아 즉시 중단했다. 설치·소스 전수 감사는 하지
+않았으므로 무결점이라고 단정하지 않는다.
+- @playwright/test 1.66.1(Apache-2.0, dev 전용): 화면 회귀
+  자동화 1순위 유지. 안정판 정확 고정과 무비밀번호 픽스처
+  설계가 선행돼 이번 배치에서는 도입하지 않았다.
+- @radix-ui/react-alert-dialog 1.2.8(MIT, deps 5, React 19
+  peer): confirm이 16곳으로 늘어 교체 가치는 커졌으나
+  비동기 개편과 vaul·sonner 충돌 검증이 선행돼 보류.
+- react-number-format·file-type·docx 9.23.0·markmap-lib·
+  knip: 기존 보류 사유 유지. embla-carousel-react·
+  react-zoom-pan-pinch·virtua도 실기기 확인/렌더 상한
+  사유로 보류 유지.
+- 새 후보 size-limit 14.3.0(MIT, dev 번들 예산),
+  @testing-library/react+ happy-dom(MIT): vitest 묶음 도입
+  비용 검토가 선행돼 보류. CSP 보고 수집은 자체 구현했다.

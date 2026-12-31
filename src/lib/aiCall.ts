@@ -5,7 +5,7 @@
  * 배포 서버(Vercel)는 사용자 PC의 localhost에 닿지 못하므로, 로컬 AI는
  * 자체 호스팅이나 터널 주소일 때 동작한다. 실패하면 다음 제공자로 넘어간다.
  */
-import { localAiChatUrl, normalizeLocalAiBaseUrl } from "./tutor";
+import { localAiChatUrl, normalizeLocalAiBaseUrl } from "./tutor.ts";
 
 export interface AiOutcome {
   provider: string;
@@ -17,6 +17,28 @@ export interface AiOutcome {
   attemptedTokensOut?: number;
   /** 유료 제공자를 실제로 시도했는지(로컬만 성공하면 false) */
   paidAttempted?: boolean;
+}
+
+/**
+ * 배치 80(P2): 전부 실패해도 시도한 유료 토큰을 잃지 않는다.
+ * 빈 응답으로 넘어간 제공자는 토큰이 과금됐는데, 예전에는 마지막
+ * 오류만 던져 라우트 가드 기록에서 그 토큰이 빠졌다.
+ */
+export class AiCallError extends Error {
+  readonly attemptedTokensIn: number;
+  readonly attemptedTokensOut: number;
+  readonly paidAttempted: boolean;
+
+  constructor(
+    message: string,
+    attempted: { tokensIn: number; tokensOut: number; paidAttempted: boolean },
+  ) {
+    super(message);
+    this.name = "AiCallError";
+    this.attemptedTokensIn = attempted.tokensIn;
+    this.attemptedTokensOut = attempted.tokensOut;
+    this.paidAttempted = attempted.paidAttempted;
+  }
 }
 
 const TIMEOUT_MS = 60_000;
@@ -201,7 +223,13 @@ export async function callAi(prompt: string, jsonMode: boolean): Promise<AiOutco
       lastError = e;
     }
   }
-  throw lastError instanceof Error ? lastError : new Error("AI 호출 실패");
+  // 배치 80: 실패 경로에서도 시도 토큰·유료 시도 여부를 실어 던진다.
+  // HTTP 오류 응답에는 사용량이 없어 그 제공자 토큰은 셀 수 없지만,
+  // 빈 응답으로 넘어간 제공자의 토큰은 여기서 보존된다.
+  throw new AiCallError(
+    lastError instanceof Error ? lastError.message : "AI 호출 실패",
+    { tokensIn: attemptedIn, tokensOut: attemptedOut, paidAttempted },
+  );
 }
 
 export function hasAiProvider(): boolean {

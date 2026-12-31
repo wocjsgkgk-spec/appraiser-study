@@ -24,8 +24,10 @@ import {
   type AnswerFileKind,
 } from "@/lib/handwriting";
 import {
+  clearEssayDraftDiscarded,
   draftSavedLabel,
   HANDWRITTEN_DRAFT_KEY,
+  isEssayDraftDiscarded,
   parseHandwrittenDraftMap,
   removeHandwrittenDraft,
   upsertHandwrittenDraft,
@@ -188,6 +190,8 @@ export default function HandwrittenPanel({
   // 배치 72: 보관된 자필 원본이 있으면 자동으로 다시 연다.
   // 세대 가드로 늦은 복원이 새 업로드를 덮지 않게 한다.
   useEffect(() => {
+    // 배치 80: 문항이 (다시) 존재해 패널이 열렸으면 삭제 표시를 푼다.
+    clearEssayDraftDiscarded(essayId);
     let cancelled = false;
     const genAtMount = fileGenRef.current;
     void loadHandwrittenFiles(essayId).then((stored) => {
@@ -222,6 +226,8 @@ export default function HandwrittenPanel({
   }, [editing]);
 
   function saveDraftNow(force = false) {
+    // 배치 80: 삭제된 문항은 언마운트 저장으로 초안을 되살리지 않는다.
+    if (isEssayDraftDiscarded(essayId)) return;
     if (suppressDraftRef.current || editingRef.current) return;
     const draft = { ...latestDraftRef.current, savedAt: new Date().toISOString() };
     try {
@@ -442,7 +448,8 @@ export default function HandwrittenPanel({
         });
         // 배치 74: 초기화·파일 교체 뒤 늦게 끝난 저장이 원본을
         // 되살리면 세대 검사로 다시 지운다.
-        if (gen !== fileGenRef.current) {
+        // 배치 80: 문항 삭제 뒤 늦게 끝난 저장도 같은 방식으로 지운다.
+        if (gen !== fileGenRef.current || isEssayDraftDiscarded(essayId)) {
           if (ok) await deleteHandwrittenFiles(essayId);
           return;
         }
@@ -1052,6 +1059,7 @@ export default function HandwrittenPanel({
               <textarea
                 id="hw-memo-text"
                 rows={2}
+                maxLength={1000}
                 value={pendingText}
                 aria-label="첨삭 메모 내용"
                 placeholder="예: 이 문단에서 근거 조문 인용이 빠졌다"
@@ -1172,6 +1180,7 @@ export default function HandwrittenPanel({
       </p>
       <textarea
         rows={10}
+        maxLength={100000}
         aria-label="자필 답안 채점용 텍스트"
         value={transcript}
         onChange={(e) => setTranscript(e.target.value)}

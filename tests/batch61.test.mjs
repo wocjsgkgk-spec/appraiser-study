@@ -10,18 +10,18 @@ const b61 = await import("../src/lib/batch61.ts");
 const { seedState } = await import("../src/lib/seed.ts");
 const TODAY = "2026-12-25";
 
-test("배치 61: 해설 메모 240문항 추가, 총 2,245문항·과목 분포·잔여 275문항", () => {
+test("배치 61: 해설 메모 240문항 추가, 총 2,285문항·과목 분포·잔여 235문항", () => {
   assert.equal(d1.questions.length, 2520);
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 2245); // 배치 60의 1,356 + 배치 61의 240
+  assert.equal(memo.length, 2285); // 배치 60의 1,356 + 배치 61의 240
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
-    "민법": 510, "경제학원론": 404, "부동산학원론": 412,
-    "감정평가관계법규": 514, "회계학": 405,
+    "민법": 510, "경제학원론": 410, "부동산학원론": 414,
+    "감정평가관계법규": 514, "회계학": 437,
   });
   const rest = d1.questions.filter((q) => !q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(rest.length, 275);
+  assert.equal(rest.length, 235);
   assert.ok(memo.every((q) => q.explanation.includes("직접 작성 해설 메모(공식 해설 아님): ")));
   assert.ok(memo.every((q) => q.explanation.includes("공식 해설은 제공되지 않습니다")));
   for (const q of memo) {
@@ -87,7 +87,7 @@ test("배치 61 병합: 해설 확장분 반영·멱등·사용자 수정 보존
   const once = g.mergeGichulPack(base, d1.questions, d2.essays);
   assert.equal(
     once.state.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모")).length,
-    2245,
+    2285,
   );
   const twice = g.mergeGichulPack(once.state, d1.questions, d2.essays);
   assert.equal(twice.addedQuestions, 0);

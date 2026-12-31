@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { AUTH_COOKIE, authBlock, usageLimits } from "@/lib/auth";
 import { serverAiGuard, serverAiRecordTokens, serverAiRefundCall } from "@/lib/aiGuard";
-import { callAi, hasAiProvider, hasPaidAiProvider } from "@/lib/aiCall";
+import { AiCallError, callAi, hasAiProvider, hasPaidAiProvider } from "@/lib/aiCall";
 import {
   buildTutorPrompt,
   citationWarning,
@@ -108,6 +108,12 @@ export async function POST(req: Request) {
       },
     });
   } catch (e) {
+    // 배치 80(P2): 실패해도 시도한 유료 토큰은 가드에 기록하고,
+    // 로컬만 시도했으면 예약한 호출 수를 돌려준다(성공 경로와 동일).
+    if (e instanceof AiCallError) {
+      if (!e.paidAttempted) serverAiRefundCall();
+      serverAiRecordTokens(e.attemptedTokensIn + e.attemptedTokensOut);
+    }
     return NextResponse.json({
       answer: extractiveAnswer(question, ranked),
       citations,

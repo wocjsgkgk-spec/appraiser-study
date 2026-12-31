@@ -310,9 +310,13 @@ export default function BackupTab({
         baseSnap && canUseSyncBaseSnapshot(syncBase, baseSnap.updatedAt)
           ? parseImportedState(baseSnap.json)
           : null;
+      // 배치 80(P2): 미리보기도 실제 적용과 같은 병합 모드로 계산한다.
+      // 조상이 없을 때 적용은 base를 기준으로 삭제 전파 없이 합집합
+      // 병합하는데, 미리보기만 2인자 호출이라 확인 건수가 적용 결과와
+      // 어긋날 수 있었다.
       const preview = ancestor
         ? mergeSyncDownload(base, remote, ancestor)
-        : mergeSyncDownload(base, remote);
+        : mergeSyncDownload(base, remote, base, { propagateDeletions: false });
       const when = data.updatedAt
         ? new Date(data.updatedAt).toLocaleString("ko-KR")
         : "알 수 없음";
