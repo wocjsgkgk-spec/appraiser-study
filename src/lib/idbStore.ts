@@ -1,6 +1,7 @@
 // jakearchibald/idb 8.0.4 (ISC) — 출처 docs/NOTICE.md
 import { openDB, type IDBPDatabase } from "idb";
 import { orderStoredCandidates } from "./batch48.ts";
+import { classifyStoredValue } from "./batch81.ts";
 import { parseSnapshotSlotsStrict, type SnapshotSlot } from "./batch72.ts";
 import {
   planSnapshotMigration,
@@ -43,9 +44,9 @@ export async function loadStateFromIdbResult(): Promise<IdbReadResult> {
   if (typeof indexedDB === "undefined") return { status: "empty" };
   try {
     const value = await (await db()).get(STORE, KEY);
-    return typeof value === "string" && value
-      ? { status: "value", raw: value }
-      : { status: "empty" };
+    // 배치 81: 값이 있으나 문자열이 아니면 손상으로 분류한다.
+    // empty로 보면 시드 상태로 실제 기록을 덮을 수 있다.
+    return classifyStoredValue(value);
   } catch {
     return { status: "error" };
   }
@@ -406,6 +407,7 @@ export function createSaveSerializer(
   write: (json: string) => Promise<boolean>,
   onFail: (json: string) => void,
   onOk: () => void,
+  timeoutMs = 15000,
 ): (json: string) => void {
   let chain: Promise<void> = Promise.resolve();
   let latest: string | null = null;
@@ -419,9 +421,16 @@ export function createSaveSerializer(
       const value = latest;
       latest = null;
       if (value === null) return;
-      const ok = await write(value).catch(() => false);
-      if (ok) onOk();
-      else onFail(value);
+      // 배치 81: 쓰기가 매달리면 타임아웃으로 실패 처리하고,
+      // 콜백이 던져도 체인이 오염되지 않게 감싼다.
+      const ok = await Promise.race([
+        write(value).catch(() => false),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), timeoutMs)),
+      ]);
+      try {
+        if (ok) onOk();
+        else onFail(value);
+      } catch { /* 콜백 오류가 후속 저장을 막지 않는다 */ }
     });
   };
 }

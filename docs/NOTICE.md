@@ -440,3 +440,16 @@ peer·최근 커밋을 확인했다(429 없음). 설치·소스 전수 감사는
 - 새 후보 size-limit 14.3.0(MIT, dev 번들 예산),
   @testing-library/react+ happy-dom(MIT): vitest 묶음 도입
   비용 검토가 선행돼 보류. CSP 보고 수집은 자체 구현했다.
+
+## 배치 81 (2026-12-31) — 새 벤더링 없음
+후보를 npm 레지스트리 순차 조회로 재검사했다(라이선스·
+의존성·peer·최근 수정일). 설치·소스 전수 감사는 하지
+않았으므로 무결점이라고 단정하지 않는다.
+- @playwright/test 1.66.1(Apache-2.0, dev 전용): 화면 회귀
+  자동화 1순위 유지. 정확 고정과 무비밀번호 픽스처 설계가
+  선행돼 이번 배치에서는 도입하지 않았다.
+- @radix-ui/react-alert-dialog 1.2.8(MIT, deps 5, React 19
+  peer): confirm 16곳 교체용이나 비동기 개편과 vaul·sonner
+  충돌 검증이 선행돼 조건부 보류.
+- @floating-ui/react·focus-trap-react·knip·size-limit:
+  수요 없음·기존 구현 중복·순서 문제로 보류.

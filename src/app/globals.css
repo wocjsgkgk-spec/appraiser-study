@@ -2532,3 +2532,32 @@ main[data-tab="law"] .row>a{display:inline-flex;align-items:center;min-height:40
      배치 75의 92ch는 한 줄이 너무 길어 80ch로 좁힌다. */
   .card>p,.tab-section>p,.markdown p{max-width:80ch}
 }
+
+/* 배치 81 UI/UX: 감사(360/390/1280/1440px 코드 측정)에서 찾은 결함.
+   모바일 독·히어로 규칙은 건드리지 않는다. */
+/* 퀴즈 외 표도 좁은 화면에서 내부 가로 스크롤로 열을 볼 수 있게 한다.
+   표 자체를 스크롤 컨테이너로 만들고 본문은 내용 폭을 유지한다. */
+@media (max-width:720px){
+  .card table:not(.quiz-stats-table){
+    display:block;overflow-x:auto;max-width:100%;
+    -webkit-overflow-scrolling:touch;
+  }
+  .card table:not(.quiz-stats-table) thead,
+  .card table:not(.quiz-stats-table) tbody{display:table;width:max-content;min-width:100%}
+}
+/* 자필 마커: 시각 크기(26px)는 유지하고 히트 영역만 40px로 넓힌다. */
+.hw-marker::after{content:"";position:absolute;inset:-7px;border-radius:999px}
+/* 법령 고정 검색 바가 헤더와 21/12px 틈을 만들던 것을 헤더 높이에 붙인다. */
+.law-search-sticky{top:66px}
+@media (max-width:720px){
+  .law-search-sticky{top:58px}
+}
+/* 380px 이하 헤더 버튼 폭 38px를 40px로(360px에서도 총폭 여유 확인). */
+@media (max-width:380px){
+  .header-actions button,.palette-trigger,.theme-toggle{min-width:40px}
+}
+/* PC 날짜·숫자 입력 과폭 캡(법령 폼 날짜·rubric 배점). */
+@media (min-width:1180px){
+  main input[type="date"]{max-width:220px}
+  main input[type="number"]{max-width:180px}
+}

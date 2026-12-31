@@ -38,6 +38,12 @@ import {
 import type { AppState } from "@/lib/types";
 import type { Updater } from "./shared";
 import { fetchJsonWithTimeout, fetchWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
+import {
+  backupSizeWarning,
+  dedupeWithinFile,
+  omittedDraftKeys,
+  orphanHandwrittenIds,
+} from "@/lib/batch81";
 
 const SNAPSHOT_KEY = "appraiser-study-pre-import-snapshot-v1";
 const SYNC_BASE_KEY = "appraiser-study-sync-base-updated-at-v1";
@@ -407,7 +413,8 @@ export default function BackupTab({
   }
 
   function download() {
-    const blob = new Blob([backupJson()], { type: "application/json" });
+    const json = backupJson();
+    const blob = new Blob([json], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -415,7 +422,15 @@ export default function BackupTab({
     a.click();
     URL.revokeObjectURL(url);
     update((s) => ({ ...s, lastBackupAt: new Date().toISOString() }));
-    setMessage("백업 파일을 내려받았습니다. 작성 중 초안도 함께 담겼습니다. 안전한 곳에 보관하세요.");
+    // 배치 81: 크기 초과로 빠진 초안과 가져오기 상한 근접을 알린다.
+    const omitted = omittedDraftKeys(collectDrafts(), DRAFT_BACKUP_KEYS);
+    setMessage(
+      "백업 파일을 내려받았습니다. 작성 중 초안도 함께 담겼습니다. 안전한 곳에 보관하세요." +
+        (omitted.length > 0
+          ? ` 다만 초안 ${omitted.length}종은 너무 커서 백업에서 빠졌습니다.`
+          : "") +
+        backupSizeWarning(blob.size),
+    );
   }
 
   /**
@@ -564,6 +579,10 @@ export default function BackupTab({
       for (const [key, value] of Object.entries(importedDrafts)) {
         try { localStorage.setItem(key, value); } catch { failedDrafts.push(key); }
       }
+      const orphanIds = orphanHandwrittenIds(
+        await listHandwrittenEntries(),
+        imported.essays.map((e) => e.id),
+      );
       setMessage(
         (snapshotOk
           ? "백업을 가져왔습니다. 기존 데이터는 가져온 데이터로 교체됐고, 교체 전 상태로 되돌릴 수 있습니다."
@@ -574,6 +593,9 @@ export default function BackupTab({
               ? " 확인하는 사이 생긴 기록은 적용 시점 보관본 저장이 실패해 보관본에 없을 수 있습니다."
               : "") +
           (failedDrafts.length > 0 ? ` 초안 ${failedDrafts.length}종은 브라우저 공간 부족으로 복원하지 못했습니다.` : "") +
+          (orphanIds.length > 0
+            ? ` 지금 상태에 없는 문항의 자필 원본 ${orphanIds.length}벌이 이 기기에 남아 있습니다. 아래 자필 원본 보관 목록에서 정리할 수 있습니다.`
+            : "") +
           (reportText ? ` 정규화 보고: ${reportText}.` : "") +
           (snapshotWarningText ? ` ${snapshotWarningText}` : ""),
       );
@@ -615,15 +637,22 @@ export default function BackupTab({
       rememberSyncBase(null);
       // 배치 73: 봉투 스냅샷이면 초안도 캡처 시점으로 되돌린다.
       // 봉투에 없는 키는 캡처 시점에 없던 초안이므로 지운다.
+      const failedRestoreDrafts: string[] = [];
       if (unwrapped.isEnvelope) {
         for (const key of DRAFT_BACKUP_KEYS) {
           try {
             const value = unwrapped.drafts[key];
             if (value) localStorage.setItem(key, value);
             else localStorage.removeItem(key);
-          } catch { /* 공간 부족 시 무시 */ }
+          } catch { failedRestoreDrafts.push(key); }
         }
       }
+      // 배치 81: 새 상태에 없는 문항의 자필 원본이 남아 있으면 알린다.
+      // 되돌리기로 문항이 돌아올 수 있어 지우지는 않는다.
+      const orphanIds = orphanHandwrittenIds(
+        await listHandwrittenEntries(),
+        snapshot.essays.map((e) => e.id),
+      );
       setMessage(
         (snapshotOk
           ? "가져오기 전 상태로 되돌렸습니다. 다시 누르면 방금 상태로 돌아갑니다."
@@ -633,6 +662,12 @@ export default function BackupTab({
             : changedDuringWait
               ? " 확인하는 사이 생긴 기록은 적용 시점 보관본 저장이 실패해 보관본에 없을 수 있습니다."
               : "") +
+          (failedRestoreDrafts.length > 0
+            ? ` 초안 ${failedRestoreDrafts.length}종은 브라우저 공간 부족으로 되돌리지 못했습니다.`
+            : "") +
+          (orphanIds.length > 0
+            ? ` 지금 상태에 없는 문항의 자필 원본 ${orphanIds.length}벌이 이 기기에 남아 있습니다. 아래 자필 원본 보관 목록에서 정리할 수 있습니다.`
+            : "") +
           (snapshotWarningText ? ` ${snapshotWarningText}` : ""),
       );
     } catch {
@@ -733,8 +768,11 @@ export default function BackupTab({
         const { items, skipped } = parseQuestionsCsv(text, uid, now);
         let added = 0;
         await update((s) => {
-          const existing = new Set(s.questions.map((q) => `${q.subject}|${q.stem}`));
-          const fresh = items.filter((q) => !existing.has(`${q.subject}|${q.stem}`));
+          const fresh = dedupeWithinFile(
+            items,
+            (q) => `${q.subject}|${q.stem}`,
+            s.questions.map((q) => `${q.subject}|${q.stem}`),
+          );
           added = fresh.length;
           return { ...s, questions: [...s.questions, ...fresh] };
         });
@@ -743,8 +781,7 @@ export default function BackupTab({
         const { items, skipped } = parseCardsCsv(text, uid, todayKey(), now);
         let added = 0;
         await update((s) => {
-          const existing = new Set(s.cards.map((c) => c.front));
-          const fresh = items.filter((c) => !existing.has(c.front));
+          const fresh = dedupeWithinFile(items, (c) => c.front, s.cards.map((c) => c.front));
           added = fresh.length;
           return { ...s, cards: [...s.cards, ...fresh] };
         });

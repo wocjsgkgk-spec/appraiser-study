@@ -7,17 +7,17 @@ const RUBRIC_IDS = ["law-basis", "calc", "issue", "logic", "structure"];
 const SUBJECTS = ["감정평가 및 보상법규", "감정평가실무", "감정평가이론"];
 const done = d2.essays.filter((e) => e.year >= 2022 && e.year <= 2026);
 const fresh = d2.essays.filter((e) => e.year === 2022 || e.year === 2023);
-const rest = d2.essays.filter((e) => e.year < 2022);
+const rest = d2.essays.filter((e) => e.year < 2020); // 배치 81: 2020·2021 작성 완료
 const keywordCount = (essays) =>
   essays.reduce((a, e) => a + e.rubric.reduce((x, r) => x + r.keywords.length, 0), 0);
 const normalize = (s) => s.replace(/\s+/g, "");
 
-test("배치80 2차 rubric 키워드: 2022~2026년 60문항 직접 작성 완료, 잔여 96문항", () => {
+test("배치80 2차 rubric 키워드: 2022~2026년 60문항 직접 작성 완료, 잔여 72문항(배치81)", () => {
   assert.equal(d2.checkedAt, "2026-12-31");
   assert.equal(d2.essays.length, 156);
   assert.equal(new Set(d2.essays.map((e) => e.id)).size, 156);
   assert.equal(done.length, 60);
-  assert.equal(rest.length, 96);
+  assert.equal(rest.length, 72);
   for (const year of [2022, 2023, 2024, 2025, 2026]) {
     assert.equal(done.filter((e) => e.year === year).length, 12, `${year}년`);
   }
@@ -77,7 +77,7 @@ test("배치80 2차 rubric 키워드: 2022~2026년 60문항 직접 작성 완료
   }
 });
 
-test("배치80 잔여 2014~2021년 96문항은 빈 배열 유지", () => {
+test("배치80·81 잔여 2014~2019년 72문항은 빈 배열 유지", () => {
   for (const e of rest) {
     assert.deepEqual(e.rubric.map((r) => r.id), RUBRIC_IDS, e.id);
     assert.ok(e.rubric.every((r) => Array.isArray(r.keywords) && r.keywords.length === 0), e.id);

@@ -11,18 +11,18 @@ const b62 = await import("../src/lib/batch62.ts");
 const { seedState } = await import("../src/lib/seed.ts");
 const TODAY = "2026-12-25";
 
-test("배치 62: 해설 메모 240문항 추가, 총 2,285문항·과목 분포·잔여 235문항", () => {
+test("배치 62: 해설 메모 240문항 추가, 총 2,361문항·과목 분포·잔여 159문항", () => {
   assert.equal(d1.questions.length, 2520);
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 2285); // 배치 61의 1,596 + 배치 62의 240
+  assert.equal(memo.length, 2361); // 배치 61의 1,596 + 배치 62의 240
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
-    "민법": 510, "경제학원론": 410, "부동산학원론": 414,
+    "민법": 510, "경제학원론": 482, "부동산학원론": 418,
     "감정평가관계법규": 514, "회계학": 437,
   });
   const rest = d1.questions.filter((q) => !q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(rest.length, 235);
+  assert.equal(rest.length, 159);
   for (const q of memo) {
     if (q.acceptedAnswers.length !== 1) continue;
     const body = q.explanation.split("직접 작성 해설 메모(공식 해설 아님): ")[1] ?? "";
@@ -37,10 +37,10 @@ test("배치 62: 해설 품질 구분(실질·보강 필요)과 보강 필요 �
     d1.questions.map((q) => ({ ...q, source: "official" })),
   );
   assert.equal(quality.total, 2520);
-  assert.equal(quality.withMemo, 2285);
+  assert.equal(quality.withMemo, 2361);
   assert.equal(quality.thin, 0); // 배치 69 청산
-  assert.equal(quality.substantive, 2285);
-  assert.equal(quality.withoutMemo, 235);
+  assert.equal(quality.substantive, 2361);
+  assert.equal(quality.withoutMemo, 159);
   const qs = [
     { explanation: "직접 작성 해설 메모(공식 해설 아님): 최종정답은 1번입니다. 근거" },
     { explanation: "직접 작성 해설 메모(공식 해설 아님): 「민법」 관련 문항입니다. 법령 탭 조문 원문에서 요건을 확인하고 각 보기와 대조하세요." },
@@ -94,7 +94,7 @@ test("배치 62 병합: 해설 확장분 반영·멱등·사용자 수정 보존
   const once = g.mergeGichulPack(base, d1.questions, d2.essays);
   assert.equal(
     once.state.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모")).length,
-    2285,
+    2361,
   );
   const twice = g.mergeGichulPack(once.state, d1.questions, d2.essays);
   assert.equal(twice.addedQuestions, 0);

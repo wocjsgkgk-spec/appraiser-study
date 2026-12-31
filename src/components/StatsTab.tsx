@@ -18,6 +18,7 @@ import { applyAttemptToWrongNotes, choiceOrder, subjectStats } from "@/lib/quiz"
 import { isCorrectAnswer } from "@/lib/gichul";
 import { originalGrade, originalGradeLabel } from "@/lib/batch71";
 import { availableMockYears, yearMockSet } from "@/lib/batch77";
+import { shouldClearDraft } from "@/lib/batch81";
 import type { AppState, MockExamRecord, Question } from "@/lib/types";
 import { uid, type Updater } from "./shared";
 import {
@@ -210,15 +211,30 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
     );
   }
 
-  function clearDraft() {
+  function clearDraft(force = false) {
+    // 배치 81: 다른 탭이 더 새로운 초안을 썼으면 지우지 않는다.
+    if (!force) {
+      const stored = parseFirstMockDraft(localStorage.getItem(FIRST_MOCK_DRAFT_KEY));
+      const known = savedDraft?.savedAt ?? (examStartedAtRef.current
+        ? new Date(examStartedAtRef.current).toISOString()
+        : null);
+      if (stored && !shouldClearDraft(stored.savedAt ?? stored.startedAt, known)) {
+        setSavedDraft(stored);
+        return;
+      }
+    }
     setSavedDraft(null);
     try { localStorage.removeItem(FIRST_MOCK_DRAFT_KEY); } catch { /* 무시 */ }
   }
 
   function startExam() {
+    // 배치 81: 시작 전에 초안을 다시 읽어 다른 탭이 쓴 초안까지
+    // 확인 대상에 넣는다(마운트 시점 값만 보지 않는다).
+    const freshDraft = parseFirstMockDraft(localStorage.getItem(FIRST_MOCK_DRAFT_KEY));
+    if (freshDraft) setSavedDraft(freshDraft);
     // 이어풀기 초안이 있으면 확인 없이 덮지 않는다(배치 31).
-    if (savedDraft && !window.confirm("이어풀 수 있는 1차 모의고사 답안이 있습니다. 새로 시작하면 그 답안은 지워집니다. 계속할까요?")) return;
-    if (savedDraft) clearDraft();
+    if (freshDraft && !window.confirm("이어풀 수 있는 1차 모의고사 답안이 있습니다. 새로 시작하면 그 답안은 지워집니다. 계속할까요?")) return;
+    if (freshDraft) clearDraft(true);
     const yearSet = mockYear > 0 ? yearMockSet(state.questions, mockYear) : null;
     const picked = yearSet ? yearSet.questions : pickMockQuestions(state.questions, 20, Date.now() % 100000);
     if (picked.length === 0) return;
@@ -652,7 +668,7 @@ export default function StatsTab({ state, update, go }: { state: AppState; updat
                 진행 중이던 1차 모의고사가 있습니다({Object.keys(savedDraft.answers).length}/
                 {resumableMockQuestions(savedDraft, state.questions).length}문항 답함).{" "}
                 <button type="button" className="primary" onClick={resumeExam}>이어풀기</button>{" "}
-                <button type="button" className="ghost" onClick={clearDraft}>초안 버리기</button>
+                <button type="button" className="ghost" onClick={() => clearDraft()}>초안 버리기</button>
               </div>
             )}
             <div className="row">

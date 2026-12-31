@@ -89,14 +89,14 @@ test("배치 69: CSV 왕복에서 복수 정답이 유지되고 소수 정답은
   assert.equal(bad.skipped, 1);
 });
 
-test("배치 69 데이터: 보강 필요 0·실질 2,285·색인 62건", () => {
+test("배치 69 데이터: 보강 필요 0·실질 2,361·색인 62건", () => {
   const d1 = JSON.parse(readFileSync(new URL("../public/data/gichul1.json", import.meta.url), "utf8"));
   const memo = d1.questions.filter((q) => q.explanation?.includes("직접 작성 해설 메모"));
   const thin = memo.filter((q) => q.explanation.includes("관련 문항입니다. 법령 탭 조문 원문에서 요건을 확인") || q.explanation.includes("요건을 확인하고 각 보기와 대조하세요"));
-  assert.equal(memo.length, 2285);
+  assert.equal(memo.length, 2361);
   assert.equal(thin.length, 0);
   const noMemo = d1.questions.filter((q) => !q.explanation?.includes("직접 작성 해설 메모"));
-  assert.equal(noMemo.length, 235);
+  assert.equal(noMemo.length, 159);
   assert.ok(noMemo.every((q) => q.needsOriginal === true));
   const idx = JSON.parse(readFileSync(new URL("../public/data/gichul-index.json", import.meta.url), "utf8"));
   assert.equal(idx.items.length, 62);

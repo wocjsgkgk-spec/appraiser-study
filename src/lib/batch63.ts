@@ -4,6 +4,8 @@ import {
   questionPackContent,
 } from "./batch48.ts";
 import { mergePackFingerprints } from "./batch65.ts";
+import { mergeTombstones } from "./batch81.ts";
+import { MAX_PACK_TOMBSTONES } from "./batch48.ts";
 import type {
   AppState,
   Card,
@@ -379,9 +381,13 @@ export function mergeSyncDownload(
   // 배치 79: 삭제한 팩 항목 툼스톤은 합집합으로 전파하고, 병합
   // 결과에서 해당 팩 항목을 제거한다. 한 기기에서 지운 팩 카드가
   // 다른 기기 복사본 때문에 되살아나지 않는다.
-  const packTombstones = [
-    ...new Set([...(remote.packTombstones ?? []), ...(local.packTombstones ?? [])]),
-  ];
+  // 배치 81: 합집합이 상한을 넘으면 양쪽 최신 끝에서 번갈아
+  // 취해 한쪽 기기의 삭제만 통째로 잘리지 않게 한다.
+  const packTombstones = mergeTombstones(
+    remote.packTombstones,
+    local.packTombstones,
+    MAX_PACK_TOMBSTONES,
+  );
   const tombstoneSet = new Set(packTombstones);
   const dropTombstoned = <T extends { id: string }>(items: T[]): T[] =>
     tombstoneSet.size === 0 ? items : items.filter((i) => !tombstoneSet.has(i.id));
