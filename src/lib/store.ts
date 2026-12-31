@@ -473,11 +473,16 @@ export function parseImportedState(json: string): AppState {
         }))).filter((c) => isValidTimestamp(c.at))
       : [],
     examDates,
+    // 배치 82: 없는 필드를 기본값으로 채우지 않는다. 기본값 주입이
+    // 동기화 다운로드의 빈 설정 가드를 무력화해 서버 설정을 덮었다.
     studyGoals: isRecord(data.studyGoals)
       ? {
-          weeklyFirst: Math.floor(clampNumber(data.studyGoals.weeklyFirst, 1, 10000, 70)),
-          weeklySecond: Math.floor(clampNumber(data.studyGoals.weeklySecond, 1, 1000, 7)),
-          dailyMinutes: Math.floor(clampNumber(data.studyGoals.dailyMinutes, 0, 1440, 60)),
+          ...(typeof data.studyGoals.weeklyFirst === "number" && Number.isFinite(data.studyGoals.weeklyFirst)
+            ? { weeklyFirst: Math.floor(clampNumber(data.studyGoals.weeklyFirst, 1, 10000, 70)) } : {}),
+          ...(typeof data.studyGoals.weeklySecond === "number" && Number.isFinite(data.studyGoals.weeklySecond)
+            ? { weeklySecond: Math.floor(clampNumber(data.studyGoals.weeklySecond, 1, 1000, 7)) } : {}),
+          ...(typeof data.studyGoals.dailyMinutes === "number" && Number.isFinite(data.studyGoals.dailyMinutes)
+            ? { dailyMinutes: Math.floor(clampNumber(data.studyGoals.dailyMinutes, 0, 1440, 60)) } : {}),
         }
       : undefined,
     queueOrder: Array.isArray(data.queueOrder) ? [...new Set(data.queueOrder.filter((v): v is string => typeof v === "string"))].slice(0, 50) : undefined,

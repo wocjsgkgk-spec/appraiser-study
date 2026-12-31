@@ -33,6 +33,7 @@ import {
 import type { EssayQuestion, Question } from "@/lib/types";
 import { allocateRenderBudget, LIST_GLOBAL_CAP } from "@/lib/batch64";
 import { fetchJsonWithTimeout, FETCH_TIMEOUTS } from "@/lib/batch77";
+import { statuteQuizKeyword } from "@/lib/batch82";
 
 interface LawHit {
   lawName: string;
@@ -55,10 +56,12 @@ export default function LawTab({
   state,
   update,
   searchTarget,
+  onOpenRelatedQuiz,
 }: {
   state: AppState;
   update: Updater;
   searchTarget?: SearchTarget | null;
+  onOpenRelatedQuiz?: (keyword: string) => void;
 }) {
   const [query, setQuery] = useState("감정평가 및 감정평가사에 관한 법률");
   const [hits, setHits] = useState<LawHit[]>([]);
@@ -641,6 +644,11 @@ export default function LawTab({
             >
               {clozeId === st.id ? "빈칸 학습 닫기" : "빈칸 학습"}
             </button>
+            {onOpenRelatedQuiz && (
+              <button className="ghost" onClick={() => onOpenRelatedQuiz(statuteQuizKeyword(st.lawName, st.article))}>
+                관련 기출 풀기
+              </button>
+            )}
             <button
               className="ghost"
               onClick={() => {

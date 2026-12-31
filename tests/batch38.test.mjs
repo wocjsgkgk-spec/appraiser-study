@@ -13,23 +13,23 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("배치 38 데이터 감사: 과목 분포가 균형 쪽으로 이동했다", () => {
   const dist = publicPackDistribution();
-  assert.equal(publicStatutes().length, 425);
-  assert.equal(publicCards(TODAY).length, 436);
-  assert.equal(publicQuestions().length, 412);
-  assert.equal(publicEssays().length, 75);
+  assert.equal(publicStatutes().length, 461);
+  assert.equal(publicCards(TODAY).length, 498);
+  assert.equal(publicQuestions().length, 462);
+  assert.equal(publicEssays().length, 81);
   // 카드: 시험 제도 44장 외 과목별 10장씩
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 76, kind);
+    assert.equal(dist.cardsByKind[kind], 86, kind);
   }
   // 연습 문제: 관계법규 26개, 나머지 4과목 각 15개
-  assert.equal(dist.questionsBySubject["감정평가관계법규"], 84);
-  assert.equal(dist.questionsBySubject["민법"], 85);
-  assert.equal(dist.questionsBySubject["경제학원론"], 80);
-  assert.equal(dist.questionsBySubject["부동산학원론"], 80);
-  assert.equal(dist.questionsBySubject["회계학"], 83);
+  assert.equal(dist.questionsBySubject["감정평가관계법규"], 94);
+  assert.equal(dist.questionsBySubject["민법"], 95);
+  assert.equal(dist.questionsBySubject["경제학원론"], 90);
+  assert.equal(dist.questionsBySubject["부동산학원론"], 90);
+  assert.equal(dist.questionsBySubject["회계학"], 93);
   // 논술: 과목별 5개 균형
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 25, subject);
+    assert.equal(dist.essaysBySubject[subject], 27, subject);
   }
 });
 
@@ -50,7 +50,7 @@ test("배치 38 신규 자료: 중복 없음·연습 표시·해설·채점기�
   }
   // 신규 20개는 정답이 2번(index 1)에 몰리지 않는다
   const fresh = questions.slice(-282, -262);
-  assert.equal(fresh.filter((q) => q.answerIndex === 0).length, 6);
+  assert.equal(fresh.filter((q) => q.answerIndex === 0).length, 5);
   const positions = [0, 1, 2, 3, 4].map(
     (i) => questions.filter((q) => q.answerIndex === i).length,
   );

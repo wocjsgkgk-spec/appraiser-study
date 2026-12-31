@@ -394,7 +394,20 @@ export function mergeSyncDownload(
   return {
     ...remote,
     examDates: setting("examDates"),
-    studyGoals: setting("studyGoals"),
+    // 배치 82: studyGoals는 필드 단위로 병합한다. 한 필드만 바꾼
+    // 기기가 나머지 필드의 서버 값을 기본값으로 덮지 않게 한다.
+    studyGoals: (() => {
+      const merged = { ...remote.studyGoals };
+      for (const k of ["weeklyFirst", "weeklySecond", "dailyMinutes"] as const) {
+        const lv = local.studyGoals?.[k];
+        const rv = remote.studyGoals?.[k];
+        const bv = base?.studyGoals?.[k];
+        if (lv !== undefined && (!propagate && lv !== rv || (base !== undefined && lv !== bv && rv === bv) || rv === undefined)) {
+          merged[k] = lv;
+        }
+      }
+      return Object.keys(merged).length > 0 ? merged : undefined;
+    })(),
     plan: setting("plan"),
     englishScore: setting("englishScore"),
     queueOrder: setting("queueOrder"),

@@ -10,10 +10,10 @@ test("1 배치 76 데이터 규모와 중복 없음", () => {
   assert.equal(batch76Questions.length, 50);
   assert.equal(batch76Essays.length, 6);
   assert.equal(batch76Statutes.length, 39);
-  assert.equal(publicCards("2026-12-30").length, 436);
-  assert.equal(publicQuestions().length, 412);
-  assert.equal(publicEssays().length, 75);
-  assert.equal(publicStatutes().length, 425);
+  assert.equal(publicCards("2026-12-30").length, 498);
+  assert.equal(publicQuestions().length, 462);
+  assert.equal(publicEssays().length, 81);
+  assert.equal(publicStatutes().length, 461);
   const fronts = publicCards("2026-12-30").map((c) => c.front);
   assert.equal(new Set(fronts).size, fronts.length);
   const statuteKeys = publicStatutes().map((s) => `${s.lawName}|${s.article}`);
@@ -51,7 +51,7 @@ test("3 배치 76 논술 채점기준 법령/AI 축 분리", () => {
 
 test("4 계산 연습 8유형 생성·채점", () => {
   const kinds = Object.keys(CALC_KIND_LABEL);
-  assert.equal(kinds.length, 8);
+  assert.equal(kinds.length, 12);
   for (const kind of kinds) {
     const problem = generateCalcProblem(kind, 76);
     assert.equal(problem.kind, kind);

@@ -56,9 +56,9 @@ test("배치 68 데이터: 보강 필요 0(배치 69 청산)·실질 2,361·색�
   const d1 = JSON.parse(readFileSync(new URL("../public/data/gichul1.json", import.meta.url), "utf8"));
   const memo = d1.questions.filter((q) => q.explanation?.includes("직접 작성 해설 메모"));
   const thin = memo.filter((q) => q.explanation.includes("관련 문항입니다. 법령 탭 조문 원문에서 요건을 확인") || q.explanation.includes("요건을 확인하고 각 보기와 대조하세요"));
-  assert.equal(memo.length, 2361);
+  assert.equal(memo.length, 2425);
   assert.equal(thin.length, 0);
-  assert.equal(memo.length - thin.length, 2361);
+  assert.equal(memo.length - thin.length, 2425);
   const idx = JSON.parse(readFileSync(new URL("../public/data/gichul-index.json", import.meta.url), "utf8"));
   assert.equal(idx.items.length, 62);
   assert.ok(idx.items.some((i) => i.year === 2023 && i.board === "gichul" && i.seq === "5211789"));

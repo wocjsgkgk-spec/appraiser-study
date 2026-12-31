@@ -10,14 +10,14 @@ const TODAY = "2026-12-28";
 
 test("배치 64: 해설 메모 120문항 추가·40문항 보강, 총 2,361문항·잔여 159문항", () => {
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 2361); // 배치 63의 1,956 + 배치 64의 120
+  assert.equal(memo.length, 2425); // 배치 63의 1,956 + 배치 64의 120
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
     "민법": 510, "경제학원론": 482, "부동산학원론": 418,
-    "감정평가관계법규": 514, "회계학": 437,
+    "감정평가관계법규": 514, "회계학": 501,
   });
-  assert.equal(d1.questions.length - memo.length, 159);
+  assert.equal(d1.questions.length - memo.length, 95);
   // 보강 필요(일반 안내 문구) 391 → 170(배치66·67·68 반영)
   const thin = memo.filter((q) => isThinExplanationMemo(q));
   assert.equal(thin.length, 0); // 배치 69 청산
@@ -68,10 +68,10 @@ test("배치 64: 퀴즈 필터 자동 해제와 목록 전역 상한", () => {
   assert.equal(b64.LIST_GLOBAL_CAP, 60);
 });
 
-test("배치 64: 카드 436·연습 412·논술 69", () => {
-  assert.equal(pd.publicCards(TODAY).length, 436);
-  assert.equal(pd.publicQuestions().length, 412);
-  assert.equal(pd.publicEssays().length, 75);
+test("배치 64: 카드 498·연습 462·논술 69", () => {
+  assert.equal(pd.publicCards(TODAY).length, 498);
+  assert.equal(pd.publicQuestions().length, 462);
+  assert.equal(pd.publicEssays().length, 81);
   const dist = [0, 0, 0, 0, 0];
   for (const q of b64.batch64Questions) dist[q.answerIndex] += 1;
   assert.deepEqual(dist, [4, 4, 4, 4, 4]);

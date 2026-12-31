@@ -7,12 +7,12 @@ const { packAudit } = await import("../src/lib/batch42.ts");
 
 test("배치 54: 새 출처 실무기준·토지보상 시행령/시행규칙 등 조문 37개 추가, 총 360개", () => {
   const st = pd.publicStatutes();
-  assert.equal(st.length, 425);
+  assert.equal(st.length, 461);
   assert.equal(st.filter((s) => s.lawName === "감정평가 실무기준").length, 12);
   assert.equal(
     st.filter((s) => s.lawName === "공익사업을 위한 토지 등의 취득 및 보상에 관한 법률 시행규칙").length, 8);
   assert.equal(
-    st.filter((s) => s.lawName === "공익사업을 위한 토지 등의 취득 및 보상에 관한 법률 시행령").length, 5);
+    st.filter((s) => s.lawName === "공익사업을 위한 토지 등의 취득 및 보상에 관한 법률 시행령").length, 8);
   assert.equal(st.filter((s) => s.lawName === "국토의 계획 및 이용에 관한 법률").length, 27);
   assert.equal(
     st.filter((s) => s.lawName === "감정평가 및 감정평가사에 관한 법률 시행령").length, 14);
@@ -27,28 +27,28 @@ test("배치 54: 새 출처 실무기준·토지보상 시행령/시행규칙 �
   assert.equal(new Set(st.map((s) => `${s.lawName}|${s.article}`)).size, st.length);
 });
 
-test("배치 54: 카드 436·연습 412·논술 69, 과목 균형·정답 분산·축 분리", () => {
+test("배치 54: 카드 498·연습 462·논술 69, 과목 균형·정답 분산·축 분리", () => {
   const cards = pd.publicCards("2026-12-25");
   const questions = pd.publicQuestions();
   const essays = pd.publicEssays();
-  assert.equal(cards.length, 436);
-  assert.equal(questions.length, 412);
-  assert.equal(essays.length, 75);
+  assert.equal(cards.length, 498);
+  assert.equal(questions.length, 462);
+  assert.equal(essays.length, 81);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 76, kind);
+    assert.equal(dist.cardsByKind[kind], 86, kind);
   }
   assert.deepEqual(dist.questionsBySubject, {
-    "민법": 85, "경제학원론": 80, "부동산학원론": 80,
-    "감정평가관계법규": 84, "회계학": 83,
+    "민법": 95, "경제학원론": 90, "부동산학원론": 90,
+    "감정평가관계법규": 94, "회계학": 93,
   });
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 25, subject);
+    assert.equal(dist.essaysBySubject[subject], 27, subject);
   }
   const audit = packAudit(pd.publicStatutes(), cards, questions, essays);
   assert.equal(audit.duplicates, 0);
   assert.equal(audit.missingBasis, 0);
-  assert.deepEqual(audit.answerIndexCounts, [81, 84, 81, 83, 83]);
+  assert.deepEqual(audit.answerIndexCounts, [91, 94, 91, 93, 93]);
   for (const q of questions.filter((x) => x.id.endsWith("-54"))) {
     assert.ok(q.stem.startsWith("[연습용]"), q.id);
     assert.equal(q.choices.length, 5, q.id);

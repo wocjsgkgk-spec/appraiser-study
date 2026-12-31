@@ -23,6 +23,7 @@ import {
   serializeCalcDraft,
   weakestCalcKind,
 } from "@/lib/batch41";
+import { shouldClearDraft } from "@/lib/batch81";
 
 const KIND_OPTIONS: { id: CalcKind | "random"; label: string }[] = [
   { id: "random", label: "무작위" },
@@ -81,6 +82,9 @@ export default function CalcTab({
   // 배치 74: 마운트 첫 effect는 건너뛴다. 복원값·빈 입력으로
   // 다른 탭이 그 사이 쓴 계산 초안을 덮거나 지우지 않기 위해서다.
   const skipFirstDraftSaveRef = useRef(true);
+  // 배치 82: 내가 쓴 초안 시각을 기억해, 다른 탭이 더 새로운 초안을
+  // 썼으면 입력 초기화만으로 그 초안을 지우지 않는다.
+  const ownDraftSavedAtRef = useRef<number | null>(draft?.savedAt ?? null);
   useEffect(() => {
     if (skipFirstDraftSaveRef.current) {
       skipFirstDraftSaveRef.current = false;
@@ -88,12 +92,18 @@ export default function CalcTab({
     }
     try {
       if (inputs.some((v) => v.trim() !== "")) {
+        const savedAt = Date.now();
         localStorage.setItem(
           CALC_DRAFT_KEY,
-          serializeCalcDraft({ kind, seed, inputs, savedAt: Date.now() }),
+          serializeCalcDraft({ kind, seed, inputs, savedAt }),
         );
+        ownDraftSavedAtRef.current = savedAt;
       } else {
-        localStorage.removeItem(CALC_DRAFT_KEY);
+        const stored = parseCalcDraft(localStorage.getItem(CALC_DRAFT_KEY));
+        if (!stored || shouldClearDraft(stored.savedAt, ownDraftSavedAtRef.current)) {
+          localStorage.removeItem(CALC_DRAFT_KEY);
+          ownDraftSavedAtRef.current = null;
+        }
       }
     } catch { /* 저장 실패 시에도 연습은 계속된다 */ }
   }, [kind, seed, inputs]);

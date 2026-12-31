@@ -16,6 +16,7 @@ import { gradeEssayViaApi, uid, type Updater } from "./shared";
 import { useTimer } from "./useTimer";
 import { draftSavedLabel, parseMockDraft, type MockDraft } from "@/lib/draft";
 import { localDateKey } from "@/lib/exam";
+import { shouldClearDraft } from "@/lib/batch81";
 import { finalGradeTotal } from "@/lib/score";
 
 const MOCK_DRAFT_KEY = "appraiser-study-mock-draft-v1";
@@ -64,21 +65,37 @@ export default function EssayMock({
     if (autoSubmit) void submit();
   });
 
+  // 배치 82: 내가 쓴 초안 시각을 기억해 제출·버리기 때 다른 탭의
+  // 더 새로운 초안을 무확인 삭제하지 않는다.
+  const ownDraftSavedAtRef = useRef<string | null>(savedDraft?.savedAt ?? null);
+  function clearMockDraftGuarded() {
+    const stored = parseMockDraft(localStorage.getItem(MOCK_DRAFT_KEY));
+    if (stored && !shouldClearDraft(stored.savedAt, ownDraftSavedAtRef.current)) {
+      setSavedDraft(stored);
+      return;
+    }
+    localStorage.removeItem(MOCK_DRAFT_KEY);
+    setSavedDraft(null);
+    ownDraftSavedAtRef.current = null;
+  }
+
   // 작성 중인 모의고사 답안을 임시저장한다.
   useEffect(() => {
     if (!picked) return;
     if (!Object.values(answers).some((v) => v.trim())) return;
     try {
+      const savedAt = new Date().toISOString();
       localStorage.setItem(
         MOCK_DRAFT_KEY,
         JSON.stringify({
           essayIds: picked.map((e) => e.id),
           answers,
           limitMinutes,
-          savedAt: new Date().toISOString(),
+          savedAt,
           ...(setInfo ? { year: setInfo.year, subject: setInfo.subject } : {}),
         }),
       );
+      ownDraftSavedAtRef.current = savedAt;
     } catch { /* 저장 실패 시에도 작성은 계속 */ }
   }, [picked, answers, limitMinutes, setInfo]);
 
@@ -191,8 +208,7 @@ export default function EssayMock({
         setSavedDraft(parseMockDraft(localStorage.getItem(MOCK_DRAFT_KEY)));
         setError("채점 중 수정한 답안은 임시저장 초안으로 남겼습니다. 채점 결과는 제출 시점 답안 기준입니다.");
       } else {
-        localStorage.removeItem(MOCK_DRAFT_KEY);
-        setSavedDraft(null);
+        clearMockDraftGuarded();
       }
       setResults(graded);
       setPicked(null);
@@ -231,6 +247,9 @@ export default function EssayMock({
             className="ghost"
             onClick={() => {
               if (!window.confirm("임시저장된 모의고사 답안을 버릴까요?")) return;
+              // 확인 뒤 다른 탭이 쓴 초안은 지우지 않는다.
+              const fresh = parseMockDraft(localStorage.getItem(MOCK_DRAFT_KEY));
+              if (fresh && savedDraft && fresh.savedAt !== savedDraft.savedAt) { setSavedDraft(fresh); return; }
               localStorage.removeItem(MOCK_DRAFT_KEY);
               setSavedDraft(null);
             }}

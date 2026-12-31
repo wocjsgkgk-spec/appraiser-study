@@ -10,20 +10,20 @@ const { seedState } = await import("../src/lib/seed.ts");
 test("배치 60: 해설 메모 240문항 추가, 총 2,361문항·과목 분포·잔여 159문항", () => {
   assert.equal(d1.questions.length, 2520);
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 2361); // 배치 59의 1,116 + 배치 60의 240
+  assert.equal(memo.length, 2425); // 배치 59의 1,116 + 배치 60의 240
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
     "민법": 510, "경제학원론": 482, "부동산학원론": 418,
-    "감정평가관계법규": 514, "회계학": 437,
+    "감정평가관계법규": 514, "회계학": 501,
   });
   const rest = d1.questions.filter((q) => !q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(rest.length, 159);
+  assert.equal(rest.length, 95);
   const restBy = {};
   for (const q of rest) restBy[q.subject] = (restBy[q.subject] ?? 0) + 1;
   assert.deepEqual(restBy, {
     "민법": 10, "경제학원론": 38, "부동산학원론": 22,
-    "감정평가관계법규": 6, "회계학": 83,
+    "감정평가관계법규": 6, "회계학": 19,
   });
 });
 
@@ -55,7 +55,7 @@ test("배치 60: 복수·전원 정답과 원본 확인 표시 유지", () => {
   for (const q of multi) {
     for (const a of q.acceptedAnswers) assert.equal(g.isCorrectAnswer(q, a), true);
   }
-  assert.equal(d1.questions.filter((q) => q.needsOriginal).length, 169);
+  assert.equal(d1.questions.filter((q) => q.needsOriginal).length, 105);
 });
 
 test("배치 60 병합: 해설 확장분 반영·멱등·사용자 수정 보존", () => {
@@ -64,7 +64,7 @@ test("배치 60 병합: 해설 확장분 반영·멱등·사용자 수정 보존
   assert.equal(once.addedQuestions, 2520);
   assert.equal(
     once.state.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모")).length,
-    2361,
+    2425,
   );
   const twice = g.mergeGichulPack(once.state, d1.questions, d2.essays);
   assert.equal(twice.addedQuestions, 0);

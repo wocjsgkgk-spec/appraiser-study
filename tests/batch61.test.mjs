@@ -13,15 +13,15 @@ const TODAY = "2026-12-25";
 test("배치 61: 해설 메모 240문항 추가, 총 2,361문항·과목 분포·잔여 159문항", () => {
   assert.equal(d1.questions.length, 2520);
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 2361); // 배치 60의 1,356 + 배치 61의 240
+  assert.equal(memo.length, 2425); // 배치 60의 1,356 + 배치 61의 240
   const by = {};
   for (const q of memo) by[q.subject] = (by[q.subject] ?? 0) + 1;
   assert.deepEqual(by, {
     "민법": 510, "경제학원론": 482, "부동산학원론": 418,
-    "감정평가관계법규": 514, "회계학": 437,
+    "감정평가관계법규": 514, "회계학": 501,
   });
   const rest = d1.questions.filter((q) => !q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(rest.length, 159);
+  assert.equal(rest.length, 95);
   assert.ok(memo.every((q) => q.explanation.includes("직접 작성 해설 메모(공식 해설 아님): ")));
   assert.ok(memo.every((q) => q.explanation.includes("공식 해설은 제공되지 않습니다")));
   for (const q of memo) {
@@ -33,20 +33,20 @@ test("배치 61: 해설 메모 240문항 추가, 총 2,361문항·과목 분포�
   }
 });
 
-test("배치 61: 카드 436·연습 412·논술 69, 과목 균형·정답 분산·축 분리", () => {
-  assert.equal(pd.publicCards(TODAY).length, 436);
-  assert.equal(pd.publicQuestions().length, 412);
-  assert.equal(pd.publicEssays().length, 75);
+test("배치 61: 카드 498·연습 462·논술 69, 과목 균형·정답 분산·축 분리", () => {
+  assert.equal(pd.publicCards(TODAY).length, 498);
+  assert.equal(pd.publicQuestions().length, 462);
+  assert.equal(pd.publicEssays().length, 81);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 76, kind);
+    assert.equal(dist.cardsByKind[kind], 86, kind);
   }
   assert.deepEqual(dist.questionsBySubject, {
-    "민법": 85, "경제학원론": 80, "부동산학원론": 80,
-    "감정평가관계법규": 84, "회계학": 83,
+    "민법": 95, "경제학원론": 90, "부동산학원론": 90,
+    "감정평가관계법규": 94, "회계학": 93,
   });
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 25, subject);
+    assert.equal(dist.essaysBySubject[subject], 27, subject);
   }
   const freshQ = pd.publicQuestions().filter((q) => q.id.startsWith("public-q-b61-"));
   assert.equal(freshQ.length, 20);
@@ -87,7 +87,7 @@ test("배치 61 병합: 해설 확장분 반영·멱등·사용자 수정 보존
   const once = g.mergeGichulPack(base, d1.questions, d2.essays);
   assert.equal(
     once.state.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모")).length,
-    2361,
+    2425,
   );
   const twice = g.mergeGichulPack(once.state, d1.questions, d2.essays);
   assert.equal(twice.addedQuestions, 0);

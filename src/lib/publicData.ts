@@ -69,6 +69,7 @@ import { batch62CardRows, batch62Essays, batch62Questions } from "./batch62.ts";
 import { batch63CardRows, batch63Essays, batch63Questions } from "./batch63.ts";
 import { batch64CardRows, batch64Essays, batch64Questions } from "./batch64.ts";
 import { batch76CardRows, batch76Essays, batch76Questions, batch76Statutes } from "./batch76.ts";
+import { batch82CardRows, batch82Essays, batch82Questions, batch82Statutes } from "./batch82.ts";
 
 export const PUBLIC_DATA_CHECKED_AT = "2026-12-22";
 
@@ -1038,6 +1039,8 @@ export function publicStatutes(): Statute[] {
     ...batch57Statutes,
     // 배치 76: 민법 총칙·물권 잔여·감정평가법 후반 조문 40개(src/lib/batch76.ts)
     ...batch76Statutes,
+    // 배치 82: 얇은 시행령·시행규칙·민법 물권 후반 조문 36개(src/lib/batch82.ts)
+    ...batch82Statutes,
   ];
 }
 
@@ -1284,6 +1287,8 @@ export function publicCards(today: string): Card[] {
     ...batch64CardRows,
     // 배치 76: 과목별 카드 각 10장 + 판례 카드 12장(src/lib/batch76.ts)
     ...batch76CardRows,
+    // 배치 82: 과목별 카드 각 10장 + 판례 카드 12장(src/lib/batch82.ts)
+    ...batch82CardRows,
   ];
   // 배치 79: 카드 ID는 배열 인덱스가 아니라 앞면 해시 안정 ID다.
   // 팩 중간 삽입·재정렬에도 기존 카드 ID·복습 진행이 어긋나지
@@ -2631,6 +2636,8 @@ export function publicQuestions(): Question[] {
     ...batch64Questions,
     // 배치 76: 연습 문제 50개(src/lib/batch76.ts)
     ...batch76Questions,
+    // 배치 82: 연습 문제 50개(src/lib/batch82.ts)
+    ...batch82Questions,
   ];
 }
 
@@ -3234,6 +3241,8 @@ export function publicEssays(): EssayQuestion[] {
     ...batch64Essays,
     // 배치 76: 과목별 논술 연습 각 2개(src/lib/batch76.ts)
     ...batch76Essays,
+    // 배치 82: 논술 연습 6개(src/lib/batch82.ts)
+    ...batch82Essays,
   ];
 }
 

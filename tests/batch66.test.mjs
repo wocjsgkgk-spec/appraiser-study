@@ -26,11 +26,11 @@ test("배치 66 데이터: 해설 메모 2,361·보강 필요 68·실질 2,177(�
       q.explanation.includes("요건을 확인하고 각 보기와 대조하세요"),
   );
   assert.equal(d1.questions.length, 2520);
-  assert.equal(memo.length, 2361);
+  assert.equal(memo.length, 2425);
   assert.equal(thin.length, 0); // 배치 69 청산
-  assert.equal(memo.length - thin.length, 2361);
+  assert.equal(memo.length - thin.length, 2425);
   const none = d1.questions.filter((q) => !q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(none.length, 159);
+  assert.equal(none.length, 95);
   assert.ok(none.every((q) => q.needsOriginal), "해설 없는 문항은 전부 원본확인");
   // 메모 말미 정답 표기(표준 형식)가 공식 정답과 일치한다.
   // 복수·전원 정답 등 옛 표기 변형은 제외한다.

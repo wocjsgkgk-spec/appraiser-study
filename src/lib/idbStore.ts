@@ -412,6 +412,11 @@ export function createSaveSerializer(
   let chain: Promise<void> = Promise.resolve();
   let latest: string | null = null;
   let scheduled = false;
+  // 배치 82: 타임아웃 뒤 늦게 완료된 옛 쓰기가 새 상태를 덮지 않게
+  // 세대 번호를 추적한다. 옛 쓰기가 뒤늦게 성공하면 최신 본을 다시 쓴다.
+  let seq = 0;
+  let newestOkSeq = 0;
+  let newestOkValue: string | null = null;
   return (json: string) => {
     latest = json;
     if (scheduled) return;
@@ -421,15 +426,27 @@ export function createSaveSerializer(
       const value = latest;
       latest = null;
       if (value === null) return;
+      const mySeq = ++seq;
       // 배치 81: 쓰기가 매달리면 타임아웃으로 실패 처리하고,
       // 콜백이 던져도 체인이 오염되지 않게 감싼다.
+      const writePromise = write(value).then((ok) => {
+        if (ok && mySeq > newestOkSeq) {
+          newestOkSeq = mySeq;
+          newestOkValue = value;
+        } else if (ok && mySeq < newestOkSeq && newestOkValue !== null) {
+          // 늦게 완료된 옛 쓰기가 최신 본을 덮었으므로 최신 본을 복원한다.
+          void write(newestOkValue).catch(() => false);
+        }
+        return ok;
+      }).catch(() => false);
       const ok = await Promise.race([
-        write(value).catch(() => false),
+        writePromise,
         new Promise<boolean>((resolve) => setTimeout(() => resolve(false), timeoutMs)),
       ]);
       try {
         if (ok) onOk();
-        else onFail(value);
+        // 더 새로운 값이 대기 중이면 옛 본을 폴백에 쓰지 않는다.
+        else if (latest === null && mySeq === seq) onFail(value);
       } catch { /* 콜백 오류가 후속 저장을 막지 않는다 */ }
     });
   };

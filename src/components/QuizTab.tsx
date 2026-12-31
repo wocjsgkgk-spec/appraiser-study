@@ -36,6 +36,7 @@ import { explanationQuality } from "@/lib/batch62";
 import { explanationFilterApplies, searchTargetPool, unitOptionsForPool } from "@/lib/batch63";
 import { reconcileQuizFilters } from "@/lib/batch64";
 import { applyOriginalFilter, originalGrade, originalGradeLabel, type OriginalFilter, type QuizIntentMode } from "@/lib/batch71";
+import { matchesStatuteKeyword } from "@/lib/batch82";
 import { loadTabWorkState, saveTabWorkState } from "@/lib/batch72";
 import { loadFormDraft } from "@/lib/batch73";
 import { useFormDraftSaver } from "./useFormDraft";
@@ -51,7 +52,7 @@ export default function QuizTab({
   state: AppState;
   update: Updater;
   searchTarget?: SearchTarget | null;
-  intent?: { mode: QuizIntentMode; nonce: number } | null;
+  intent?: { mode: QuizIntentMode; nonce: number; keyword?: string } | null;
 }) {
   // 배치 72: 탭을 옮겼다 돌아와도 모드·필터·위치를 잇는다(기기 로컬).
   // 딥링크 의도·검색 이동은 아래 렌더 조정에서 이 복원값을 덮는다.
@@ -109,6 +110,8 @@ export default function QuizTab({
     (["all", "only", "exclude", "missingOnly"].includes(restoredQuiz?.originalFilter ?? "") ? restoredQuiz!.originalFilter : "all") as OriginalFilter,
   );
   const [yearFilter, setYearFilter] = useState(restoredQuiz?.yearFilter ?? "");
+  // 배치 82: 조문에서 넘어온 관련 기출 키워드 필터.
+  const [keywordFilter, setKeywordFilter] = useState("");
   const [shuffleSeed, setShuffleSeed] = useState(1);
   // 보기 순서 섞기(배치 37): 세션마다 씨앗이 바뀌어 정답 위치를 외우지 못하게 한다.
   const [shuffleChoices, setShuffleChoices] = useState(true);
@@ -153,7 +156,7 @@ export default function QuizTab({
     setIndex(0);
   }
   // 배치 39: 단원·연도 필터를 모든 모드에 똑같이 적용한다.
-  const pool: Question[] = applyOriginalFilter(applyExplanationFilter(
+  let pool: Question[] = applyOriginalFilter(applyExplanationFilter(
     quizPool({
       mode,
       questions: state.questions,
@@ -167,6 +170,7 @@ export default function QuizTab({
     // 배치 63: 해설 메모는 공식 기출 기준이라 관련 자격 모드에서는 적용하지 않는다.
     explanationFilterApplies(mode) ? explanationFilter : "all",
   ), originalFilter);
+  if (keywordFilter) pool = pool.filter((q) => matchesStatuteKeyword(q, keywordFilter));
   // 배치 68: 오답 졸업·북마크 해제 등으로 현재 문제가 풀에서 빠져도
   // 정답·해설을 볼 때까지는 풀에 남긴다(다음 문제로 넘어가면 자연히 빠진다).
   if (pickedQuestionId && !pool.some((q) => q.id === pickedQuestionId)) {
@@ -220,10 +224,11 @@ export default function QuizTab({
     setYearFilter("");
     setExplanationFilter("all");
     setOriginalFilter("all");
+    setKeywordFilter(intent.keyword ?? "");
     setIndex(0);
     setPicked(null);
     setPickedQuestionId(null);
-    setMessage(intent.mode === "wrong" ? "오늘 복습 기한이 된 오답부터 풉니다. 기한 순으로 정렬돼 있습니다." : "");
+    setMessage(intent.keyword ? `조문 관련 기출만 풉니다: ${intent.keyword}` : intent.mode === "wrong" ? "오늘 복습 기한이 된 오답부터 풉니다. 기한 순으로 정렬돼 있습니다." : "");
   }
   useEffect(() => { startedAtRef.current = Date.now(); }, [currentId, mode]);
   useEffect(() => {
@@ -334,6 +339,12 @@ export default function QuizTab({
   return (
     <section className="tab-section">
       <h2>1차 객관식</h2>
+      {keywordFilter && (
+        <p className="row" role="status">
+          <span>조문 관련 기출 필터: <strong>{keywordFilter}</strong> · {pool.length}문항</span>
+          <button className="ghost" onClick={() => { setKeywordFilter(""); setIndex(0); setPicked(null); setPickedQuestionId(null); }}>필터 해제</button>
+        </p>
+      )}
       {formConflictBanner}
       <details className="today-group quiz-filters">
         <summary>

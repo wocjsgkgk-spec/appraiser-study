@@ -12,7 +12,11 @@ export type CalcKind =
   | "dcf"
   | "lease"
   | "residual"
-  | "development";
+  | "development"
+  | "inventory"
+  | "bond"
+  | "multiplier"
+  | "elasticity";
 
 export const CALC_KIND_LABEL: Record<CalcKind, string> = {
   comparison: "거래사례비교법 (비준가격)",
@@ -23,6 +27,10 @@ export const CALC_KIND_LABEL: Record<CalcKind, string> = {
   lease: "임대사례비교법 (임대료)",
   residual: "토지잔여법 (토지가격)",
   development: "개발법 (분양수입 기준 토지가격)",
+  inventory: "회계학 재고자산 (이동평균 단가)",
+  bond: "회계학 사채 발행가액 (현재가치)",
+  multiplier: "경제학 승수 (정부지출·조세)",
+  elasticity: "경제학 수요의 가격탄력성",
 };
 
 export interface CalcStep {
@@ -422,6 +430,117 @@ function developmentProblem(rand: () => number, seed: number): CalcProblem {
   };
 }
 
+function inventoryProblem(rand: () => number, seed: number): CalcProblem {
+  const qty1 = pick(rand, [100, 200, 300]);
+  const price1 = pick(rand, [1000, 1200, 1500]);
+  const qty2 = pick(rand, [100, 200, 400]);
+  const price2 = pick(rand, [1400, 1600, 1800]);
+  const sold = pick(rand, [150, 250, 350]);
+  const totalCost = qty1 * price1 + qty2 * price2;
+  const avg = totalCost / (qty1 + qty2);
+  const cogs = avg * sold;
+  const ending = totalCost - cogs;
+  return {
+    id: `calc-${seed}`, kind: "inventory",
+    title: "이동평균법(총평균)으로 매출원가와 기말재고를 구하시오. (연습용 수치)",
+    givens: [
+      { label: "기초재고", value: `${qty1}개 × ${fmt(price1)}원` },
+      { label: "당기매입", value: `${qty2}개 × ${fmt(price2)}원` },
+      { label: "당기판매", value: `${sold}개` },
+    ],
+    steps: [
+      { label: "판매가능액", formula: `${qty1}×${fmt(price1)} + ${qty2}×${fmt(price2)}`, expected: Math.round(totalCost), unit: "원" },
+      { label: "평균단가", formula: `${fmt(totalCost)} ÷ ${qty1 + qty2}`, expected: Math.round(avg * 10) / 10, unit: "원" },
+      { label: "매출원가", formula: `${Math.round(avg * 10) / 10} × ${sold}`, expected: Math.round(cogs), unit: "원" },
+      { label: "기말재고", formula: `${fmt(totalCost)} - ${fmt(cogs)}`, expected: Math.round(ending), unit: "원" },
+    ],
+    note: "총평균법은 판매가능액을 판매가능수량으로 나눈 평균단가를 매출원가와 기말재고에 똑같이 적용한다.",
+  };
+}
+
+function bondProblem(rand: () => number, seed: number): CalcProblem {
+  const face = pick(rand, [100000, 500000, 1000000]);
+  const couponRate = pick(rand, [3, 4, 5]);
+  const marketRate = pick(rand, [5, 6, 8]);
+  const years = pick(rand, [2, 3]);
+  const coupon = face * couponRate / 100;
+  const r = marketRate / 100;
+  const pvCoupon = coupon * (1 - Math.pow(1 + r, -years)) / r;
+  const pvFace = face / Math.pow(1 + r, years);
+  const price = pvCoupon + pvFace;
+  return {
+    id: `calc-${seed}`, kind: "bond",
+    title: "사채 발행가액(현재가치)을 구하시오. (연습용 수치, 연 1회 이자)",
+    givens: [
+      { label: "액면금액", value: `${fmt(face)}원` },
+      { label: "표시이자율", value: `${couponRate}%` },
+      { label: "시장이자율(유효이자율)", value: `${marketRate}%` },
+      { label: "만기", value: `${years}년` },
+    ],
+    steps: [
+      { label: "연간 표시이자", formula: `${fmt(face)} × ${couponRate}/100`, expected: Math.round(coupon), unit: "원" },
+      { label: "이자 현재가치", formula: `${fmt(coupon)} × 연금현가계수(${marketRate}%, ${years}년)`, expected: Math.round(pvCoupon), unit: "원" },
+      { label: "액면 현재가치", formula: `${fmt(face)} ÷ (1+${r})^${years}`, expected: Math.round(pvFace), unit: "원" },
+      { label: "발행가액", formula: `${fmt(pvCoupon)} + ${fmt(pvFace)}`, expected: Math.round(price), unit: "원" },
+    ],
+    note: "표시이자율이 시장이자율보다 낮으면 할인발행되며, 발행가액은 이자와 액면의 현재가치 합계다.",
+  };
+}
+
+function multiplierProblem(rand: () => number, seed: number): CalcProblem {
+  const mpc = pick(rand, [0.6, 0.75, 0.8, 0.9]);
+  const gov = pick(rand, [100, 200, 500]);
+  const tax = pick(rand, [100, 200]);
+  const mult = 1 / (1 - mpc);
+  const dY = gov * mult;
+  const taxMult = -mpc / (1 - mpc);
+  const dYtax = tax * taxMult;
+  return {
+    id: `calc-${seed}`, kind: "multiplier",
+    title: "정부지출 승수와 조세 승수로 국민소득 변화를 구하시오. (연습용 수치, 단위 억원)",
+    givens: [
+      { label: "한계소비성향", value: String(mpc) },
+      { label: "정부지출 증가", value: `${gov}억원` },
+      { label: "조세 증가", value: `${tax}억원` },
+    ],
+    steps: [
+      { label: "정부지출 승수", formula: `1 ÷ (1 - ${mpc})`, expected: Math.round(mult * 100) / 100, unit: "배" },
+      { label: "정부지출로 인한 소득 증가", formula: `${gov} × ${Math.round(mult * 100) / 100}`, expected: Math.round(dY), unit: "억원" },
+      { label: "조세 승수", formula: `-${mpc} ÷ (1 - ${mpc})`, expected: Math.round(taxMult * 100) / 100, unit: "배" },
+      { label: "조세로 인한 소득 변화", formula: `${tax} × ${Math.round(taxMult * 100) / 100}`, expected: Math.round(dYtax), unit: "억원" },
+    ],
+    note: "조세 승수의 절댓값은 정부지출 승수보다 작다. 균형예산 승수는 1이다.",
+  };
+}
+
+function elasticityProblem(rand: () => number, seed: number): CalcProblem {
+  const p1 = pick(rand, [1000, 2000, 5000]);
+  const q1 = pick(rand, [100, 200, 400]);
+  const pPct = pick(rand, [10, 20, 25]);
+  const qPct = pick(rand, [15, 30, 40]);
+  const p2 = p1 * (1 + pPct / 100);
+  const q2 = q1 * (1 - qPct / 100);
+  const elasticity = qPct / pPct;
+  const revenue1 = p1 * q1;
+  const revenue2 = p2 * q2;
+  return {
+    id: `calc-${seed}`, kind: "elasticity",
+    title: "수요의 가격탄력성과 총수입 변화를 구하시오. (연습용 수치)",
+    givens: [
+      { label: "기존 가격·수요량", value: `${fmt(p1)}원 · ${q1}개` },
+      { label: "가격 변화율", value: `+${pPct}%` },
+      { label: "수요량 변화율", value: `-${qPct}%` },
+    ],
+    steps: [
+      { label: "새 가격", formula: `${fmt(p1)} × (1 + ${pPct}/100)`, expected: Math.round(p2), unit: "원" },
+      { label: "새 수요량", formula: `${q1} × (1 - ${qPct}/100)`, expected: Math.round(q2), unit: "개" },
+      { label: "가격탄력성(절댓값)", formula: `${qPct} ÷ ${pPct}`, expected: Math.round(elasticity * 100) / 100, unit: "" },
+      { label: "총수입 변화", formula: `${fmt(revenue2)} - ${fmt(revenue1)}`, expected: Math.round(revenue2 - revenue1), unit: "원" },
+    ],
+    note: "탄력성이 1보다 크면 가격 인상 시 총수입이 감소한다.",
+  };
+}
+
 const BUILDERS: Record<CalcKind, (rand: () => number, seed: number) => CalcProblem> = {
   comparison: comparisonProblem,
   official: officialProblem,
@@ -431,6 +550,10 @@ const BUILDERS: Record<CalcKind, (rand: () => number, seed: number) => CalcProbl
   lease: leaseProblem,
   residual: residualProblem,
   development: developmentProblem,
+  inventory: inventoryProblem,
+  bond: bondProblem,
+  multiplier: multiplierProblem,
+  elasticity: elasticityProblem,
 };
 
 export function generateCalcProblem(kind: CalcKind | "random", seed: number): CalcProblem {

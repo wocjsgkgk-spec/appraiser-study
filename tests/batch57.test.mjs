@@ -8,12 +8,12 @@ const d1 = JSON.parse(readFileSync("public/data/gichul1.json", "utf8"));
 
 test("배치 57: 시행령 0개 출처 해소 등 조문 26개 추가, 총 386개", () => {
   const st = pd.publicStatutes();
-  assert.equal(st.length, 425);
+  assert.equal(st.length, 461);
   for (const law of ["국토의 계획 및 이용에 관한 법률 시행령", "건축법 시행령",
     "국유재산법 시행령", "도시 및 주거환경정비법 시행령", "부동산등기규칙"]) {
     assert.ok(st.filter((s) => s.lawName === law).length >= 3, law);
   }
-  assert.equal(st.filter((s) => s.lawName === "공익사업을 위한 토지 등의 취득 및 보상에 관한 법률 시행령").length, 5);
+  assert.equal(st.filter((s) => s.lawName === "공익사업을 위한 토지 등의 취득 및 보상에 관한 법률 시행령").length, 8);
   const fresh = st.filter((s) => s.id.startsWith("public-statute-b57-"));
   assert.equal(fresh.length, 26);
   for (const s of fresh) {
@@ -21,23 +21,23 @@ test("배치 57: 시행령 0개 출처 해소 등 조문 26개 추가, 총 386�
     assert.ok(s.sourceUrl.startsWith("https://www.law.go.kr"), s.id);
     assert.ok(s.body.includes("핵심 요약"), s.id);
   }
-  assert.equal(new Set(st.map((s) => `${s.lawName}|${s.article}`)).size, 425);
+  assert.equal(new Set(st.map((s) => `${s.lawName}|${s.article}`)).size, 461);
 });
 
-test("배치 57: 카드 436·연습 412·논술 69, 과목 균형·정답 분산·축 분리", () => {
-  assert.equal(pd.publicCards(TODAY).length, 436);
-  assert.equal(pd.publicQuestions().length, 412);
-  assert.equal(pd.publicEssays().length, 75);
+test("배치 57: 카드 498·연습 462·논술 69, 과목 균형·정답 분산·축 분리", () => {
+  assert.equal(pd.publicCards(TODAY).length, 498);
+  assert.equal(pd.publicQuestions().length, 462);
+  assert.equal(pd.publicEssays().length, 81);
   const dist = pd.publicPackDistribution();
   for (const kind of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
-    assert.equal(dist.cardsByKind[kind], 76, kind);
+    assert.equal(dist.cardsByKind[kind], 86, kind);
   }
   assert.deepEqual(dist.questionsBySubject, {
-    "민법": 85, "경제학원론": 80, "부동산학원론": 80,
-    "감정평가관계법규": 84, "회계학": 83,
+    "민법": 95, "경제학원론": 90, "부동산학원론": 90,
+    "감정평가관계법규": 94, "회계학": 93,
   });
   for (const subject of ["감정평가실무", "감정평가이론", "감정평가 및 보상법규"]) {
-    assert.equal(dist.essaysBySubject[subject], 25, subject);
+    assert.equal(dist.essaysBySubject[subject], 27, subject);
   }
   const freshQ = pd.publicQuestions().filter((q) => q.id.startsWith("public-q-b57-"));
   assert.equal(freshQ.length, 20);
@@ -59,7 +59,7 @@ test("배치 57: 카드 436·연습 412·논술 69, 과목 균형·정답 분산
 
 test("배치 57: 기출 해설 메모 2361문항(배치 60 반영 후), 과목별 최소 40문항", () => {
   const memo = d1.questions.filter((q) => q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(memo.length, 2361);
+  assert.equal(memo.length, 2425);
   assert.ok(memo.every((q) => q.explanation.includes("공식 해설 아님")));
   for (const subject of ["민법", "경제학원론", "부동산학원론", "감정평가관계법규", "회계학"]) {
     assert.ok(memo.filter((q) => q.subject === subject).length >= 40, subject);

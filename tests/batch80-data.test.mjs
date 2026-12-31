@@ -42,8 +42,8 @@ test("배치80 데이터: 총 2520 유지, checkedAt 갱신, 해설없음 275→
   assert.equal(d1.questions.length, 2520);
   assert.equal(new Set(d1.questions.map((q) => q.id)).size, 2520);
   const noMemo = d1.questions.filter((q) => !q.explanation.includes("직접 작성 해설 메모"));
-  assert.equal(noMemo.length, 159);
-  assert.equal(d1.questions.filter((q) => q.needsOriginal).length, 169);
+  assert.equal(noMemo.length, 95);
+  assert.equal(d1.questions.filter((q) => q.needsOriginal).length, 105);
 });
 
 test("배치80 해제 40문항: 자리표시 부재, 표 전사, 해설 메모와 정답 표기 일치", () => {

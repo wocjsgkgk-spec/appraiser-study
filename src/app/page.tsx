@@ -255,7 +255,7 @@ export default function Home() {
   const reloadLatestRef = useRef<(() => Promise<void>) | null>(null);
   const [searchTarget, setSearchTarget] = useState<SearchTarget | null>(null);
   // 배치 71: 큐·해시에서 퀴즈 모드까지 지정해 이동하는 의도.
-  const [quizIntent, setQuizIntent] = useState<{ mode: QuizIntentMode; nonce: number } | null>(null);
+  const [quizIntent, setQuizIntent] = useState<{ mode: QuizIntentMode; nonce: number; keyword?: string } | null>(null);
   // 다중 탭 안전(배치 31): 탭마다 고유 id를 갖고 저장 성공 시 신호를 남긴다.
   const stateRef = useRef<AppState | null>(null);
   const [queueRef] = useAutoAnimate<HTMLDivElement>();
@@ -1079,7 +1079,7 @@ export default function Home() {
       {tab === "essay" && <TabErrorBoundary tab={tab}><EssayTab state={state} update={update} searchTarget={searchTarget} /></TabErrorBoundary>}
       {tab === "calc" && <TabErrorBoundary tab={tab}><CalcTab state={state} update={update} /></TabErrorBoundary>}
       {tab === "cards" && <TabErrorBoundary tab={tab}><CardsTab state={state} update={update} searchTarget={searchTarget} /></TabErrorBoundary>}
-      {tab === "law" && <TabErrorBoundary tab={tab}><LawTab state={state} update={update} searchTarget={searchTarget} /></TabErrorBoundary>}
+      {tab === "law" && <TabErrorBoundary tab={tab}><LawTab state={state} update={update} searchTarget={searchTarget} onOpenRelatedQuiz={(keyword) => { setQuizIntent({ mode: "all", nonce: Date.now(), keyword }); setTab("quiz"); window.scrollTo({ top: 0, behavior: "auto" }); }} /></TabErrorBoundary>}
       {tab === "tutor" && <TabErrorBoundary tab={tab}><TutorTab state={state} update={update} go={(t) => goTab(t as Tab)} /></TabErrorBoundary>}
       {tab === "stats" && <TabErrorBoundary tab={tab}><StatsTab state={state} update={update} go={(t) => goTab(t as Tab)} /></TabErrorBoundary>}
       {tab === "backup" && (
